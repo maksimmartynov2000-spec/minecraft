@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="app-build" content="dev">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#7FB2EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Шахта">
+<meta name="application-name" content="Шахта">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Шахта</title>
+<!--
+  Шахта — строим из блоков в 3D.
+  Этот файл собран из исходников в src/ командой python3 tools/build.py — руками его не править.
+  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
+  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+-->
+<script>try{var t=JSON.parse(localStorage.getItem('sht:theme')||'"auto"');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+/*@CSS@*/
+</style>
+</head>
+<body>
+<!-- Заставка: видна сразу, ещё до скрипта. Сцену рисует splashStart() (90-splash.js), убирает splashHide() — через 10 секунд и после загрузки; после загрузки и 5 секунд — касанием. -->
+<div id="splash" role="img" aria-label="Шахта — загрузка">
+  <canvas id="spCv" aria-hidden="true"></canvas>
+  <div class="sp-in">
+    <div class="sp-title">Шахта</div>
+    <div class="sp-sub">Строй что хочешь</div>
+    <div class="sp-bar" aria-hidden="true"><i></i></div>
+  </div>
+  <div class="sp-tap" aria-hidden="true">Коснитесь, чтобы начать</div>
+</div>
+
+<!-- Список миров -->
+<section class="screen home" id="home">
+  <header class="h-top">
+    <div class="h-logo"><img id="hLogo" alt="" width="44" height="44"><h1>Шахта</h1></div>
+    <button type="button" class="ib" data-act="settings" aria-label="Настройки" title="Настройки"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/></svg></button>
+  </header>
+  <main class="h-main">
+    <div class="h-acts">
+      <button type="button" class="btn primary big" data-act="new"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Новый мир</button>
+      <button type="button" class="btn big" data-act="import"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8H12l-2-2.5H5.5A1.5 1.5 0 0 0 4 7z"/></svg>Открыть из файла</button>
+    </div>
+    <div class="worlds" id="worlds"></div>
+  </main>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+</section>
+
+<!-- Игра -->
+<section class="screen game" id="game" hidden>
+  <canvas id="cv" aria-label="Мир"></canvas>
+  <div class="cross" id="cross" hidden></div>
+  <div class="joy" id="joy" hidden><i></i></div>
+  <header class="g-top">
+    <button type="button" class="gb" data-act="home" aria-label="К списку миров" title="К списку миров"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="seg" role="group" aria-label="Вид">
+      <button type="button" data-act="view" data-v="orbit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5V20.5"/></svg><span>Макет</span></button>
+      <button type="button" data-act="view" data-v="walk"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.6" r="1.9"/><path d="M9.5 21l2.3-6.2 2.7 2.4V21M8 11.5l2.3-3.6c.6-.9 1.7-1.2 2.6-.7l2.3 1.3 1.6 3M11.8 14.8l.9-4.8"/></svg><span>Прогулка</span></button>
+    </div>
+    <button type="button" class="gb" data-act="book" aria-label="Справочник заготовок" title="Справочник заготовок (G)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4.2 9.3 4.2 12 6c2.7-1.8 5.5-1.8 8-.5v13c-2.5-1.3-5.3-1.3-8 .5-2.7-1.8-5.5-1.8-8-.5z"/><path d="M12 6v13"/></svg></button>
+    <button type="button" class="gb" data-act="menu" aria-label="Меню" title="Меню"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </header>
+  <div class="g-side">
+    <button type="button" class="gb" data-act="undo" aria-label="Отменить" title="Отменить (⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button type="button" class="gb" data-act="redo" aria-label="Повторить" title="Повторить (⇧⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+  </div>
+  <div class="walkpad" id="walkpad" hidden>
+    <button type="button" class="gb wb" data-act="fly" aria-label="Полёт" title="Полёт (F)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-1 5.5-4 6.5-8 1.5 3 1.5 6.5 0 9.5M21 13c-3-1-5.5-4-6.5-8-1.5 3-1.5 6.5 0 9.5M9.5 14.5 12 20l2.5-5.5"/></svg></button>
+    <button type="button" class="gb wb" data-hold="down" id="bDown" aria-label="Вниз" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button type="button" class="gb wb big" data-hold="up" id="bUp" aria-label="Прыжок"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  </div>
+  <div class="bppanel" id="bppanel" hidden></div>
+  <footer class="g-bot">
+    <button type="button" class="gb tool" data-act="tool" id="bTool" aria-label="Ставить или ломать"></button>
+    <div class="hotbar" id="hotbar" role="listbox" aria-label="Блоки"></div>
+    <button type="button" class="gb" data-act="palette" aria-label="Все блоки" title="Все блоки (E)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></button>
+  </footer>
+  <div class="loading" id="loading" hidden><div class="spin"></div><span>Открываю мир…</span></div>
+</section>
+
+<div class="veil" id="veil" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></section>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+/*@JS@*/
+</script>
+</body>
+</html>

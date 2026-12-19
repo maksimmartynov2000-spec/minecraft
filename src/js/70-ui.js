@@ -1,0 +1,443 @@
+// ===================== Экраны: список миров, игра, окна =====================
+let SCREEN = 'home';
+let HOTBAR_N = 9;
+const UI = { sheet: null, kind: '', newType: 'island', imp: null };
+const ICO = {
+  place: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5V20.5"/></svg>',
+  brk: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5 19.5 9.5M17 7l-9.5 9.5M6 15l3 3M4 20l3.5-1.5L5.5 16.5z"/><path d="M13 3.5c2.5-.6 5 .2 7.5 2.5-1.6-.6-3.4-.6-5 .5"/></svg>',
+  dots: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>',
+  x: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  rot: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>',
+  prev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
+  next: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  layers: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 8.5 12 13 3 8.5z"/><path d="M3 12.5 12 17l9-4.5M3 16.5 12 21l9-4.5"/></svg>',
+  moon: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  sound: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  jump: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h4l3-7 3 7h4"/><path d="M12 3v4"/></svg>',
+  file: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
+  pen: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/></svg>',
+  trash: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
+  help: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8M12 17.2v.1"/></svg>',
+  open: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  theme: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
+};
+const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+
+// ---------- окна ----------
+function sheetOpen() { return !!UI.sheet; }
+function openSheet(kind, html, wide) {
+  const sh = $('#sheet');
+  sh.className = 'sheet' + (wide ? ' wide' : '');
+  sh.innerHTML = '<div class="grab"></div>' + html;
+  sh.hidden = false; $('#veil').hidden = false;
+  sh.scrollTop = 0;
+  UI.sheet = kind; UI.kind = kind;
+  ST.keys.clear(); ST.joy = null; joyShow();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const inp = sh.querySelector('input[autofocus]');
+  if (inp && !coarse()) setTimeout(() => inp.focus(), 50);
+}
+function closeSheet() {
+  if (!UI.sheet) return;
+  $('#sheet').hidden = true; $('#veil').hidden = true; $('#sheet').innerHTML = '';
+  UI.sheet = null;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  need();
+}
+const head = (title) => '<div class="sh-h"><h2>' + esc(title) + '</h2><button type="button" class="ib" data-act="close" aria-label="Закрыть">' + ICO.x + '</button></div>';
+let toastT = 0;
+function toast(msg, ms) {
+  const el = $('#toast');
+  el.textContent = msg; el.hidden = false;
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { el.hidden = true; }, ms || 2200);
+}
+
+// ---------- список миров ----------
+function fmtDate(t) {
+  const d = new Date(t), n = new Date();
+  const hm = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === n.toDateString()) return 'сегодня, ' + hm;
+  const y = new Date(n); y.setDate(n.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'вчера, ' + hm;
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' });
+}
+function renderHome() {
+  const l = worlds(), el = $('#worlds');
+  if (!l.length) {
+    el.innerHTML = '<div class="empty"><b>Здесь будут ваши миры</b>Нажмите «Новый мир» — остров с холмами и водой или ровный участок для стройки.</div>';
+    return;
+  }
+  el.innerHTML = l.map((w) => '<div class="wcard">'
+    + '<div class="th">' + (w.thumb ? '<img src="' + w.thumb + '" alt="">' : '<img class="ph" src="' + blockIcon(w.type === 'flat' ? BID.grass : BID.sand) + '" alt="">') + '</div>'
+    + '<div class="wi"><div class="wn">' + esc(w.name) + '</div><div class="wm">' + TYPE_NAME[w.type] + ' · ' + fmtDate(w.updated || w.created) + '</div></div>'
+    + '<button type="button" class="open" data-act="open" data-id="' + esc(w.id) + '" aria-label="Открыть мир ' + esc(w.name) + '"></button>'
+    + '<button type="button" class="more" data-act="wmenu" data-id="' + esc(w.id) + '" aria-label="Действия с миром ' + esc(w.name) + '">' + ICO.dots + '</button>'
+    + '</div>').join('');
+}
+function showHome() {
+  SCREEN = 'home';
+  stopLoop();
+  closeSheet();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('#game').hidden = true; $('#home').hidden = false;
+  document.documentElement.classList.remove('in-game');
+  renderHome();
+}
+
+// ---------- открыть мир ----------
+let glTried = false;
+async function openWorld(id) {
+  const info = worldInfo(id);
+  if (!info) return;
+  if (SV.id && SV.id !== id) await saveNow();
+  SCREEN = 'game';
+  closeSheet();
+  $('#home').hidden = true; $('#game').hidden = false; $('#loading').hidden = false;
+  document.documentElement.classList.add('in-game');
+  if (!glTried) {
+    glTried = true;
+    let ok = false;
+    try { ok = glInit($('#cv')); } catch (e) { ok = false; }
+    if (!ok) { R.ok = false; }
+  }
+  if (!R.ok) { showHome(); toast('Это устройство не показывает 3D (WebGL) — игра здесь не откроется', 6000); return; }
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  let w;
+  try { w = await loadWorld(id); } catch (e) { showHome(); toast('Не получилось открыть мир: ' + e.message, 6000); return; }
+  updatePower(w);
+  relightAll(w);
+  G.w = w; G.undo.length = 0; G.redo.length = 0; G.timers.clear(); G.bp = null; G.ghost.clear();
+  G.dirty.clear();
+  for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k);
+  R.ghostDirty = true;
+  SV.id = id;
+  applyView(info.view);
+  ST.dayMix = ST.night ? 0 : 1;
+  glResize();
+  glRemesh(camNow().pos, 0);
+  $('#loading').hidden = true;
+  uiHotbar(); uiMode();
+  need();
+  startLoop();
+  store.set('last', id); store.set('inGame', true);
+  if (!store.get('helped', false)) { store.set('helped', true); setTimeout(() => { if (SCREEN === 'game' && !UI.sheet) showHelp(); }, 400); }
+}
+async function leaveWorld() {
+  if (SV.id) await saveNow(true);
+  SV.id = null; store.set('inGame', false);
+  G.w = null; G.bp = null; G.ghost.clear();
+  showHome();
+}
+
+// ---------- нижняя панель ----------
+function uiHotbar() {
+  if (SCREEN !== 'game') return;
+  const vw = window.innerWidth - 20;
+  // размер ячейки и сколько их помещается рядом с двумя кнопками по краям
+  const side = vw <= 430 ? 50 : 56, slot = vw <= 430 ? 44 : vw < 700 ? 50 : 54;
+  const room = vw - 2 * side - 2 * 8 - 10;
+  HOTBAR_N = clamp(Math.floor((room + 5) / (slot + 5)), 4, 9);
+  if (ST.slot >= HOTBAR_N) ST.slot = HOTBAR_N - 1;
+  const hb = $('#hotbar');
+  hb.style.setProperty('--slot', slot + 'px');
+  let h = '';
+  for (let k = 0; k < HOTBAR_N; k++) {
+    const id = ST.hotbar[k];
+    h += '<button type="button" class="slot' + (k === ST.slot && ST.tool === 'place' ? ' on' : '') + '" role="option" aria-selected="' + (k === ST.slot) + '" data-slot="' + k + '" aria-label="' + esc(BL[id].name) + '" title="' + esc(BL[id].name) + '"><img src="' + blockIcon(id) + '" alt="">' + (coarse() ? '' : '<span class="k">' + (k + 1) + '</span>') + '</button>';
+  }
+  hb.innerHTML = h;
+  const bt = $('#bTool');
+  bt.innerHTML = ST.tool === 'place' ? ICO.place : ICO.brk;
+  bt.classList.toggle('brk', ST.tool === 'break');
+  bt.setAttribute('aria-label', ST.tool === 'place' ? 'Сейчас: ставить. Нажмите, чтобы ломать' : 'Сейчас: ломать. Нажмите, чтобы ставить');
+  bt.title = ST.tool === 'place' ? 'Ставить (B — ломать)' : 'Ломать (B — ставить)';
+}
+function uiMode() {
+  if (SCREEN !== 'game') return;
+  for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.v === CAM.mode);
+  const walk = CAM.mode === 'walk';
+  $('#walkpad').hidden = !walk || !(coarse() || ST.touched);
+  $('#cross').hidden = !(walk && ST.locked);
+  const fly = walk && CAM.p.fly;
+  $('#bDown').hidden = !fly;
+  const fb = document.querySelector('[data-act="fly"]');
+  fb.classList.toggle('on', fly);
+  $('#bUp').setAttribute('aria-label', fly ? 'Вверх' : 'Прыжок');
+  document.querySelector('[data-act="undo"]').disabled = !G.undo.length;
+  document.querySelector('[data-act="redo"]').disabled = !G.redo.length;
+  uiBp();
+}
+// панель заготовки
+function uiBp() {
+  const el = $('#bppanel'), b = G.bp;
+  if (!b || SCREEN !== 'game') { el.hidden = true; return; }
+  const def = BP[b.id];
+  el.hidden = false;
+  if (!b.placed) {
+    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть или коснуться другого места' : 'Коснитесь земли, где строить') + '</small></div>'
+      + '<button type="button" class="gb" data-act="bprot" aria-label="Повернуть" title="Повернуть (R)">' + ICO.rot + '</button>'
+      + '<button type="button" class="go" data-act="bpgo"' + (b.o ? '' : ' disabled style="opacity:.45"') + '>Строить здесь</button>'
+      + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+    return;
+  }
+  const total = b.cells.length, left = bpLeft(), L = bpLayers();
+  if (!left) {
+    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + ': построено!</b><small>Все ' + total + ' блоков на месте</small><div class="bar"><i style="width:100%"></i></div></div>'
+      + '<button type="button" class="go" data-act="bpx">Готово</button>';
+    return;
+  }
+  const ll = bpLeft(b.layer);
+  el.innerHTML = '<div class="bt"><b>' + esc(def.name) + ' · слой ' + (b.layer + 1) + ' из ' + L + '</b><small>' + (b.all ? 'Видны все слои · ' : '') + 'в слое осталось ' + ll + ' · всего ' + left + '</small><div class="bar"><i style="width:' + Math.round((1 - left / total) * 100) + '%"></i></div></div>'
+    + '<button type="button" class="gb" data-act="bpdown" aria-label="Слой ниже" title="Слой ниже"' + (b.layer ? '' : ' disabled') + '>' + ICO.next + '</button>'
+    + '<button type="button" class="gb" data-act="bpup" aria-label="Слой выше" title="Слой выше"' + (b.layer < L - 1 ? '' : ' disabled') + '>' + ICO.prev + '</button>'
+    + '<button type="button" class="gb' + (b.all ? ' on' : '') + '" data-act="bpall" aria-label="Показать все слои" title="Все слои">' + ICO.layers + '</button>'
+    + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+}
+G.onBp = () => { R.ghostDirty = true; need(); uiBp(); };
+let lastLeft = -1, lastLayer = -1;
+G.onEdit = () => {
+  saveSoon();
+  uiMode();
+  // заготовка: слой готов — звук, всё готово — праздник
+  const b = G.bp;
+  if (b && b.placed) {
+    const left = bpLeft();
+    if (left === 0 && lastLeft !== 0) sfx('done');
+    else if (b.layer !== lastLayer && lastLayer >= 0 && b.layer > lastLayer) sfx('layer');
+    lastLeft = left; lastLayer = b.layer;
+  }
+};
+
+// ---------- окна игры ----------
+function showPalette() {
+  let h = head('Все блоки');
+  for (const c of CATS) {
+    const list = BL.filter((b) => b.cat === c.id && !b.hidden);
+    h += '<div class="cat">' + esc(c.name) + '</div><div class="pal">' + list.map((b) => '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '"><img src="' + blockIcon(b.id) + '" alt=""><span>' + esc(b.name) + '</span></button>').join('') + '</div>';
+  }
+  h += '<p style="margin-top:16px">Блок встанет в выбранную ячейку внизу. Долгое касание блока в мире — взять такой же.</p>';
+  openSheet('palette', h, true);
+}
+function showBook() {
+  const n = (d) => d.cells.length;
+  let h = head('Справочник заготовок');
+  h += '<p>Выберите постройку: она появится полупрозрачной подсказкой. Стройте по слоям снизу вверх — касание подсказки ставит нужный блок.</p>';
+  h += '<div class="bps">' + BLUEPRINTS.map((d) => '<button type="button" class="bpc" data-act="bp" data-id="' + d.id + '"><div class="bi"><img src="' + bpIcon(d.id) + '" alt=""></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + n(d) + ' блоков · ' + d.size[1] + ' слоёв</small>' + (d.mech ? '<span class="tag">Механизм</span>' : '') + '</div></button>').join('') + '</div>';
+  openSheet('book', h, true);
+}
+function swRow(act, ico, label, on, note) {
+  return '<button type="button" class="row" data-act="' + act + '" role="switch" aria-checked="' + !!on + '">' + ico + '<span>' + label + (note ? '<br><small>' + note + '</small>' : '') + '</span><i class="sw' + (on ? ' on' : '') + '"></i></button>';
+}
+function showMenu() {
+  const info = worldInfo(SV.id) || {};
+  let h = head(info.name || 'Меню');
+  h += swRow('night', ICO.moon, 'Ночь', ST.night, 'Ночью светятся лампы, факелы и окна');
+  h += swRow('sound', ICO.sound, 'Звук', AU.on);
+  h += swRow('autojump', ICO.jump, 'Автопрыжок', ST.autoJump !== false, 'В прогулке сам запрыгивает на ступеньку');
+  h += '<button type="button" class="row" data-act="export">' + ICO.file + '<span>Сохранить мир в файл</span></button>';
+  h += '<button type="button" class="row" data-act="rename" data-id="' + esc(SV.id || '') + '">' + ICO.pen + '<span>Переименовать мир</span></button>';
+  h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Управление</span></button>';
+  h += '<p style="margin-top:12px">Мир сохраняется сам — после каждой правки.</p>';
+  openSheet('menu', h);
+}
+function showHelp() {
+  const t = coarse();
+  let h = head('Управление');
+  h += '<div class="help">';
+  h += '<h3>Макет</h3><ul>'
+    + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
+    + '<li>Касание — поставить блок (на грань, которой коснулись) или сломать, если внизу выбрано «ломать».</li>'
+    + '<li>Касание рычага, кнопки, двери, люка — нажать его.</li>'
+    + '<li>Долгое касание блока — взять такой же блок в руку.</li></ul>';
+  h += '<h3>Прогулка</h3><ul>'
+    + '<li>Левая половина экрана — джойстик, правая — смотреть по сторонам.</li>'
+    + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li></ul>';
+  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
+  if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
+    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот.</li>'
+    + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
+    + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>⌘Z</kbd> — отменить.</li></ul>';
+  h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
+  openSheet('help', h);
+}
+
+// ---------- окна списка миров ----------
+function showNew() {
+  const n = worlds().length + 1;
+  UI.newType = 'island';
+  let h = head('Новый мир');
+  h += '<label class="fld"><span>Название</span><input id="nwName" maxlength="40" value="Мир ' + n + '" autocomplete="off" autofocus></label>';
+  h += '<div class="choice">'
+    + '<button type="button" class="ch on" data-act="ntype" data-t="island"><img src="' + blockIcon(BID.sand) + '" alt=""><b>Остров</b><small>Холмы, деревья, озёра и море вокруг</small></button>'
+    + '<button type="button" class="ch" data-act="ntype" data-t="flat"><img src="' + blockIcon(BID.grass) + '" alt=""><b>Плоский участок</b><small>Ровная трава — удобно строить</small></button>'
+    + '</div>';
+  h += '<div class="btns"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
+  openSheet('new', h);
+}
+function showWorldMenu(id) {
+  const w = worldInfo(id); if (!w) return;
+  let h = head(w.name);
+  h += '<button type="button" class="row" data-act="open" data-id="' + esc(id) + '">' + ICO.open + '<span>Открыть</span></button>';
+  h += '<button type="button" class="row" data-act="rename" data-id="' + esc(id) + '">' + ICO.pen + '<span>Переименовать</span></button>';
+  h += '<button type="button" class="row" data-act="export" data-id="' + esc(id) + '">' + ICO.file + '<span>Сохранить в файл</span></button>';
+  h += '<button type="button" class="row red" data-act="del" data-id="' + esc(id) + '">' + ICO.trash + '<span>Удалить</span></button>';
+  openSheet('wmenu', h);
+}
+function showRename(id) {
+  const w = worldInfo(id); if (!w) return;
+  let h = head('Название мира');
+  h += '<label class="fld"><span>Название</span><input id="rnName" maxlength="40" value="' + esc(w.name) + '" autocomplete="off" autofocus></label>';
+  h += '<div class="btns"><button type="button" class="btn" data-act="close">Отмена</button><button type="button" class="btn primary" data-act="rnok" data-id="' + esc(id) + '">Сохранить</button></div>';
+  openSheet('rename', h);
+}
+function showDel(id) {
+  const w = worldInfo(id); if (!w) return;
+  let h = head('Удалить мир?');
+  h += '<p>Мир <b>«' + esc(w.name) + '»</b> исчезнет с этого устройства насовсем. Если он может понадобиться — сначала сохраните его в файл.</p>';
+  h += '<div class="btns"><button type="button" class="btn" data-act="export" data-id="' + esc(id) + '">Сохранить в файл</button><button type="button" class="btn danger" data-act="delok" data-id="' + esc(id) + '">Удалить</button></div>';
+  openSheet('del', h);
+}
+function showSettings() {
+  const t = store.get('theme', 'auto');
+  let h = head('Настройки');
+  h += '<div class="cat">Оформление меню</div><div class="opts">'
+    + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+  h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
+  h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
+  h += '<p>Версия: ' + esc(BUILD || 'dev') + '</p>';
+  openSheet('settings', h);
+}
+function showImport(r) {
+  UI.imp = r;
+  let h = head('Открыть мир из файла');
+  h += '<p>В файле — мир <b>«' + esc(r.name) + '»</b>: ' + TYPE_NAME[r.type].toLowerCase() + ', ' + r.blocks.toLocaleString('ru-RU') + ' блоков' + (r.saved ? ', сохранён ' + fmtDate(Date.parse(r.saved)) : '') + '.</p>';
+  h += '<p>Он добавится в список отдельным миром — ваши миры не изменятся.</p>';
+  h += '<div class="btns"><button type="button" class="btn" data-act="close">Отмена</button><button type="button" class="btn primary" data-act="impok">Добавить</button></div>';
+  openSheet('import', h);
+}
+
+// ---------- нажатия ----------
+async function onAct(act, el) {
+  const id = el.dataset.id;
+  switch (act) {
+    case 'close': closeSheet(); break;
+    case 'settings': showSettings(); break;
+    case 'new': showNew(); break;
+    case 'ntype': UI.newType = el.dataset.t; for (const b of document.querySelectorAll('.ch')) b.classList.toggle('on', b === el); break;
+    case 'create': {
+      const name = ($('#nwName').value || '').trim() || 'Мой мир';
+      el.disabled = true;
+      try { const r = await createWorld(name.slice(0, 40), UI.newType); closeSheet(); await openWorld(r.id); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
+      break;
+    }
+    case 'open': closeSheet(); openWorld(id); break;
+    case 'wmenu': showWorldMenu(id); break;
+    case 'rename': showRename(id); break;
+    case 'rnok': {
+      const name = ($('#rnName').value || '').trim();
+      if (!name) { toast('Название не может быть пустым'); return; }
+      updWorld(id, { name: name.slice(0, 40) }); closeSheet();
+      if (SCREEN === 'home') renderHome(); else toast('Мир переименован');
+      break;
+    }
+    case 'del': showDel(id); break;
+    case 'delok': await deleteWorld(id); closeSheet(); renderHome(); toast('Мир удалён'); break;
+    case 'export': {
+      const wid = id || SV.id;
+      try { const r = await exportWorld(wid); if (r === 'download') toast('Файл мира сохранён в «Загрузки»', 3000); else if (r === 'shared') toast('Готово'); } catch (e) { toast('Не получилось сохранить файл: ' + e.message, 5000); }
+      break;
+    }
+    case 'import': $('#fileIn').value = ''; $('#fileIn').click(); break;
+    case 'impok': {
+      const r = UI.imp; if (!r) return;
+      el.disabled = true;
+      try { const nid = await importWorld(r); UI.imp = null; closeSheet(); renderHome(); toast('Мир «' + worldInfo(nid).name + '» добавлен'); } catch (e) { el.disabled = false; toast('Не получилось добавить мир: ' + e.message, 5000); }
+      break;
+    }
+    case 'theme': store.set('theme', el.dataset.t); applyTheme(el.dataset.t); for (const b of document.querySelectorAll('[data-act="theme"]')) b.classList.toggle('on', b === el); break;
+    case 'sound': setSound(!AU.on); store.set('sound', AU.on); flip(el, AU.on); if (AU.on) sfx('tick'); break;
+    case 'night': setNight(!ST.night); flip(el, ST.night); break;
+    case 'autojump': ST.autoJump = ST.autoJump === false; store.set('autojump', ST.autoJump); flip(el, ST.autoJump); break;
+    case 'help': showHelp(); break;
+    // игра
+    case 'home': leaveWorld(); break;
+    case 'view': setMode(el.dataset.v); break;
+    case 'menu': showMenu(); break;
+    case 'book': showBook(); break;
+    case 'palette': showPalette(); break;
+    case 'pick': pickBlock(+id); closeSheet(); break;
+    case 'tool': setTool(ST.tool === 'place' ? 'break' : 'place'); sfx('tick'); break;
+    case 'undo': doUndo(); break;
+    case 'redo': doRedo(); break;
+    case 'fly': toggleFly(); break;
+    case 'bp': {
+      closeSheet();
+      bpStart(id); lastLeft = -1; lastLayer = -1;
+      // сразу поставить там, куда смотрит камера (середина экрана), — дальше можно коснуться другого места
+      const cv = R.cv, h = hitAt(cv.clientWidth / 2, cv.clientHeight / 2, true).hit;
+      if (h) bpAt(h.x, h.y, h.z);
+      setTool('place');
+      toast('Коснитесь земли, где строить', 2500);
+      break;
+    }
+    case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); } break;
+    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); need(); saveSoon(true); break;
+    case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
+    case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
+    case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
+    default: break;
+  }
+}
+// перейти на слой вручную (без автоперехода на следующий)
+function bpRefreshKeep() { bpRefresh(true); saveSoon(true); }
+function flip(el, on) { const s = el.querySelector('.sw'); if (s) s.classList.toggle('on', !!on); el.setAttribute('aria-checked', !!on); }
+
+function uiInit() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (b && !b.disabled) { e.preventDefault(); onAct(b.dataset.act, b); return; }
+    const s = e.target.closest('[data-slot]');
+    if (s) {
+      const k = +s.dataset.slot;
+      if (k === ST.slot && ST.tool === 'place') showPalette();
+      else { ST.slot = k; setTool('place'); sfx('tick'); }
+    }
+  });
+  $('#veil').addEventListener('click', closeSheet);
+  document.addEventListener('keydown', (e) => {
+    if (!UI.sheet) {
+      if (SCREEN === 'game' && !e.metaKey && !e.ctrlKey && !(e.target && e.target.matches && e.target.matches('input'))) {
+        if (e.code === 'KeyE') { showPalette(); e.preventDefault(); }
+        else if (e.code === 'KeyG') { showBook(); e.preventDefault(); }
+        else if (e.code === 'KeyR' && G.bp && !G.bp.placed) bpSetRot(G.bp.rot + 1);
+        else if (e.code === 'Escape' && G.bp && !G.bp.placed && !ST.locked) onAct('bpx', document.body);
+      }
+      return;
+    }
+    if (e.key === 'Escape') { closeSheet(); return; }
+    if (e.key === 'Enter' && e.target && e.target.matches('input')) {
+      e.preventDefault();
+      const ok = document.querySelector('#sheet [data-act="create"], #sheet [data-act="rnok"]');
+      if (ok) ok.click();
+    }
+  });
+  $('#fileIn').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try { showImport(await readWorldFile(f)); } catch (er) { toast('Не получилось открыть файл: ' + er.message, 5000); }
+  });
+  // кнопки, которые держат: прыжок / вверх и вниз
+  for (const b of document.querySelectorAll('[data-hold]')) {
+    const k = b.dataset.hold;
+    const on = (e) => { e.preventDefault(); ST[k] = true; if (k === 'up') ST.jump = true; b.classList.add('held'); try { b.setPointerCapture(e.pointerId); } catch (er) { /* нет */ } };
+    const off = () => { ST[k] = false; b.classList.remove('held'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+  }
+  window.addEventListener('pointerdown', (e) => { audioUnlock(); if (e.pointerType === 'touch' && !ST.touched) { ST.touched = true; uiMode(); } }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { uiHotbar(); need(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SV.id) saveNow(); });
+  window.addEventListener('pagehide', () => { if (SV.id) saveNow(); });
+}
