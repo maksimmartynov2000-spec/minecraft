@@ -5,7 +5,7 @@ function selBoxes(w, x, y, z, id, meta) {
   const b = BL[id];
   if (b.shape === 'cube' || b.shape === 'liquid') return null;
   if (b.shape === 'cross') return [CROSS_SEL.map((v) => v / 16)];
-  const bx = shapeBoxes(w, x, y, z, id, meta).map((s) => s.b.map((v) => v / 16));
+  const bx = shapeBoxes(w, x, y, z, id, meta).map((s) => (s.b || s.cross).map((v) => v / 16));
   if (b.shape === 'lever') return [bx[0], [Math.min(bx[0][0], bx[1][0]), Math.min(bx[0][1], bx[1][1]), Math.min(bx[0][2], bx[1][2]), Math.max(bx[0][3], bx[2][3]), Math.max(bx[0][4], bx[2][4]), Math.max(bx[0][5], bx[2][5])]];
   if (b.shape === 'wire') return [[2 / 16, 0, 2 / 16, 14 / 16, 2 / 16, 14 / 16]];
   if (b.shape === 'torch') return [[bx[0][0] - 1 / 16, bx[0][1], bx[0][2] - 1 / 16, bx[0][3] + 1 / 16, bx[0][4], bx[0][5] + 1 / 16]];
@@ -49,13 +49,13 @@ function raycast(w, o, d, maxT, water) {
     const i = idx(cx, cy, cz), id = w.id[i];
     if (id && (id !== BID.water || water)) {
       const sb = selBoxes(w, cx, cy, cz, id, w.meta[i]);
-      if (!sb) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face, t };
+      if (!sb) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face, t, fy: o[1] + d[1] * t - cy };
       let best = null;
       for (const b of sb) {
         const h = rayBox(o, d, [cx + b[0], cy + b[1], cz + b[2], cx + b[3], cy + b[4], cz + b[5]]);
         if (h && (!best || h[0] < best[0])) best = h;
       }
-      if (best) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face: best[1], t: best[0] };
+      if (best) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face: best[1], t: best[0], fy: o[1] + d[1] * best[0] - cy };
     }
     // следующая ячейка
     let a = 0;
@@ -78,7 +78,10 @@ function collBoxes(w, x, y, z, out) {
   if (T_SOLID[id]) { out.push([x, y, z, x + 1, y + 1, z + 1]); return; }
   const sh = BL[id].shape;
   if (sh === 'door' || sh === 'trapdoor') for (const s of shapeBoxes(w, x, y, z, id, w.meta[i])) out.push([x + s.b[0] / 16, y + s.b[1] / 16, z + s.b[2] / 16, x + s.b[3] / 16, y + s.b[4] / 16, z + s.b[5] / 16]);
+  else if (BL[id].coll) for (const b of collShape(w, x, y, z, id, w.meta[i])) out.push([x + b[0] / 16, y + b[1] / 16, z + b[2] / 16, x + b[3] / 16, y + b[4] / 16, z + b[5] / 16]);
 }
+const STEP_UP = 0.55; // ступенька и плита — шагом, без прыжка
+const onLadder = (w, p) => BL[getId(w, Math.floor(p.x), Math.floor(p.y + 0.2), Math.floor(p.z))].shape === 'ladder' || BL[getId(w, Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z))].shape === 'ladder';
 const PW_ = 0.3, PH = 1.8, EYE = 1.62;
 function playerAABB(p) { return [p.x - PW_, p.y, p.z - PW_, p.x + PW_, p.y + PH, p.z + PW_]; }
 function boxesNear(w, a) {
@@ -126,9 +129,25 @@ function stepPlayer(w, p, inp, dt) {
     p.vy = Math.max(p.vy - 28 * dt, -40);
     if ((inp.up || inp.jump) && p.onGround) p.vy = 8.6;
   }
-  const hx = moveAxis(w, p, 0, p.vx * dt);
-  const hz = moveAxis(w, p, 2, p.vz * dt);
+  const ladder = !p.fly && !inWater && onLadder(w, p);
+  if (ladder) {
+    p.vy = Math.max(p.vy, -2.4);
+    if (inp.up || inp.jump || (Math.abs(inp.mx) + Math.abs(inp.mz) > 0.2 && p.hitWall)) p.vy = 3.2;
+    else if (inp.down) p.vy = -2.4;
+  }
+  const x0 = p.x, y0 = p.y, z0 = p.z, dx = p.vx * dt, dz = p.vz * dt;
+  let hx = moveAxis(w, p, 0, dx);
+  let hz = moveAxis(w, p, 2, dz);
   const wasGround = p.onGround;
+  // шагнуть на ступеньку или плиту: попробовать то же движение на полблока выше и опуститься
+  if ((hx || hz) && wasGround && !p.fly) {
+    const q = { x: x0, y: y0, z: z0 };
+    moveAxis(w, q, 1, STEP_UP);
+    const qx = moveAxis(w, q, 0, dx), qz = moveAxis(w, q, 2, dz);
+    moveAxis(w, q, 1, -STEP_UP - 0.05);
+    if (Math.hypot(q.x - x0, q.z - z0) > Math.hypot(p.x - x0, p.z - z0) + 1e-3 && q.y - y0 > 1e-3) { p.x = q.x; p.y = q.y; p.z = q.z; hx = qx; hz = qz; }
+  }
+  p.hitWall = hx || hz;
   const hy = moveAxis(w, p, 1, p.vy * dt);
   p.onGround = hy && p.vy < 0;
   if (hy) p.vy = 0;

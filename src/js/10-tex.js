@@ -1,7 +1,7 @@
 // ===================== Текстуры: рисуются кодом при запуске (16×16, свои) =====================
 // Каждый рисунок — функция (t, r): t — плитка 16×16 RGBA, r — случайные числа по зерну (рисунок всегда одинаковый).
-// Все плитки складываются в одну картинку-атлас 256×128 (16 плиток в ряд). TILE[имя] — номер плитки.
-const TS = 16, ATLAS_W = 256, ATLAS_H = 128, ATLAS_COLS = 16;
+// Все плитки складываются в одну картинку-атлас 256×256 (16 плиток в ряд). TILE[имя] — номер плитки.
+const TS = 16, ATLAS_W = 256, ATLAS_H = 256, ATLAS_COLS = 16;
 const TILE = {};
 const TILE_LIST = [];
 
@@ -288,6 +288,245 @@ const TEX = {
     });
   },
 };
+// ---------- с версии 2 ----------
+Object.assign(TEX, {
+  log_spruce(t, r) {
+    const A = hex('#4a3320'), DK = hex('#2e1f12'), LT = hex('#5e4229');
+    const col = []; for (let x = 0; x < TS; x++) col.push(r());
+    fill(t, (x, y) => { const g = col[x]; return [g < 0.3 ? mulc(DK, 0.9 + r() * 0.2) : mixc(A, LT, clamp(g * 0.7 + (r() - 0.5) * 0.3 + ((y + x * 3) % 5 === 0 ? -0.2 : 0), 0, 1))]; });
+  },
+  log_spruce_top(t, r) {
+    const R1 = hex('#8c6a44'), R2 = hex('#6f5232'), BK = hex('#3d2a18');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [mulc(BK, 0.85 + r() * 0.3)] : [mulc(Math.floor(Math.hypot(x - 7.5, y - 7.5) * 1.1) % 2 ? R2 : R1, 0.94 + r() * 0.1)]));
+  },
+  leaves_spruce(t, r) { leaves(t, r, ['#1d3f24', '#26502d', '#2f5d34', '#3a6b3d']); },
+  log_sakura(t, r) {
+    const A = hex('#5a3a3a'), DK = hex('#3a2424'), LT = hex('#74504c');
+    fill(t, (x, y) => { const q = r(); return [q < 0.12 ? DK : mulc(mixc(A, LT, (Math.sin(y * 0.9 + x * 0.2) + 1) * 0.35), 0.9 + q * 0.2)]; });
+    for (let k = 0; k < 5; k++) { const y = Math.floor(r() * TS), x0 = Math.floor(r() * TS); for (let i = 0; i < 3; i++) put(t, x0 + i, y, hex('#8a6a64')); }
+  },
+  log_sakura_top(t, r) {
+    const R1 = hex('#c49a86'), R2 = hex('#a67c6a'), BK = hex('#5a3a3a');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [mulc(BK, 0.85 + r() * 0.3)] : [mulc(Math.floor(Math.hypot(x - 7.5, y - 7.5)) % 2 ? R2 : R1, 0.95 + r() * 0.08)]));
+  },
+  leaves_sakura(t, r) { leaves(t, r, ['#e48fb3', '#f0a7c4', '#f7c1d6', '#d6739c']); for (let k = 0; k < 6; k++) put(t, Math.floor(r() * 16), Math.floor(r() * 16), hex('#fff0f6')); },
+  planks_spruce(t, r) { planks(t, r, '#7a5636', '#4e341e'); },
+  planks_sakura(t, r) { planks(t, r, '#e2b2a4', '#b5807a'); },
+  marble(t, r) {
+    const A = hex('#f1eee8'), V = hex('#b9b4ad'), n = vnoise(r, 4);
+    fill(t, (x, y) => { const v = Math.abs(Math.sin((x * 0.6 + y * 0.35) + n(x, y) * 5)); return [v < 0.09 ? mixc(V, A, v * 6) : mulc(A, 0.97 + r() * 0.04)]; });
+  },
+  marble_tiles(t, r) {
+    const A = hex('#efebe4'), B = hex('#dcd6cc'), E = hex('#b8b1a6');
+    fill(t, (x, y) => { if (x === 0 || y === 0 || x === 8 || y === 8) return [mulc(E, 0.95 + r() * 0.08)]; return [mulc(((x < 8) ^ (y < 8)) ? B : A, 0.97 + r() * 0.05)]; });
+  },
+  darkbricks(t, r) { bricksT(t, r, ['#4a2c26', '#56342c', '#3f2520', '#5e3a30'], '#2a2a2a'); },
+  mossy_cobble(t, r) { TEX.cobble(t, r); moss(t, r, 0.38); },
+  mossy_stonebricks(t, r) { TEX.stonebricks(t, r); moss(t, r, 0.3); },
+  terra(t, r) { terra(t, r, '#a15a39'); },
+  terra_white(t, r) { terra(t, r, '#d2b2a1'); },
+  terra_red(t, r) { terra(t, r, '#8f3d2e'); },
+  terra_yellow(t, r) { terra(t, r, '#ba8524'); },
+  copper(t, r) { metal(t, r, '#c06a45', '#e8a07a', '#8a4428', 0.04); },
+  copper_old(t, r) {
+    metal(t, r, '#5fa68a', '#8fd0b4', '#3f7a64', 0);
+    for (let k = 0; k < 18; k++) put(t, Math.floor(r() * 16), Math.floor(r() * 16), mixc(hex('#c06a45'), hex('#5fa68a'), r() * 0.5));
+  },
+  bars(t) {
+    fill(t, (x, y) => {
+      if (x === 2 || x === 7 || x === 12) return [hex(y % 5 === 0 ? '#5a5f66' : '#7d838c')];
+      if (y === 1 || y === 14) return [hex('#5a5f66')];
+      return [[0, 0, 0], 0];
+    });
+  },
+  ladder(t, r) {
+    const W0 = hex('#9c7446'), D0 = hex('#6b4c2a');
+    fill(t, (x, y) => {
+      if (x === 2 || x === 3 || x === 12 || x === 13) return [mulc(x === 3 || x === 13 ? D0 : W0, 0.92 + r() * 0.14)];
+      if (y % 4 === 1 && x > 3 && x < 12) return [mulc(W0, 0.95 + r() * 0.1)];
+      if (y % 4 === 2 && x > 3 && x < 12) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [[0, 0, 0], 0];
+    });
+  },
+  wardrobe(t, r) {
+    planks(t, r, '#5c3f25', '#392614');
+    const F = hex('#3a2615'), K = hex('#d8b25a');
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15 || x === 7 || x === 8) return [mulc(F, 0.9 + r() * 0.2)];
+      if ((x === 6 || x === 9) && (y === 7 || y === 8)) return [K];
+      if ((x === 2 || x === 13 || y === 2 || y === 13) && x > 1 && x < 14) return [mulc(hex('#4a3220'), 0.95 + r() * 0.1)];
+      return null;
+    });
+  },
+  chest_side(t, r) { chest(t, r, false); },
+  chest_front(t, r) { chest(t, r, true); },
+  chest_top(t, r) {
+    planks(t, r, '#a5733a', '#6e4a22');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [hex('#4a3016')] : null));
+  },
+  barrel_side(t, r) {
+    const A = hex('#8a6038'), D0 = hex('#5c3d20'), I = hex('#5a5f66');
+    fill(t, (x, y) => {
+      if (y === 2 || y === 13) return [mulc(I, 0.9 + r() * 0.2)];
+      if (x % 4 === 0) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [mulc(A, (0.9 + 0.08 * Math.sin(y * 0.4)) * (0.94 + r() * 0.1))];
+    });
+  },
+  barrel_top(t, r) {
+    const A = hex('#9a6c40'), D0 = hex('#5c3d20'), I = hex('#5a5f66');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 7.2) return [mulc(I, 0.9 + r() * 0.1)];
+      if (d > 6.2) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [mulc(A, (y % 4 === 0 ? 0.8 : 1) * (0.94 + r() * 0.1))];
+    });
+  },
+  pot(t, r) {
+    const A = hex('#a0573a'), L = hex('#c06e4c'), D0 = hex('#7a3f28');
+    fill(t, (x, y) => [mulc(y < 3 ? L : y > 12 ? D0 : A, 0.92 + r() * 0.14)]);
+  },
+  cactus(t, r) {
+    const A = hex('#4f8a3a'), L = hex('#6aab4c'), D0 = hex('#2f5e24');
+    fill(t, (x, y) => [x % 5 === 0 ? D0 : (x + y * 3) % 7 === 0 ? hex('#e6e0c8') : mulc(x % 5 === 2 ? L : A, 0.93 + r() * 0.1)]);
+  },
+  fern(t, r) {
+    const A = hex('#2f6a2a'), B = hex('#5aa046');
+    for (const [x0, lean] of [[7, 0], [5, -1], [10, 1], [3, -1], [12, 1]]) {
+      let x = x0;
+      for (let i = 0; i < 12; i++) {
+        if (i > 2 && i % 3 === 0) x += lean;
+        put(t, x, 15 - i, mixc(A, B, i / 12));
+        if (i > 3 && i % 2 === 0) { put(t, x - 1, 15 - i, mixc(A, B, i / 14)); put(t, x + 1, 15 - i, mixc(A, B, i / 14)); }
+      }
+    }
+  },
+  painting_1(t, r) {
+    painting(t, r, (x, y) => {
+      if (y < 7) return mixc(hex('#7fb4ea'), hex('#cfe6ff'), y / 7);
+      const m = 12 - Math.abs(x - 5) * 1.4, m2 = 12 - Math.abs(x - 10) * 1.1;
+      if (y > m || y > m2) return y > 11 ? hex('#4c8a2a') : (y < 8 && x > 3 && x < 7 ? hex('#eef4f8') : hex('#6e7c8a'));
+      return mixc(hex('#7fb4ea'), hex('#cfe6ff'), 0.8);
+    });
+  },
+  painting_2(t, r) {
+    painting(t, r, (x, y) => {
+      if (Math.hypot(x - 10, y - 5) < 2.2) return hex('#ffd36a');
+      if (y < 9) return mixc(hex('#f29a6a'), hex('#ffcf9a'), y / 9);
+      return (x + y * 2) % 5 === 0 ? hex('#7aa8f2') : hex('#2b5cc0');
+    });
+  },
+  painting_3(t, r) {
+    painting(t, r, (x, y) => {
+      if (Math.hypot(x - 5, y - 6) < 2) return hex('#d0271f');
+      if (Math.hypot(x - 10, y - 5) < 2) return hex('#f6d43c');
+      if (Math.hypot(x - 8, y - 9) < 1.6) return hex('#ed8dac');
+      if (y > 8 && (x === 5 || x === 10 || x === 8)) return hex('#3d7a26');
+      if (y > 12) return hex('#7a4e2c');
+      return hex('#efe6d2');
+    });
+  },
+  lantern(t, r) {
+    const F = hex('#2e3238'), G = hex('#ffcf6a'), H = hex('#fff3c0');
+    fill(t, (x, y) => {
+      if (x < 2 || x > 13 || y < 2 || y > 13) return [mulc(F, 0.9 + r() * 0.2)];
+      if (x === 7 || x === 8) return [mulc(F, 1.1)];
+      return [mixc(G, H, clamp(1 - Math.hypot(x - 7.5, y - 8) / 6 + r() * 0.1, 0, 1))];
+    });
+  },
+  chain(t) { fill(t, (x, y) => (x >= 6 && x <= 9 ? [hex((y >> 1) % 2 ? '#454a52' : '#6a707a')] : [[0, 0, 0], 0])); },
+  candle(t, r) { const A = hex('#efe4c8'); fill(t, (x, y) => [mulc(A, (x < 3 ? 0.85 : 1) * (0.95 + r() * 0.08))]); },
+  lamppost(t, r) { const A = hex('#2f3439'); fill(t, (x, y) => [mulc(A, (x < 4 ? 1.25 : x > 11 ? 0.8 : 1) * (0.92 + r() * 0.14))]); },
+  pumpkin_side(t, r) {
+    const A = hex('#d8801c'), L = hex('#ec9a30'), D0 = hex('#a85c10');
+    fill(t, (x, y) => { const k = x % 4; return [mulc(k === 0 ? D0 : k === 2 ? L : A, (y === 0 || y === 15 ? 0.85 : 1) * (0.94 + r() * 0.1))]; });
+  },
+  pumpkin_top(t, r) {
+    TEX.pumpkin_side(t, r);
+    fill(t, (x, y) => (x >= 6 && x <= 9 && y >= 6 && y <= 9 ? [hex(x === 6 || y === 6 ? '#6a8a2a' : '#4a6a1a')] : null));
+  },
+  jack_face(t, r) {
+    TEX.pumpkin_side(t, r);
+    const G = hex('#ffe08a'), D0 = hex('#ffb33a');
+    const eye = (cx) => { for (let y = 4; y <= 6; y++) for (let x = cx - (6 - y); x <= cx + (6 - y); x++) put(t, x, y, y === 6 ? D0 : G); };
+    eye(4); eye(11);
+    for (let x = 3; x <= 12; x++) { put(t, x, 10, G); put(t, x, 11, D0); }
+    for (const x of [3, 6, 9, 12]) put(t, x, 9, G);
+    for (const x of [5, 8, 11]) put(t, x, 12, D0);
+  },
+  bush(t, r) { leaves(t, r, ['#2f6a24', '#3f7f2c', '#4f9236', '#62a544']); },
+  bush_flower(t, r) {
+    leaves(t, r, ['#2f6a24', '#3f7f2c', '#4f9236', '#62a544']);
+    for (let k = 0; k < 9; k++) { const x = 1 + Math.floor(r() * 14), y = 1 + Math.floor(r() * 14); put(t, x, y, hex('#f4f0ff')); put(t, x + 1, y, hex('#e8a7cf')); put(t, x, y + 1, hex('#e8a7cf')); }
+  },
+  tulip(t, r) { flower(t, r, '#ea5b8c', '#b8366a', '#ea5b8c'); },
+  cornflower(t, r) { flower(t, r, '#4a7fe0', '#2a4fae', '#1c2f6e'); },
+  daisy(t, r) { flower(t, r, '#ffffff', '#d8d8d8', '#f2c22a'); },
+  peony(t, r) { flower(t, r, '#f2a6c8', '#d47aa6', '#fbd3e4'); },
+  mushroom_red(t) { mushroom(t, '#c8281c', '#ffffff'); },
+  mushroom_brown(t) { mushroom(t, '#8a5a32', '#b88a5a'); },
+  reeds(t, r) {
+    const A = hex('#5d8a3a'), B = hex('#8ab35a'), H = hex('#6a4426');
+    for (const x of [2, 5, 8, 11, 14]) {
+      const h = 10 + Math.floor(r() * 6);
+      for (let i = 0; i < h; i++) put(t, x, 15 - i, mixc(A, B, i / h));
+      if (r() < 0.7) for (let i = h - 4; i < h - 1; i++) { put(t, x, 15 - i, H); put(t, x + 1, 15 - i, mulc(H, 0.8)); }
+    }
+  },
+  lily(t, r) {
+    const A = hex('#3f8a2a'), L = hex('#5fae3c');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5), an = Math.atan2(y - 7.5, x - 7.5);
+      if (d > 7 || (an > 0.15 && an < 0.65)) return [[0, 0, 0], 0];
+      if (Math.hypot(x - 4.5, y - 4.5) < 1.6) return [hex('#f7c1d6')];
+      return [mulc(d > 5.5 ? A : L, 0.92 + r() * 0.12)];
+    });
+  },
+});
+WOOL.forEach(([k], i) => { TEX['concrete_' + k] = (t, r) => { const C = hex(CONCRETE[i]); fill(t, (x, y) => [mulc(C, 0.97 + r() * 0.05)]); }; });
+function bricksT(t, r, pal, mortar) {
+  const P = pal.map(hex), M = hex(mortar), col = {};
+  fill(t, (x, y) => {
+    const row = y >> 2, off = row & 1 ? 4 : 0;
+    if ((y & 3) === 3 || (x + off) % 8 === 0) return [mulc(M, 0.9 + r() * 0.15)];
+    const key = row + ':' + Math.floor((x + off) / 8);
+    if (!col[key]) col[key] = P[Math.floor(r() * P.length)];
+    return [mulc(col[key], 0.9 + r() * 0.16)];
+  });
+}
+function moss(t, r, amount) {
+  const n = vnoise(r, 4), M = [hex('#4d6e2c'), hex('#5f823a'), hex('#3f5e24')];
+  fill(t, (x, y) => (n(x, y) + r() * 0.25 < amount + 0.12 ? [M[Math.floor(r() * 3)]] : null));
+}
+function terra(t, r, c) {
+  const A = hex(c), n = vnoise(r, 4);
+  fill(t, (x, y) => [mulc(A, 0.93 + n(x, y) * 0.08 + (r() - 0.5) * 0.05)]);
+}
+function chest(t, r, front) {
+  planks(t, r, '#a5733a', '#6e4a22');
+  const B = hex('#4a3016'), K = hex('#d8b25a');
+  fill(t, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15 || y === 5) return [B];
+    if (front && x >= 7 && x <= 8 && y >= 4 && y <= 7) return [y === 7 ? hex('#a8822a') : K];
+    return null;
+  });
+}
+function painting(t, r, pic) {
+  const F = hex('#6b4826'), G = hex('#c8a050');
+  fill(t, (x, y) => {
+    if (x === 0 || y === 0 || x === 15 || y === 15) return [mulc(F, 0.9 + r() * 0.2)];
+    if (x === 1 || y === 1 || x === 14 || y === 14) return [G];
+    return [mulc(pic(x, y), 0.95 + r() * 0.08)];
+  });
+}
+function mushroom(t, cap, dots) {
+  const C = hex(cap), D0 = hex(dots), S = hex('#ece2cc');
+  for (let y = 9; y < 16; y++) { put(t, 7, y, S); put(t, 8, y, mulc(S, 0.85)); }
+  for (let y = 4; y <= 9; y++) for (let x = 3; x <= 12; x++) {
+    const d = Math.hypot((x - 7.5) / 5, (y - 9) / 5);
+    if (d < 1 && y <= 9) put(t, x, y, d > 0.82 ? mulc(C, 0.75) : C);
+  }
+  for (const [x, y] of [[5, 6], [9, 5], [10, 8], [7, 8]]) put(t, x, y, D0);
+}
 function leaves(t, r, pal) {
   const n = vnoise(r, 4), P = pal.map(hex);
   fill(t, (x, y) => {

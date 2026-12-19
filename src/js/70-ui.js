@@ -122,7 +122,7 @@ async function openWorld(id) {
   need();
   startLoop();
   store.set('last', id); store.set('inGame', true);
-  if (!store.get('helped', false)) { store.set('helped', true); setTimeout(() => { if (SCREEN === 'game' && !UI.sheet) showHelp(); }, 400); }
+  setTimeout(() => tip('start'), 600);
 }
 async function leaveWorld() {
   if (SV.id) await saveNow(true);
@@ -153,6 +153,24 @@ function uiHotbar() {
   bt.classList.toggle('brk', ST.tool === 'break');
   bt.setAttribute('aria-label', ST.tool === 'place' ? 'Сейчас: ставить. Нажмите, чтобы ломать' : 'Сейчас: ломать. Нажмите, чтобы ставить');
   bt.title = ST.tool === 'place' ? 'Ставить (B — ломать)' : 'Ломать (B — ставить)';
+  uiRot();
+}
+// ↻ — только у блоков, которые «смотрят» на игрока; цифра — сколько раз повернули
+function uiRot() {
+  const b = $('#bRot'); if (!b) return;
+  const show = SCREEN === 'game' && ST.tool === 'place' && faced(ST.hotbar[ST.slot]) && !(G.bp && !G.bp.placed);
+  b.hidden = !show;
+  $('#rotV').textContent = ST.rot ? ST.rot * 90 + '°' : '';
+  b.classList.toggle('on', !!ST.rot);
+}
+function uiTop() { const b = $('#bTop'); if (b) { b.hidden = CAM.mode !== 'orbit'; b.classList.toggle('on', CAM.mode === 'orbit' && isTop()); } }
+// кнопки полёта не должны прятаться под панелью заготовки (на телефоне стоя панель во всю ширину)
+function fixWalkpad() {
+  const wp = $('#walkpad'), bp = $('#bppanel');
+  wp.style.bottom = '';
+  if (wp.hidden || bp.hidden) return;
+  const a = wp.getBoundingClientRect(), b = bp.getBoundingClientRect();
+  if (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom) wp.style.bottom = Math.ceil(window.innerHeight - b.top + 10) + 'px';
 }
 function uiMode() {
   if (SCREEN !== 'game') return;
@@ -168,9 +186,14 @@ function uiMode() {
   document.querySelector('[data-act="undo"]').disabled = !G.undo.length;
   document.querySelector('[data-act="redo"]').disabled = !G.redo.length;
   uiBp();
+  uiTop(); uiRot();
 }
 // панель заготовки
 function uiBp() {
+  uiBp0();
+  fixWalkpad();
+}
+function uiBp0() {
   const el = $('#bppanel'), b = G.bp;
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
   const def = BP[b.id];
@@ -211,14 +234,35 @@ G.onEdit = () => {
 };
 
 // ---------- окна игры ----------
+const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
+function palBtn(b) {
+  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name)) + '"><img src="' + blockIcon(b.id) + '" alt="" loading="lazy"><span>' + esc(b.name) + '</span></button>';
+}
 function showPalette() {
-  let h = head('Все блоки');
+  const n = BL.filter((b) => b.cat && !b.hidden).length;
+  let h = head('Все блоки · ' + n);
+  h += '<label class="fld srch"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>';
+  const rec = store.get('recent', []).filter((id) => BL[id] && !BL[id].hidden && BL[id].cat);
+  if (rec.length) h += '<div class="pgrp" data-rec="1"><div class="cat">Недавние</div><div class="pal">' + rec.map((id) => palBtn(BL[id])).join('') + '</div></div>';
   for (const c of CATS) {
     const list = BL.filter((b) => b.cat === c.id && !b.hidden);
-    h += '<div class="cat">' + esc(c.name) + '</div><div class="pal">' + list.map((b) => '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '"><img src="' + blockIcon(b.id) + '" alt=""><span>' + esc(b.name) + '</span></button>').join('') + '</div>';
+    h += '<div class="pgrp"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + list.map(palBtn).join('') + '</div></div>';
   }
-  h += '<p style="margin-top:16px">Блок встанет в выбранную ячейку внизу. Долгое касание блока в мире — взять такой же.</p>';
+  h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово.</p>';
+  h += '<p style="margin-top:16px">Выбранный блок встаёт первым в нижней панели. Долгое касание блока в мире — взять такой же.</p>';
   openSheet('palette', h, true);
+  const q = $('#palQ');
+  q.addEventListener('input', () => {
+    const t = norm(q.value.trim());
+    let any = false;
+    for (const g of document.querySelectorAll('#sheet .pgrp')) {
+      let vis = 0;
+      for (const btn of g.querySelectorAll('.pb')) { const ok = !t || btn.dataset.n.includes(t); btn.hidden = !ok; if (ok) vis++; }
+      g.hidden = !vis || (t && g.dataset.rec);
+      if (vis && !(t && g.dataset.rec)) any = true;
+    }
+    document.querySelector('#sheet .pnone').hidden = any;
+  });
 }
 function showBook() {
   const n = (d) => d.cells.length;
@@ -238,30 +282,77 @@ function showMenu() {
   h += swRow('autojump', ICO.jump, 'Автопрыжок', ST.autoJump !== false, 'В прогулке сам запрыгивает на ступеньку');
   h += '<button type="button" class="row" data-act="export">' + ICO.file + '<span>Сохранить мир в файл</span></button>';
   h += '<button type="button" class="row" data-act="rename" data-id="' + esc(SV.id || '') + '">' + ICO.pen + '<span>Переименовать мир</span></button>';
-  h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Управление</span></button>';
+  h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Как играть</span></button>';
   h += '<p style="margin-top:12px">Мир сохраняется сам — после каждой правки.</p>';
   openSheet('menu', h);
 }
 function showHelp() {
   const t = coarse();
-  let h = head('Управление');
+  let h = head('Как играть');
   h += '<div class="help">';
+  h += '<h3>Ставить и ломать</h3><ul>'
+    + '<li>Касание — поставить блок на грань, которой коснулись. Пока палец на экране, видно, что встанет; уведите палец — блок не встанет.</li>'
+    + '<li>Красным — сюда нельзя (на экране появится, почему).</li>'
+    + '<li>Кнопка слева от блоков — «ставить» или «ломать».</li>'
+    + '<li>Касание рычага, кнопки, двери, люка, калитки — нажать или открыть.</li>'
+    + '<li>Долгое касание блока в мире — взять такой же.</li>'
+    + '<li>Стрелки справа — отменить и вернуть.</li></ul>';
+  h += '<h3>Блоки</h3><ul>'
+    + '<li>Квадратики справа внизу — все блоки, с поиском по названию. Вверху палитры — недавние.</li>'
+    + '<li>Новый блок встаёт первым в нижней панели, самый давний уходит.</li>'
+    + '<li>Ступеньки, стулья, сундуки, кровати и тыквы ставятся лицом к вам. Кнопка ↻ слева поворачивает их на 90°.</li>'
+    + '<li>Полублок и ступеньки: коснитесь верхней половины стены или низа блока — встанут наверх (перевёрнутыми). Два одинаковых полублока складываются в целый блок.</li>'
+    + '<li>Свечи, горшки и фонари ставятся на стол, забор, ограду и колонну; фонарь и люстру можно повесить к потолку.</li></ul>';
   h += '<h3>Макет</h3><ul>'
     + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
-    + '<li>Касание — поставить блок (на грань, которой коснулись) или сломать, если внизу выбрано «ломать».</li>'
-    + '<li>Касание рычага, кнопки, двери, люка — нажать его.</li>'
-    + '<li>Долгое касание блока — взять такой же блок в руку.</li></ul>';
+    + '<li>Двойное касание — камера плавно подъедет к этому месту.</li>'
+    + '<li>Кнопка с клетками слева — вид сверху (ещё раз — обратно).</li></ul>';
   h += '<h3>Прогулка</h3><ul>'
     + '<li>Левая половина экрана — джойстик, правая — смотреть по сторонам.</li>'
-    + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li></ul>';
+    + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
+    + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
   h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
   if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
-    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот.</li>'
+    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
     + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
+    + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>G</kbd> — справочник.</li>'
     + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>⌘Z</kbd> — отменить.</li></ul>';
   h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
   openSheet('help', h);
 }
+
+// ---------- подсказки: один раз, при первом знакомстве ----------
+function tipText(k) {
+  const t = coarse();
+  switch (k) {
+    case 'start': return t ? 'Коснитесь — встанет блок. Держите палец — видно, что встанет; уведите палец — передумали. Один палец вращает мир, два — приближают.'
+      : 'Клик — поставить блок, правый клик — убрать. Под мышью видно, что встанет. Тяните — вращать, колесо — приблизить.';
+    case 'dbl': return CAM.mode !== 'orbit' ? '' : (t ? 'Двойное касание — камера подъедет к этому месту. Кнопка с клетками слева — вид сверху.' : 'Двойной клик — камера подъедет к этому месту. T или кнопка с клетками слева — вид сверху.');
+    case 'rot': return 'Этот блок встаёт лицом к вам. Кнопка ↻ слева' + (t ? '' : ' (или R)') + ' поворачивает его на 90°.';
+    case 'slab': return 'Коснитесь верхней половины стены — встанет наверх. Два одинаковых полублока складываются в целый блок.';
+    case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
+    case 'walk': return t ? 'Слева — джойстик, справа — смотреть. ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
+    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть, потом «Строить здесь».';
+    case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
+    default: return '';
+  }
+}
+let tipT = 0;
+function tip(k) {
+  if (SCREEN !== 'game' || window.__noTips) return;
+  const seen = store.get('tips', []);
+  if (seen.includes(k)) return;
+  const text = tipText(k);
+  if (!text) return;
+  const el = $('#tipb');
+  if (!el.hidden) return; // одна подсказка за раз — следующая покажется в следующий раз
+  seen.push(k); store.set('tips', seen);
+  $('#tipt').textContent = text;
+  el.hidden = false; el.dataset.k = k;
+  clearTimeout(tipT);
+  tipT = setTimeout(tipHide, 9000);
+}
+function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) el.hidden = true; }
 
 // ---------- окна списка миров ----------
 function showNew() {
@@ -306,7 +397,7 @@ function showSettings() {
     + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
   h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
-  h += '<p>Версия: ' + esc(BUILD || 'dev') + '</p>';
+  h += '<p>Версия ' + esc(VERSION || '—') + '</p>';
   openSheet('settings', h);
 }
 function showImport(r) {
@@ -363,7 +454,10 @@ async function onAct(act, el) {
     case 'help': showHelp(); break;
     // игра
     case 'home': leaveWorld(); break;
-    case 'view': setMode(el.dataset.v); break;
+    case 'view': setMode(el.dataset.v); if (CAM.mode === 'walk') tip('walk'); break;
+    case 'top': topView(); break;
+    case 'rot': rotateNext(); uiRot(); break;
+    case 'tipx': tipHide(); break;
     case 'menu': showMenu(); break;
     case 'book': showBook(); break;
     case 'palette': showPalette(); break;
@@ -379,12 +473,13 @@ async function onAct(act, el) {
       const cv = R.cv, h = hitAt(cv.clientWidth / 2, cv.clientHeight / 2, true).hit;
       if (h) bpAt(h.x, h.y, h.z);
       setTool('place');
-      toast('Коснитесь земли, где строить', 2500);
+      tip('bp');
+      uiRot();
       break;
     }
     case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
-    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); } break;
-    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); need(); saveSoon(true); break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); uiRot(); } break;
+    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
@@ -403,7 +498,7 @@ function uiInit() {
     if (s) {
       const k = +s.dataset.slot;
       if (k === ST.slot && ST.tool === 'place') showPalette();
-      else { ST.slot = k; setTool('place'); sfx('tick'); }
+      else { ST.slot = k; ST.rot = 0; setTool('place'); sfx('tick'); blockTips(ST.hotbar[k]); }
     }
   });
   $('#veil').addEventListener('click', closeSheet);
@@ -437,7 +532,7 @@ function uiInit() {
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
   }
   window.addEventListener('pointerdown', (e) => { audioUnlock(); if (e.pointerType === 'touch' && !ST.touched) { ST.touched = true; uiMode(); } }, { capture: true, passive: true });
-  window.addEventListener('resize', () => { uiHotbar(); need(); });
+  window.addEventListener('resize', () => { uiHotbar(); fixWalkpad(); need(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SV.id) saveNow(); });
   window.addEventListener('pagehide', () => { if (SV.id) saveNow(); });
 }

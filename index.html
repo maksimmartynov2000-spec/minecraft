@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-19·44a9497a">
+<meta name="app-build" content="2026-12-19·3318a64e">
+<meta name="app-version" content="2">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -99,6 +100,12 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .seg button{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:12px;background:transparent;color:#fff;font-weight:600;font-size:16px}
 .seg button.on{background:var(--glass-on);color:#16210F}
 .g-side{position:absolute;right:calc(var(--safe-r) + 10px);top:calc(var(--safe-t) + 66px);display:flex;flex-direction:column;gap:8px}
+.g-left{position:absolute;left:calc(var(--safe-l) + 10px);top:calc(var(--safe-t) + 66px);display:flex;flex-direction:column;gap:8px}
+.g-left .gb{position:relative}
+.rv{position:absolute;right:3px;bottom:2px;font-style:normal;font-size:12px;font-weight:700;line-height:1}
+.tipb{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + 66px);width:min(440px,calc(100% - 140px - var(--safe-l) - var(--safe-r)));display:flex;align-items:flex-start;gap:6px;padding:10px 6px 10px 14px;border-radius:16px;background:rgba(18,22,26,.8);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.25);animation:fade .25s;pointer-events:auto}
+.tipb span{flex:1;padding-top:3px}
+.tipb .ib{flex:none;width:40px;height:40px;margin:-6px 0;border:0;background:transparent;color:#fff;display:grid;place-items:center}
 .g-bot{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding:0 calc(var(--safe-r) + 10px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 10px);pointer-events:none}
 .g-bot .tool{width:56px;height:56px;border-radius:17px}
 .g-bot>.gb:last-child{width:56px;height:56px;border-radius:17px}
@@ -145,7 +152,7 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 @media (max-width:430px){ .seg button .ico{display:none} }
 @media (max-width:370px){ .seg button span{display:none} .seg button .ico{display:block} .seg button{padding:0 14px} }
 @media (max-height:500px){
-  .g-side{top:calc(var(--safe-t) + 62px)}
+  .g-side,.g-left,.tipb{top:calc(var(--safe-t) + 62px)}
   .walkpad{bottom:calc(var(--safe-b) + 78px)}
   .bppanel{bottom:calc(var(--safe-b) + 76px)}
 }
@@ -241,6 +248,9 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
   .sp-title,.sp-sub{opacity:1}
   .sp-bar>i{width:100%}
 }
+.srch{position:sticky;top:-8px;z-index:2;background:var(--card);padding:6px 0 8px;margin:0 0 4px}
+.srch input{min-height:46px;font-size:17px}
+.pnone{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -289,6 +299,11 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
     <button type="button" class="gb" data-act="undo" aria-label="Отменить" title="Отменить (⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button type="button" class="gb" data-act="redo" aria-label="Повторить" title="Повторить (⇧⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   </div>
+  <div class="g-left">
+    <button type="button" class="gb" data-act="top" id="bTop" aria-label="Вид сверху" title="Вид сверху (T)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></button>
+    <button type="button" class="gb" data-act="rot" id="bRot" aria-label="Повернуть блок" title="Повернуть блок (R)" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg><i class="rv" id="rotV"></i></button>
+  </div>
+  <div class="tipb" id="tipb" role="status" hidden><span id="tipt"></span><button type="button" class="ib" data-act="tipx" aria-label="Закрыть подсказку"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="walkpad" id="walkpad" hidden>
     <button type="button" class="gb wb" data-act="fly" aria-label="Полёт" title="Полёт (F)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-1 5.5-4 6.5-8 1.5 3 1.5 6.5 0 9.5M21 13c-3-1-5.5-4-6.5-8-1.5 3-1.5 6.5 0 9.5M9.5 14.5 12 20l2.5-5.5"/></svg></button>
     <button type="button" class="gb wb" data-hold="down" id="bDown" aria-label="Вниз" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -380,11 +395,16 @@ const WOOL = [
 ];
 
 const CATS = [
-  { id: 'nat', name: 'Природа' },
-  { id: 'build', name: 'Стройка' },
+  { id: 'nat', name: 'Природа и сад' },
+  { id: 'build', name: 'Материалы' },
+  { id: 'form', name: 'Ступеньки, заборы, колонны' },
   { id: 'color', name: 'Цветные' },
+  { id: 'decor', name: 'Мебель и декор' },
   { id: 'mech', name: 'Свет и механизмы' },
 ];
+// бетон и ковры — те же 16 цветов, что шерсть (названия в мужском роде)
+const COLOR_M = ['белый', 'светло-серый', 'серый', 'чёрный', 'коричневый', 'красный', 'оранжевый', 'жёлтый', 'лаймовый', 'зелёный', 'бирюзовый', 'голубой', 'синий', 'фиолетовый', 'пурпурный', 'розовый'];
+const CONCRETE = ['#CFD5D6', '#7D7D73', '#37393E', '#080A0F', '#60391F', '#8E2121', '#E06101', '#F1AF15', '#5EA918', '#495B24', '#157788', '#2489C7', '#2D2F8F', '#64209C', '#A9309F', '#D5658F'];
 
 const BLOCKS = [
   { key: 'air', name: 'Воздух', shape: 'none', hidden: true },
@@ -433,16 +453,121 @@ const BLOCKS = [
 ];
 for (const [k, n] of WOOL) BLOCKS.push({ key: 'wool_' + k, name: 'Шерсть: ' + n, cat: 'color', tex: 'wool_' + k, mat: 'wool' });
 
+// ---------- с версии 2: новые материалы, формы, мебель, декор, сад и свет (только дописывать!) ----------
+// shape — форма из коробочек (30-mesh.js, shapeBoxes). orient: 'h' — блок «смотрит» на игрока, его можно повернуть (↻);
+// meta & FMASK — куда смотрит лицевая сторона. vert — ступеньки и полублоки: UP — верхняя половина / перевёрнутые.
+// base — из какого целого блока (текстура; два полублока = целый блок). coll — твёрдые коробочки для ходьбы.
+// top — сверху можно поставить мелочь (свечу, горшок, фонарь). on — на чём растёт растение.
+// attach: side — на стену (лестница, картина), hang — на пол или к потолку (фонарь), ceil — только к потолку (люстра), bed — кровать (две ячейки).
+const LEAF = { rm: 'cutout', opaque: false, solid: true, filter: 1, mat: 'grass' };
+BLOCKS.push(
+  { key: 'log_spruce', name: 'Ель: бревно', cat: 'nat', tex: { top: 'log_spruce_top', side: 'log_spruce', bottom: 'log_spruce_top' }, mat: 'wood' },
+  { key: 'leaves_spruce', name: 'Ель: хвоя', cat: 'nat', tex: 'leaves_spruce', ...LEAF },
+  { key: 'log_sakura', name: 'Сакура: бревно', cat: 'nat', tex: { top: 'log_sakura_top', side: 'log_sakura', bottom: 'log_sakura_top' }, mat: 'wood' },
+  { key: 'leaves_sakura', name: 'Сакура: цветы', cat: 'nat', tex: 'leaves_sakura', ...LEAF },
+  { key: 'planks_spruce', name: 'Ель: доски', cat: 'build', tex: 'planks_spruce', mat: 'wood' },
+  { key: 'planks_sakura', name: 'Сакура: доски', cat: 'build', tex: 'planks_sakura', mat: 'wood' },
+  { key: 'marble', name: 'Мрамор', cat: 'build', tex: 'marble', mat: 'stone' },
+  { key: 'marble_tiles', name: 'Мраморная плитка', cat: 'build', tex: 'marble_tiles', mat: 'stone' },
+  { key: 'darkbricks', name: 'Тёмный кирпич', cat: 'build', tex: 'darkbricks', mat: 'stone' },
+  { key: 'mossy_cobble', name: 'Мшистый булыжник', cat: 'build', tex: 'mossy_cobble', mat: 'stone' },
+  { key: 'mossy_stonebricks', name: 'Мшистый каменный кирпич', cat: 'build', tex: 'mossy_stonebricks', mat: 'stone' },
+  { key: 'terra', name: 'Терракота', cat: 'build', tex: 'terra', mat: 'stone' },
+  { key: 'terra_white', name: 'Терракота: белая', cat: 'build', tex: 'terra_white', mat: 'stone' },
+  { key: 'terra_red', name: 'Терракота: красная', cat: 'build', tex: 'terra_red', mat: 'stone' },
+  { key: 'terra_yellow', name: 'Терракота: жёлтая', cat: 'build', tex: 'terra_yellow', mat: 'stone' },
+  { key: 'copper', name: 'Медь', cat: 'build', tex: 'copper', mat: 'metal' },
+  { key: 'copper_old', name: 'Медь с патиной', cat: 'build', tex: 'copper_old', mat: 'metal' },
+);
+WOOL.forEach(([k], i) => BLOCKS.push({ key: 'concrete_' + k, name: 'Бетон: ' + COLOR_M[i], cat: 'color', tex: 'concrete_' + k, mat: 'stone' }));
+// ступеньки и полублоки из 15 материалов
+const SHAPE_MATS = [
+  ['planks_oak', 'дуб', 'wood'], ['planks_birch', 'берёза', 'wood'], ['planks_dark', 'тёмное дерево', 'wood'], ['planks_spruce', 'ель', 'wood'], ['planks_sakura', 'сакура', 'wood'],
+  ['cobble', 'булыжник', 'stone'], ['stonebricks', 'каменный кирпич', 'stone'], ['bricks', 'кирпич', 'stone'], ['sandstone', 'песчаник', 'stone'], ['smoothstone', 'гладкий камень', 'stone'],
+  ['quartz', 'кварц', 'stone'], ['roof', 'черепица', 'stone'], ['marble', 'мрамор', 'stone'], ['darkbricks', 'тёмный кирпич', 'stone'], ['mossy_cobble', 'мшистый булыжник', 'stone'],
+];
+const FORM = { cat: 'form', rm: 'cutout', opaque: false, solid: false, coll: true };
+for (const [k, n, m] of SHAPE_MATS) {
+  BLOCKS.push({ key: 'stairs_' + k, name: 'Ступеньки: ' + n, shape: 'stairs', base: k, orient: 'h', vert: true, mat: m, ...FORM });
+  BLOCKS.push({ key: 'slab_' + k, name: 'Полублок: ' + n, shape: 'slab', base: k, vert: true, mat: m, ...FORM });
+}
+BLOCKS.push(
+  { key: 'fence_oak', name: 'Забор: дуб', shape: 'fence', base: 'planks_oak', mat: 'wood', top: true, ...FORM },
+  { key: 'fence_spruce', name: 'Забор: ель', shape: 'fence', base: 'planks_spruce', mat: 'wood', top: true, ...FORM },
+  { key: 'fence_dark', name: 'Забор: тёмное дерево', shape: 'fence', base: 'planks_dark', mat: 'wood', top: true, ...FORM },
+  { key: 'gate_oak', name: 'Калитка: дуб', shape: 'gate', base: 'planks_oak', orient: 'h', mat: 'wood', ...FORM },
+  { key: 'gate_spruce', name: 'Калитка: ель', shape: 'gate', base: 'planks_spruce', orient: 'h', mat: 'wood', ...FORM },
+  { key: 'pane', name: 'Стеклянная панель', shape: 'pane', tex: 'glass', mat: 'glass', ...FORM },
+  { key: 'bars', name: 'Решётка', shape: 'pane', tex: 'bars', mat: 'metal', ...FORM },
+  { key: 'wall_cobble', name: 'Ограда: булыжник', shape: 'wall', base: 'cobble', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_stonebricks', name: 'Ограда: каменный кирпич', shape: 'wall', base: 'stonebricks', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_mossy', name: 'Ограда: мшистый булыжник', shape: 'wall', base: 'mossy_cobble', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_bricks', name: 'Ограда: кирпич', shape: 'wall', base: 'bricks', mat: 'stone', top: true, ...FORM },
+  { key: 'column_stone', name: 'Колонна: камень', shape: 'column', base: 'smoothstone', mat: 'stone', top: true, ...FORM },
+  { key: 'column_marble', name: 'Колонна: мрамор', shape: 'column', base: 'marble', mat: 'stone', top: true, ...FORM },
+  { key: 'column_sandstone', name: 'Колонна: песчаник', shape: 'column', base: 'sandstone', mat: 'stone', top: true, ...FORM },
+  { key: 'ladder', name: 'Лестница', shape: 'ladder', tex: 'ladder', attach: 'side', mat: 'wood', ...FORM, coll: false },
+);
+// мебель и декор
+const DECOR = { cat: 'decor', rm: 'cutout', opaque: false, solid: false };
+BLOCKS.push(
+  { key: 'table', name: 'Стол', shape: 'table', base: 'planks_oak', mat: 'wood', coll: true, top: true, ...DECOR },
+  { key: 'chair', name: 'Стул', shape: 'chair', base: 'planks_oak', orient: 'h', mat: 'wood', coll: true, ...DECOR },
+  { key: 'bed_red', name: 'Кровать: красная', shape: 'bed', wool: 'wool_red', attach: 'bed', mat: 'wool', coll: true, ...DECOR },
+  { key: 'bed_blue', name: 'Кровать: синяя', shape: 'bed', wool: 'wool_blue', attach: 'bed', mat: 'wool', coll: true, ...DECOR },
+  { key: 'wardrobe', name: 'Шкаф', cat: 'decor', tex: { top: 'planks_dark', side: 'planks_dark', bottom: 'planks_dark', front: 'wardrobe' }, orient: 'h', mat: 'wood' },
+  { key: 'chest', name: 'Сундук', shape: 'chest', orient: 'h', mat: 'wood', coll: true, ...DECOR },
+  { key: 'barrel', name: 'Бочка', cat: 'decor', tex: { top: 'barrel_top', side: 'barrel_side', bottom: 'barrel_top' }, mat: 'wood' },
+  { key: 'pot_flower', name: 'Горшок с цветком', shape: 'pot', plant: 'flower_red', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'pot_cactus', name: 'Горшок с кактусом', shape: 'pot', plant: 'cactus', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'pot_fern', name: 'Горшок с папоротником', shape: 'pot', plant: 'fern', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'painting_1', name: 'Картина: горы', shape: 'painting', tex: 'painting_1', attach: 'side', mat: 'wood', ...DECOR },
+  { key: 'painting_2', name: 'Картина: море', shape: 'painting', tex: 'painting_2', attach: 'side', mat: 'wood', ...DECOR },
+  { key: 'painting_3', name: 'Картина: цветы', shape: 'painting', tex: 'painting_3', attach: 'side', mat: 'wood', ...DECOR },
+);
+WOOL.forEach(([k], i) => BLOCKS.push({ key: 'carpet_' + k, name: 'Ковёр: ' + COLOR_M[i], shape: 'carpet', base: 'wool_' + k, attach: 'floor', mat: 'wool', ...DECOR }));
+// свет
+const LAMP = { cat: 'mech', rm: 'cutout', opaque: false, solid: false };
+BLOCKS.push(
+  { key: 'lantern', name: 'Фонарь', shape: 'lantern', attach: 'hang', light: 14, mat: 'metal', ...LAMP },
+  { key: 'candles', name: 'Свечи', shape: 'candles', attach: 'floor', light: 11, mat: 'wool', ...LAMP },
+  { key: 'chandelier', name: 'Люстра', shape: 'chandelier', attach: 'ceil', light: 15, mat: 'metal', ...LAMP },
+  { key: 'streetlamp', name: 'Уличный фонарь', shape: 'streetlamp', attach: 'floor', light: 15, mat: 'metal', ...LAMP },
+  { key: 'jack', name: 'Тыква-фонарь', cat: 'mech', tex: { top: 'pumpkin_top', side: 'pumpkin_side', bottom: 'pumpkin_top', front: 'jack_face' }, orient: 'h', light: 14, mat: 'wood' },
+);
+// сад
+const PLANT = { cat: 'nat', shape: 'cross', rm: 'cutout', opaque: false, solid: false, mat: 'grass', attach: 'floor' };
+BLOCKS.push(
+  { key: 'bush', name: 'Куст', cat: 'nat', shape: 'bush', tex: 'bush', rm: 'cutout', opaque: false, solid: false, coll: true, filter: 1, mat: 'grass' },
+  { key: 'bush_flower', name: 'Цветущий куст', cat: 'nat', shape: 'bush', tex: 'bush_flower', rm: 'cutout', opaque: false, solid: false, coll: true, filter: 1, mat: 'grass' },
+  { key: 'tulip', name: 'Тюльпан', tex: 'tulip', ...PLANT },
+  { key: 'cornflower', name: 'Василёк', tex: 'cornflower', ...PLANT },
+  { key: 'daisy', name: 'Ромашка', tex: 'daisy', ...PLANT },
+  { key: 'peony', name: 'Пион', tex: 'peony', ...PLANT },
+  { key: 'pumpkin', name: 'Тыква', cat: 'nat', tex: { top: 'pumpkin_top', side: 'pumpkin_side', bottom: 'pumpkin_top', front: 'pumpkin_side' }, mat: 'wood' },
+  { key: 'mushroom_red', name: 'Мухомор', tex: 'mushroom_red', ...PLANT, on: 'any' },
+  { key: 'mushroom_brown', name: 'Боровик', tex: 'mushroom_brown', ...PLANT, on: 'any' },
+  { key: 'reeds', name: 'Камыш', tex: 'reeds', ...PLANT, on: ['grass', 'dirt', 'sand', 'clay'] },
+  { key: 'lily', name: 'Кувшинка', shape: 'lily', tex: 'lily', cat: 'nat', rm: 'cutout', opaque: false, solid: false, mat: 'grass', attach: 'floor', on: ['water'] },
+);
+
 // значения по умолчанию
 const BL = BLOCKS.map((b, i) => {
   const d = Object.assign({ id: i, shape: 'cube', rm: 'solid', opaque: true, solid: true, filter: 0, light: 0, mat: 'stone' }, b);
   if (i === 0) { d.opaque = false; d.solid = false; }
+  if (d.base && !d.tex) d.tex = b.base; // формы берут текстуру своего материала (ниже заменится на объект)
   if (d.tex && typeof d.tex === 'string') d.tex = { top: d.tex, side: d.tex, bottom: d.tex };
   if (d.texOn && typeof d.texOn === 'string') d.texOn = { top: d.texOn, side: d.texOn, bottom: d.texOn };
   return d;
 });
 const BID = {};
 BL.forEach((b) => { BID[b.key] = b.id; });
+// текстура формы — как у материала (с верхом и низом), id материала
+BL.forEach((b) => {
+  if (b.base) { b.baseId = BID[b.base]; if (b.tex.top === b.base) b.tex = BL[b.baseId].tex; }
+  // поворачивается ли блок (направление в meta): для поворота заготовок и кнопки ↻
+  b.faced = !!(b.orient || ['any', 'wall', 'side', 'hang', 'ceil', 'bed'].includes(b.attach) || b.shape === 'door' || b.shape === 'trapdoor' || b.shape === 'pane');
+});
 const NBLOCKS = BL.length;
 
 // «особые» блоки — механизмы и всё, что светится: их список ведёт мир (w.mech), по нему считаются ток и свет
@@ -459,6 +584,10 @@ BL.forEach((b) => {
 const lightOf = (id, meta) => { const l = BL[id].light; return typeof l === 'function' ? l(meta) : l; };
 // «опора»: к нему можно прикрепить рычаг, факел, провод, дверь — целый непрозрачный куб или стекло / листва
 const isSupport = (id) => T_CUBE[id] === 1 && id !== 0;
+// сверху ровно и твёрдо: можно поставить свечу, горшок, фонарь, ковёр (куб, стол, забор, колонна, верхний полублок…)
+const topOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].vert && meta & UP)));
+// снизу можно подвесить фонарь или люстру
+const ceilOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].shape === 'slab' && meta & UP) || (BL[id].shape === 'stairs' && !(meta & UP))));
 
 // поворот грани вокруг вертикали на 90° по часовой (вид сверху): +x → +z → −x → −z → +x
 const ROT_F = [4, 5, 2, 3, 1, 0];
@@ -467,8 +596,8 @@ const rotFace = (f, n) => { for (let i = 0; i < ((n % 4) + 4) % 4; i++) f = ROT_
 /* ===== js/10-tex.js ===== */
 // ===================== Текстуры: рисуются кодом при запуске (16×16, свои) =====================
 // Каждый рисунок — функция (t, r): t — плитка 16×16 RGBA, r — случайные числа по зерну (рисунок всегда одинаковый).
-// Все плитки складываются в одну картинку-атлас 256×128 (16 плиток в ряд). TILE[имя] — номер плитки.
-const TS = 16, ATLAS_W = 256, ATLAS_H = 128, ATLAS_COLS = 16;
+// Все плитки складываются в одну картинку-атлас 256×256 (16 плиток в ряд). TILE[имя] — номер плитки.
+const TS = 16, ATLAS_W = 256, ATLAS_H = 256, ATLAS_COLS = 16;
 const TILE = {};
 const TILE_LIST = [];
 
@@ -755,6 +884,245 @@ const TEX = {
     });
   },
 };
+// ---------- с версии 2 ----------
+Object.assign(TEX, {
+  log_spruce(t, r) {
+    const A = hex('#4a3320'), DK = hex('#2e1f12'), LT = hex('#5e4229');
+    const col = []; for (let x = 0; x < TS; x++) col.push(r());
+    fill(t, (x, y) => { const g = col[x]; return [g < 0.3 ? mulc(DK, 0.9 + r() * 0.2) : mixc(A, LT, clamp(g * 0.7 + (r() - 0.5) * 0.3 + ((y + x * 3) % 5 === 0 ? -0.2 : 0), 0, 1))]; });
+  },
+  log_spruce_top(t, r) {
+    const R1 = hex('#8c6a44'), R2 = hex('#6f5232'), BK = hex('#3d2a18');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [mulc(BK, 0.85 + r() * 0.3)] : [mulc(Math.floor(Math.hypot(x - 7.5, y - 7.5) * 1.1) % 2 ? R2 : R1, 0.94 + r() * 0.1)]));
+  },
+  leaves_spruce(t, r) { leaves(t, r, ['#1d3f24', '#26502d', '#2f5d34', '#3a6b3d']); },
+  log_sakura(t, r) {
+    const A = hex('#5a3a3a'), DK = hex('#3a2424'), LT = hex('#74504c');
+    fill(t, (x, y) => { const q = r(); return [q < 0.12 ? DK : mulc(mixc(A, LT, (Math.sin(y * 0.9 + x * 0.2) + 1) * 0.35), 0.9 + q * 0.2)]; });
+    for (let k = 0; k < 5; k++) { const y = Math.floor(r() * TS), x0 = Math.floor(r() * TS); for (let i = 0; i < 3; i++) put(t, x0 + i, y, hex('#8a6a64')); }
+  },
+  log_sakura_top(t, r) {
+    const R1 = hex('#c49a86'), R2 = hex('#a67c6a'), BK = hex('#5a3a3a');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [mulc(BK, 0.85 + r() * 0.3)] : [mulc(Math.floor(Math.hypot(x - 7.5, y - 7.5)) % 2 ? R2 : R1, 0.95 + r() * 0.08)]));
+  },
+  leaves_sakura(t, r) { leaves(t, r, ['#e48fb3', '#f0a7c4', '#f7c1d6', '#d6739c']); for (let k = 0; k < 6; k++) put(t, Math.floor(r() * 16), Math.floor(r() * 16), hex('#fff0f6')); },
+  planks_spruce(t, r) { planks(t, r, '#7a5636', '#4e341e'); },
+  planks_sakura(t, r) { planks(t, r, '#e2b2a4', '#b5807a'); },
+  marble(t, r) {
+    const A = hex('#f1eee8'), V = hex('#b9b4ad'), n = vnoise(r, 4);
+    fill(t, (x, y) => { const v = Math.abs(Math.sin((x * 0.6 + y * 0.35) + n(x, y) * 5)); return [v < 0.09 ? mixc(V, A, v * 6) : mulc(A, 0.97 + r() * 0.04)]; });
+  },
+  marble_tiles(t, r) {
+    const A = hex('#efebe4'), B = hex('#dcd6cc'), E = hex('#b8b1a6');
+    fill(t, (x, y) => { if (x === 0 || y === 0 || x === 8 || y === 8) return [mulc(E, 0.95 + r() * 0.08)]; return [mulc(((x < 8) ^ (y < 8)) ? B : A, 0.97 + r() * 0.05)]; });
+  },
+  darkbricks(t, r) { bricksT(t, r, ['#4a2c26', '#56342c', '#3f2520', '#5e3a30'], '#2a2a2a'); },
+  mossy_cobble(t, r) { TEX.cobble(t, r); moss(t, r, 0.38); },
+  mossy_stonebricks(t, r) { TEX.stonebricks(t, r); moss(t, r, 0.3); },
+  terra(t, r) { terra(t, r, '#a15a39'); },
+  terra_white(t, r) { terra(t, r, '#d2b2a1'); },
+  terra_red(t, r) { terra(t, r, '#8f3d2e'); },
+  terra_yellow(t, r) { terra(t, r, '#ba8524'); },
+  copper(t, r) { metal(t, r, '#c06a45', '#e8a07a', '#8a4428', 0.04); },
+  copper_old(t, r) {
+    metal(t, r, '#5fa68a', '#8fd0b4', '#3f7a64', 0);
+    for (let k = 0; k < 18; k++) put(t, Math.floor(r() * 16), Math.floor(r() * 16), mixc(hex('#c06a45'), hex('#5fa68a'), r() * 0.5));
+  },
+  bars(t) {
+    fill(t, (x, y) => {
+      if (x === 2 || x === 7 || x === 12) return [hex(y % 5 === 0 ? '#5a5f66' : '#7d838c')];
+      if (y === 1 || y === 14) return [hex('#5a5f66')];
+      return [[0, 0, 0], 0];
+    });
+  },
+  ladder(t, r) {
+    const W0 = hex('#9c7446'), D0 = hex('#6b4c2a');
+    fill(t, (x, y) => {
+      if (x === 2 || x === 3 || x === 12 || x === 13) return [mulc(x === 3 || x === 13 ? D0 : W0, 0.92 + r() * 0.14)];
+      if (y % 4 === 1 && x > 3 && x < 12) return [mulc(W0, 0.95 + r() * 0.1)];
+      if (y % 4 === 2 && x > 3 && x < 12) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [[0, 0, 0], 0];
+    });
+  },
+  wardrobe(t, r) {
+    planks(t, r, '#5c3f25', '#392614');
+    const F = hex('#3a2615'), K = hex('#d8b25a');
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15 || x === 7 || x === 8) return [mulc(F, 0.9 + r() * 0.2)];
+      if ((x === 6 || x === 9) && (y === 7 || y === 8)) return [K];
+      if ((x === 2 || x === 13 || y === 2 || y === 13) && x > 1 && x < 14) return [mulc(hex('#4a3220'), 0.95 + r() * 0.1)];
+      return null;
+    });
+  },
+  chest_side(t, r) { chest(t, r, false); },
+  chest_front(t, r) { chest(t, r, true); },
+  chest_top(t, r) {
+    planks(t, r, '#a5733a', '#6e4a22');
+    fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [hex('#4a3016')] : null));
+  },
+  barrel_side(t, r) {
+    const A = hex('#8a6038'), D0 = hex('#5c3d20'), I = hex('#5a5f66');
+    fill(t, (x, y) => {
+      if (y === 2 || y === 13) return [mulc(I, 0.9 + r() * 0.2)];
+      if (x % 4 === 0) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [mulc(A, (0.9 + 0.08 * Math.sin(y * 0.4)) * (0.94 + r() * 0.1))];
+    });
+  },
+  barrel_top(t, r) {
+    const A = hex('#9a6c40'), D0 = hex('#5c3d20'), I = hex('#5a5f66');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 7.2) return [mulc(I, 0.9 + r() * 0.1)];
+      if (d > 6.2) return [mulc(D0, 0.95 + r() * 0.1)];
+      return [mulc(A, (y % 4 === 0 ? 0.8 : 1) * (0.94 + r() * 0.1))];
+    });
+  },
+  pot(t, r) {
+    const A = hex('#a0573a'), L = hex('#c06e4c'), D0 = hex('#7a3f28');
+    fill(t, (x, y) => [mulc(y < 3 ? L : y > 12 ? D0 : A, 0.92 + r() * 0.14)]);
+  },
+  cactus(t, r) {
+    const A = hex('#4f8a3a'), L = hex('#6aab4c'), D0 = hex('#2f5e24');
+    fill(t, (x, y) => [x % 5 === 0 ? D0 : (x + y * 3) % 7 === 0 ? hex('#e6e0c8') : mulc(x % 5 === 2 ? L : A, 0.93 + r() * 0.1)]);
+  },
+  fern(t, r) {
+    const A = hex('#2f6a2a'), B = hex('#5aa046');
+    for (const [x0, lean] of [[7, 0], [5, -1], [10, 1], [3, -1], [12, 1]]) {
+      let x = x0;
+      for (let i = 0; i < 12; i++) {
+        if (i > 2 && i % 3 === 0) x += lean;
+        put(t, x, 15 - i, mixc(A, B, i / 12));
+        if (i > 3 && i % 2 === 0) { put(t, x - 1, 15 - i, mixc(A, B, i / 14)); put(t, x + 1, 15 - i, mixc(A, B, i / 14)); }
+      }
+    }
+  },
+  painting_1(t, r) {
+    painting(t, r, (x, y) => {
+      if (y < 7) return mixc(hex('#7fb4ea'), hex('#cfe6ff'), y / 7);
+      const m = 12 - Math.abs(x - 5) * 1.4, m2 = 12 - Math.abs(x - 10) * 1.1;
+      if (y > m || y > m2) return y > 11 ? hex('#4c8a2a') : (y < 8 && x > 3 && x < 7 ? hex('#eef4f8') : hex('#6e7c8a'));
+      return mixc(hex('#7fb4ea'), hex('#cfe6ff'), 0.8);
+    });
+  },
+  painting_2(t, r) {
+    painting(t, r, (x, y) => {
+      if (Math.hypot(x - 10, y - 5) < 2.2) return hex('#ffd36a');
+      if (y < 9) return mixc(hex('#f29a6a'), hex('#ffcf9a'), y / 9);
+      return (x + y * 2) % 5 === 0 ? hex('#7aa8f2') : hex('#2b5cc0');
+    });
+  },
+  painting_3(t, r) {
+    painting(t, r, (x, y) => {
+      if (Math.hypot(x - 5, y - 6) < 2) return hex('#d0271f');
+      if (Math.hypot(x - 10, y - 5) < 2) return hex('#f6d43c');
+      if (Math.hypot(x - 8, y - 9) < 1.6) return hex('#ed8dac');
+      if (y > 8 && (x === 5 || x === 10 || x === 8)) return hex('#3d7a26');
+      if (y > 12) return hex('#7a4e2c');
+      return hex('#efe6d2');
+    });
+  },
+  lantern(t, r) {
+    const F = hex('#2e3238'), G = hex('#ffcf6a'), H = hex('#fff3c0');
+    fill(t, (x, y) => {
+      if (x < 2 || x > 13 || y < 2 || y > 13) return [mulc(F, 0.9 + r() * 0.2)];
+      if (x === 7 || x === 8) return [mulc(F, 1.1)];
+      return [mixc(G, H, clamp(1 - Math.hypot(x - 7.5, y - 8) / 6 + r() * 0.1, 0, 1))];
+    });
+  },
+  chain(t) { fill(t, (x, y) => (x >= 6 && x <= 9 ? [hex((y >> 1) % 2 ? '#454a52' : '#6a707a')] : [[0, 0, 0], 0])); },
+  candle(t, r) { const A = hex('#efe4c8'); fill(t, (x, y) => [mulc(A, (x < 3 ? 0.85 : 1) * (0.95 + r() * 0.08))]); },
+  lamppost(t, r) { const A = hex('#2f3439'); fill(t, (x, y) => [mulc(A, (x < 4 ? 1.25 : x > 11 ? 0.8 : 1) * (0.92 + r() * 0.14))]); },
+  pumpkin_side(t, r) {
+    const A = hex('#d8801c'), L = hex('#ec9a30'), D0 = hex('#a85c10');
+    fill(t, (x, y) => { const k = x % 4; return [mulc(k === 0 ? D0 : k === 2 ? L : A, (y === 0 || y === 15 ? 0.85 : 1) * (0.94 + r() * 0.1))]; });
+  },
+  pumpkin_top(t, r) {
+    TEX.pumpkin_side(t, r);
+    fill(t, (x, y) => (x >= 6 && x <= 9 && y >= 6 && y <= 9 ? [hex(x === 6 || y === 6 ? '#6a8a2a' : '#4a6a1a')] : null));
+  },
+  jack_face(t, r) {
+    TEX.pumpkin_side(t, r);
+    const G = hex('#ffe08a'), D0 = hex('#ffb33a');
+    const eye = (cx) => { for (let y = 4; y <= 6; y++) for (let x = cx - (6 - y); x <= cx + (6 - y); x++) put(t, x, y, y === 6 ? D0 : G); };
+    eye(4); eye(11);
+    for (let x = 3; x <= 12; x++) { put(t, x, 10, G); put(t, x, 11, D0); }
+    for (const x of [3, 6, 9, 12]) put(t, x, 9, G);
+    for (const x of [5, 8, 11]) put(t, x, 12, D0);
+  },
+  bush(t, r) { leaves(t, r, ['#2f6a24', '#3f7f2c', '#4f9236', '#62a544']); },
+  bush_flower(t, r) {
+    leaves(t, r, ['#2f6a24', '#3f7f2c', '#4f9236', '#62a544']);
+    for (let k = 0; k < 9; k++) { const x = 1 + Math.floor(r() * 14), y = 1 + Math.floor(r() * 14); put(t, x, y, hex('#f4f0ff')); put(t, x + 1, y, hex('#e8a7cf')); put(t, x, y + 1, hex('#e8a7cf')); }
+  },
+  tulip(t, r) { flower(t, r, '#ea5b8c', '#b8366a', '#ea5b8c'); },
+  cornflower(t, r) { flower(t, r, '#4a7fe0', '#2a4fae', '#1c2f6e'); },
+  daisy(t, r) { flower(t, r, '#ffffff', '#d8d8d8', '#f2c22a'); },
+  peony(t, r) { flower(t, r, '#f2a6c8', '#d47aa6', '#fbd3e4'); },
+  mushroom_red(t) { mushroom(t, '#c8281c', '#ffffff'); },
+  mushroom_brown(t) { mushroom(t, '#8a5a32', '#b88a5a'); },
+  reeds(t, r) {
+    const A = hex('#5d8a3a'), B = hex('#8ab35a'), H = hex('#6a4426');
+    for (const x of [2, 5, 8, 11, 14]) {
+      const h = 10 + Math.floor(r() * 6);
+      for (let i = 0; i < h; i++) put(t, x, 15 - i, mixc(A, B, i / h));
+      if (r() < 0.7) for (let i = h - 4; i < h - 1; i++) { put(t, x, 15 - i, H); put(t, x + 1, 15 - i, mulc(H, 0.8)); }
+    }
+  },
+  lily(t, r) {
+    const A = hex('#3f8a2a'), L = hex('#5fae3c');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5), an = Math.atan2(y - 7.5, x - 7.5);
+      if (d > 7 || (an > 0.15 && an < 0.65)) return [[0, 0, 0], 0];
+      if (Math.hypot(x - 4.5, y - 4.5) < 1.6) return [hex('#f7c1d6')];
+      return [mulc(d > 5.5 ? A : L, 0.92 + r() * 0.12)];
+    });
+  },
+});
+WOOL.forEach(([k], i) => { TEX['concrete_' + k] = (t, r) => { const C = hex(CONCRETE[i]); fill(t, (x, y) => [mulc(C, 0.97 + r() * 0.05)]); }; });
+function bricksT(t, r, pal, mortar) {
+  const P = pal.map(hex), M = hex(mortar), col = {};
+  fill(t, (x, y) => {
+    const row = y >> 2, off = row & 1 ? 4 : 0;
+    if ((y & 3) === 3 || (x + off) % 8 === 0) return [mulc(M, 0.9 + r() * 0.15)];
+    const key = row + ':' + Math.floor((x + off) / 8);
+    if (!col[key]) col[key] = P[Math.floor(r() * P.length)];
+    return [mulc(col[key], 0.9 + r() * 0.16)];
+  });
+}
+function moss(t, r, amount) {
+  const n = vnoise(r, 4), M = [hex('#4d6e2c'), hex('#5f823a'), hex('#3f5e24')];
+  fill(t, (x, y) => (n(x, y) + r() * 0.25 < amount + 0.12 ? [M[Math.floor(r() * 3)]] : null));
+}
+function terra(t, r, c) {
+  const A = hex(c), n = vnoise(r, 4);
+  fill(t, (x, y) => [mulc(A, 0.93 + n(x, y) * 0.08 + (r() - 0.5) * 0.05)]);
+}
+function chest(t, r, front) {
+  planks(t, r, '#a5733a', '#6e4a22');
+  const B = hex('#4a3016'), K = hex('#d8b25a');
+  fill(t, (x, y) => {
+    if (x === 0 || x === 15 || y === 0 || y === 15 || y === 5) return [B];
+    if (front && x >= 7 && x <= 8 && y >= 4 && y <= 7) return [y === 7 ? hex('#a8822a') : K];
+    return null;
+  });
+}
+function painting(t, r, pic) {
+  const F = hex('#6b4826'), G = hex('#c8a050');
+  fill(t, (x, y) => {
+    if (x === 0 || y === 0 || x === 15 || y === 15) return [mulc(F, 0.9 + r() * 0.2)];
+    if (x === 1 || y === 1 || x === 14 || y === 14) return [G];
+    return [mulc(pic(x, y), 0.95 + r() * 0.08)];
+  });
+}
+function mushroom(t, cap, dots) {
+  const C = hex(cap), D0 = hex(dots), S = hex('#ece2cc');
+  for (let y = 9; y < 16; y++) { put(t, 7, y, S); put(t, 8, y, mulc(S, 0.85)); }
+  for (let y = 4; y <= 9; y++) for (let x = 3; x <= 12; x++) {
+    const d = Math.hypot((x - 7.5) / 5, (y - 9) / 5);
+    if (d < 1 && y <= 9) put(t, x, y, d > 0.82 ? mulc(C, 0.75) : C);
+  }
+  for (const [x, y] of [[5, 6], [9, 5], [10, 8], [7, 8]]) put(t, x, y, D0);
+}
 function leaves(t, r, pal) {
   const n = vnoise(r, 4), P = pal.map(hex);
   fill(t, (x, y) => {
@@ -1119,12 +1487,27 @@ const relightAll = (w) => relight(w, 0, W - 1, 0, D - 1);
 //   провод под током передаёт ток по всей связной цепочке проводов (в том числе на ступеньку вверх и вниз)
 //   и всем своим соседям; под током лампа горит, дверь и люк открываются (когда ток пропал — закрываются).
 function supportFace(id, meta) {
-  // грань опоры: куда «смотрит» крепление от опоры (FACE). Для пола — +y (2).
+  // грань опоры: куда «смотрит» крепление от опоры (FACE). Для пола — +y (2), для потолка — −y (3).
   const a = BL[id].attach;
-  if (a === 'floor' || a === 'door') return 2;
-  if (a === 'any' || a === 'wall') return meta & FMASK;
+  if (a === 'floor' || a === 'door' || a === 'bed') return 2;
+  if (a === 'ceil') return 3;
+  if (a === 'any' || a === 'wall' || a === 'side' || a === 'hang') return meta & FMASK;
   return -1;
 }
+// растение: на чём растёт (по умолчанию — трава и земля)
+function plantOK(b, below, belowMeta) {
+  const on = b.on || ['grass', 'dirt'];
+  if (on === 'any') return topOK(below, belowMeta);
+  return on.some((k) => BID[k] === below);
+}
+// держится ли крепление с гранью f на соседе (опора: пол — topOK, потолок — ceilOK, стена — целый блок)
+function heldBy(f, nid, nmeta) {
+  if (f === 2) return topOK(nid, nmeta);
+  if (f === 3) return ceilOK(nid, nmeta);
+  return isSupport(nid);
+}
+// вторая половина кровати: изголовье — дальше от игрока (против направления лица)
+const bedHead = (meta) => DIRS[(meta & FMASK) ^ 1];
 function canStay(w, x, y, z) {
   const id = getId(w, x, y, z);
   if (!id) return true;
@@ -1133,14 +1516,21 @@ function canStay(w, x, y, z) {
     if (meta & UP) return getId(w, x, y - 1, z) === id && !(getMeta(w, x, y - 1, z) & UP);
     return isSupport(getId(w, x, y - 1, z)) && getId(w, x, y + 1, z) === id && !!(getMeta(w, x, y + 1, z) & UP);
   }
-  if (b.attach === 'floor' && b.shape === 'cross') { const below = getId(w, x, y - 1, z); return below === BID.grass || below === BID.dirt; }
+  if (b.attach === 'bed') {
+    const d = bedHead(meta), s = meta & UP ? -1 : 1;
+    const X = x + d[0] * s, Z = z + d[2] * s;
+    const other = getId(w, X, y, Z) === id && ((getMeta(w, X, y, Z) & UP) !== (meta & UP)) && ((getMeta(w, X, y, Z) & FMASK) === (meta & FMASK));
+    return other && topOK(getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
+  }
+  if (b.attach === 'floor' && (b.shape === 'cross' || b.on)) return plantOK(b, getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
   const f = supportFace(id, meta);
   if (f < 0) return true;
   const d = DIRS[f];
-  return isSupport(getId(w, x - d[0], y - d[1], z - d[2]));
+  return heldBy(f, getId(w, x - d[0], y - d[1], z - d[2]), getMeta(w, x - d[0], y - d[1], z - d[2]));
 }
 
 const isConsumer = (id) => id === BID.lamp || id === BID.door || id === BID.trapdoor;
+const isGate = (id) => !!id && BL[id].shape === 'gate';
 // Пересчёт тока во всём мире. Возвращает ячейки, у которых поменялось meta (для перерисовки и света).
 function updatePower(w) {
   const id = w.id, meta = w.meta;
@@ -1249,6 +1639,8 @@ const opaqueAt = (w, x, y, z) => (inb(x, y, z) ? T_OPAQUE[w.id[idx(x, y, z)]] : 
 
 function cubeTile(b, meta, f) {
   const t = b.texOn && (meta & ON) ? b.texOn : b.tex;
+  if (t.front && f === (meta & FMASK) && f !== 2 && f !== 3) return TILE[t.front];
+  if (t.front && b.orient && !(meta & FMASK) && f === 4) return TILE[t.front]; // без направления — лицом к +z
   return TILE[f === 2 ? t.top : f === 3 ? t.bottom : t.side];
 }
 
@@ -1281,14 +1673,23 @@ function cubeFace(out, w, x, y, z, f, tile, ytop) {
 
 // ---------- коробочки: мелкие предметы (факел, рычаг, дверь…) ----------
 // b = [x0,y0,z0,x1,y1,z1] в шестнадцатых; tile(f) — плитка для грани; skip — грань, которую не рисовать (прижата к опоре)
-function boxMesh(out, x, y, z, b, tile, l, skip, uvShift) {
+// cw = {w, x, y, z} — для куска мира: грань, прижатая к непрозрачному соседу, не рисуется,
+// а прижатая к краю ячейки берёт свет соседа (так стол у стены и ступенька под крышей освещены верно)
+const BOX_EDGE = [(b) => b[3] >= 16, (b) => b[0] <= 0, (b) => b[4] >= 16, (b) => b[1] <= 0, (b) => b[5] >= 16, (b) => b[2] <= 0];
+function boxMesh(out, x, y, z, b, tile, l, skip, uvShift, cw) {
   const x0 = b[0] / 16, y0 = b[1] / 16, z0 = b[2] / 16, x1 = b[3] / 16, y1 = b[4] / 16, z1 = b[5] / 16;
-  const sky = (l >> 4) / 15, blk = (l & 15) / 15;
   const sh = uvShift || [0, 0, 0];
   for (let f = 0; f < 6; f++) {
     if (f === skip) continue;
     const t = tile(f);
     if (t < 0) continue;
+    let ll = l;
+    if (cw && BOX_EDGE[f](b)) {
+      const n = DIRS[f], X = cw.x + n[0], Y = cw.y + n[1], Z = cw.z + n[2];
+      if (opaqueAt(cw.w, X, Y, Z)) continue;
+      ll = lightAt(cw.w, X, Y, Z);
+    }
+    const sky = (ll >> 4) / 15, blk = (ll & 15) / 15;
     const pts = [];
     for (const c of FACE_V[f]) {
       const px = c[0] ? x1 : x0, py = c[1] ? y1 : y0, pz = c[2] ? z1 : z0;
@@ -1371,15 +1772,161 @@ function shapeBoxes(w, x, y, z, id, meta) {
       const f = hfacing(meta);
       return [{ b: on ? TRAP_BOX[f] : [0, 0, 0, 16, 3, 16], tile: () => T.trapdoor }];
     }
+    default: return shapeBoxes2(w, x, y, z, id, meta);
+  }
+}
+// ---------- формы версии 2 ----------
+// поворот коробки вокруг вертикали: коробки задаются «лицом к +z» (f = 4), n — шагов ROT_F до нужного f
+const ROT_N = { 4: 0, 1: 1, 5: 2, 0: 3 };
+function rotBox(b, f) {
+  let [x0, y0, z0, x1, y1, z1] = b;
+  for (let k = 0; k < (ROT_N[f] || 0); k++) { const nx0 = 16 - z1, nx1 = 16 - z0; z0 = x0; z1 = x1; x0 = nx0; x1 = nx1; }
+  return [x0, y0, z0, x1, y1, z1];
+}
+const hface = (m) => { const f = m & FMASK; return f === 0 || f === 1 || f === 4 || f === 5 ? f : 4; };
+// с кем соединяются забор, ограда, панель (горизонтальные соседи)
+function links(w, x, y, z, kind) {
+  const out = [];
+  if (!w) return [0, 1];
+  for (const f of [0, 1, 4, 5]) {
+    const X = x + DIRS[f][0], Z = z + DIRS[f][2], n = getId(w, X, y, Z);
+    if (!n) continue;
+    const s = BL[n].shape;
+    if (isSupport(n) && n !== BID.leaves_oak && !BL[n].rm.includes('cut')) { out.push(f); continue; }
+    if (kind === 'fence' && (s === 'fence' || s === 'gate')) out.push(f);
+    else if (kind === 'wall' && (s === 'wall' || s === 'gate')) out.push(f);
+    else if (kind === 'pane' && (s === 'pane' || n === BID.glass)) out.push(f);
+  }
+  return out;
+}
+const tilesOf = (b) => (f) => TILE[f === 2 ? b.tex.top : f === 3 ? b.tex.bottom : b.tex.side];
+const one = (name) => () => TILE[name];
+function shapeBoxes2(w, x, y, z, id, meta) {
+  const b = BL[id], T = TILE, up = !!(meta & UP), on = !!(meta & ON), f = hface(meta), tl = b.tex ? tilesOf(b) : null;
+  const B = (box, tile, extra) => Object.assign({ b: box, tile: tile || tl }, extra || {});
+  switch (b.shape) {
+    case 'slab': return [B(up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16])];
+    case 'stairs': {
+      // лицо (низкая сторона) — к f, высокая половина — с обратной стороны; перевёрнутые (UP) — зеркально по высоте
+      const hb = rotBox(up ? [0, 0, 0, 16, 8, 8] : [0, 8, 0, 16, 16, 8], f);
+      return [B(up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]), B(hb)];
+    }
+    case 'fence': {
+      const out = [B([6, 0, 6, 10, 16, 10])];
+      const arm = { 0: [10, 0, 7, 16, 0, 9], 1: [0, 0, 7, 6, 0, 9], 4: [7, 0, 10, 9, 0, 16], 5: [7, 0, 0, 9, 0, 6] };
+      for (const g of links(w, x, y, z, 'fence')) { const a = arm[g]; out.push(B([a[0], 6, a[2], a[3], 9, a[5]]), B([a[0], 12, a[2], a[3], 15, a[5]])); }
+      return out;
+    }
+    case 'gate': {
+      // калитка поперёк взгляда; открыта — створки повёрнуты к игроку
+      const out = [B(rotBox([0, 0, 7, 2, 16, 9], f)), B(rotBox([14, 0, 7, 16, 16, 9], f))];
+      if (!on) out.push(B(rotBox([2, 6, 7, 14, 9, 9], f)), B(rotBox([2, 12, 7, 14, 15, 9], f)), B(rotBox([7, 9, 7, 9, 12, 9], f)));
+      else out.push(B(rotBox([0, 6, 9, 2, 9, 15], f)), B(rotBox([0, 12, 9, 2, 15, 15], f)), B(rotBox([14, 6, 9, 16, 9, 15], f)), B(rotBox([14, 12, 9, 16, 15, 15], f)));
+      return out;
+    }
+    case 'pane': {
+      let ls = w ? links(w, x, y, z, 'pane') : [];
+      if (!ls.length) ls = f === 0 || f === 1 ? [4, 5] : [0, 1];
+      const arm = { 0: [8, 0, 7, 16, 16, 9], 1: [0, 0, 7, 8, 16, 9], 4: [7, 0, 8, 9, 16, 16], 5: [7, 0, 0, 9, 16, 8] };
+      return [B([7, 0, 7, 9, 16, 9])].concat(ls.map((g) => B(arm[g])));
+    }
+    case 'wall': {
+      const ls = links(w, x, y, z, 'wall');
+      const straight = ls.length === 2 && ((ls.includes(0) && ls.includes(1)) || (ls.includes(4) && ls.includes(5)));
+      const above = w ? getId(w, x, y + 1, z) : 0;
+      const out = [];
+      if (!straight || above) out.push(B([4, 0, 4, 12, 16, 12]));
+      const arm = { 0: [8, 0, 5, 16, 14, 11], 1: [0, 0, 5, 8, 14, 11], 4: [5, 0, 8, 11, 14, 16], 5: [5, 0, 0, 11, 14, 8] };
+      for (const g of ls) out.push(B(arm[g]));
+      return out;
+    }
+    case 'column': {
+      const same = (dy) => w && BL[getId(w, x, y + dy, z)].shape === 'column';
+      const out = [B([3, 0, 3, 13, 16, 13])];
+      if (!same(-1)) out.push(B([1, 0, 1, 15, 3, 15]));
+      if (!same(1)) out.push(B([1, 13, 1, 15, 16, 15]));
+      return out;
+    }
+    case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: one('ladder') }];
+    case 'painting': {
+      const a = meta & FMASK, pic = TILE[b.tex.side];
+      return [{ b: orientBox([1, 0, 1, 15, 1, 15], a), tile: (g) => (g === a ? pic : T.planks_dark), skip: a ^ 1 }];
+    }
+    case 'carpet': return [B([0, 0, 0, 16, 1, 16])];
+    case 'table': {
+      const out = [B([0, 13, 0, 16, 16, 16])];
+      for (const [lx, lz] of [[1, 1], [13, 1], [1, 13], [13, 13]]) out.push(B([lx, 0, lz, lx + 2, 13, lz + 2]));
+      return out;
+    }
+    case 'chair': {
+      const out = [B([2, 7, 2, 14, 9, 14]), B(rotBox([2, 9, 2, 14, 18, 4], f))];
+      for (const [lx, lz] of [[2, 2], [12, 2], [2, 12], [12, 12]]) out.push(B([lx, 0, lz, lx + 2, 7, lz + 2]));
+      return out;
+    }
+    case 'bed': {
+      const head = !!(meta & UP), wool = TILE[b.wool], wh = T.wool_white, pl = T.planks_oak;
+      const out = [{ b: [0, 3, 0, 16, 6, 16], tile: () => pl }, { b: [0, 6, 0, 16, 9, 16], tile: (g) => (head && g === 2 ? wh : wool) }];
+      // ножки — по углам со стороны своей ячейки
+      for (const lb of [[0, 0, 0, 3, 3, 3], [13, 0, 0, 16, 3, 3]]) out.push({ b: rotBox(lb, head ? f : f ^ 1), tile: () => pl });
+      if (head) {
+        out.push({ b: rotBox([2, 9, 9, 14, 12, 15], f ^ 1), tile: () => wh });
+        out.push({ b: rotBox([0, 0, 13, 16, 15, 16], f ^ 1), tile: () => pl });
+      } else out.push({ b: rotBox([0, 0, 13, 16, 11, 16], f), tile: () => pl });
+      return out;
+    }
+    case 'chest': return [{ b: [1, 0, 1, 15, 14, 15], tile: (g) => (g === f ? T.chest_front : g === 2 || g === 3 ? T.chest_top : T.chest_side) }];
+    case 'pot': {
+      const out = [{ b: [5, 0, 5, 11, 6, 11], tile: (g) => (g === 2 ? T.dirt : T.pot) }];
+      if (b.plant === 'cactus') out.push({ b: [6, 6, 6, 10, 15, 10], tile: one('cactus') });
+      else out.push({ cross: [4, 5, 4, 12, 15, 12], tile: one(b.plant) });
+      return out;
+    }
+    case 'lantern': {
+      if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one('lantern') }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
+      return [{ b: [5, 0, 5, 11, 8, 11], tile: one('lantern') }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
+    }
+    case 'candles': {
+      const out = [];
+      for (const [cx, cz, h] of [[4, 5, 7], [9, 4, 5], [7, 10, 6]]) {
+        out.push({ b: [cx, 0, cz, cx + 2, h, cz + 2], tile: (g) => (g === 2 ? T.candle : T.candle) });
+        out.push({ b: [cx + 0.5, h, cz + 0.5, cx + 1.5, h + 1.5, cz + 1.5], tile: one('torch_top') });
+      }
+      return out;
+    }
+    case 'chandelier': {
+      const out = [{ cross: [6, 9, 6, 10, 16, 10], tile: one('chain') }, { b: [2, 8, 7, 14, 9, 9], tile: one('lamppost') }, { b: [7, 8, 2, 9, 9, 14], tile: one('lamppost') }];
+      for (const [cx, cz] of [[2, 7], [12, 7], [7, 2], [7, 12]]) {
+        out.push({ b: [cx, 9, cz, cx + 2, 12, cz + 2], tile: one('candle') });
+        out.push({ b: [cx + 0.5, 12, cz + 0.5, cx + 1.5, 13.5, cz + 1.5], tile: one('torch_top') });
+      }
+      return out;
+    }
+    case 'streetlamp': return [
+      { b: [6, 0, 6, 10, 2, 10], tile: one('lamppost') }, { b: [7, 2, 7, 9, 9, 9], tile: one('lamppost') },
+      { b: [4, 9, 4, 12, 10, 12], tile: one('lamppost') }, { b: [5, 10, 5, 11, 15, 11], tile: one('lantern') }, { b: [4, 15, 4, 12, 16, 12], tile: one('lamppost') },
+    ];
+    case 'bush': return [B([1, 0, 1, 15, 14, 15])];
+    case 'lily': return [{ b: [0, -1.8, 0, 16, -1.6, 16], tile: (g) => (g === 2 || g === 3 ? T.lily : -1) }];
     default: return [];
   }
 }
+// твёрдые коробочки для ходьбы (в шестнадцатых): у забора и ограды — во всю высоту, открытая калитка — проходима
+function collShape(w, x, y, z, id, meta) {
+  const b = BL[id];
+  // забор, ограда и калитка выше прыжка (24/16), панель — в блок
+  if (b.shape === 'gate') return meta & ON ? [] : [rotBox([0, 0, 6, 16, 24, 10], hface(meta))];
+  if (b.shape === 'fence' || b.shape === 'wall' || b.shape === 'pane') return shapeBoxes(w, x, y, z, id, meta).map((s) => [s.b[0], 0, s.b[2], s.b[3], b.shape === 'pane' ? 16 : 24, s.b[5]]);
+  return shapeBoxes(w, x, y, z, id, meta).filter((s) => s.b).map((s) => s.b);
+}
 
-function crossMesh(out, x, y, z, tile, l) {
-  const sky = (l >> 4) / 15, blk = (l & 15) / 15, a = 0.15, c = 0.85;
-  const P = [[[a, a], [c, c]], [[a, c], [c, a]]];
+// растение крестом; bx — рамка в шестнадцатых (по умолчанию почти во всю ячейку)
+function crossMesh(out, x, y, z, tile, l, bx) {
+  const sky = (l >> 4) / 15, blk = (l & 15) / 15;
+  const a = bx ? bx[0] / 16 : 0.15, c = bx ? bx[3] / 16 : 0.85, a2 = bx ? bx[2] / 16 : a, c2 = bx ? bx[5] / 16 : c;
+  const y0 = bx ? bx[1] / 16 : 0, y1 = bx ? bx[4] / 16 : 1;
+  const P = [[[a, a2], [c, c2]], [[a, c2], [c, a2]]];
   for (const [[x0, z0], [x1, z1]] of P) {
-    const q = (u, yy) => { const [tu, tv] = tileUV(tile, u, 1 - yy); return [x + lerp(x0, x1, u), y + yy, z + lerp(z0, z1, u), tu, tv, sky, blk, 0.9]; };
+    const q = (u, v) => { const [tu, tv] = tileUV(tile, u, 1 - v); return [x + lerp(x0, x1, u), y + lerp(y0, y1, v), z + lerp(z0, z1, u), tu, tv, sky, blk, 0.9]; };
     const p = [q(0, 0), q(1, 0), q(1, 1), q(0, 1)];
     out.quad(p, false);
     out.quad([p[1], p[0], p[3], p[2]], false);
@@ -1408,9 +1955,13 @@ function blockMesh(out, outB, w, x, y, z, id, meta) {
     }
   } else if (b.shape === 'cross') {
     crossMesh(out, x, y, z, TILE[b.tex.side], lightAt(w, x, y, z));
-  } else {
-    const l = lightAt(w, x, y, z);
-    for (const s of shapeBoxes(w, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv);
+  } else shapeMesh(out, w, x, y, z, id, meta, lightAt(w, x, y, z), { w, x, y, z });
+}
+// предмет из коробочек (и маленьких «крестов»: цветок в горшке, цепь). cw — сосед для отсечения граней (null — призрак)
+function shapeMesh(out, w, x, y, z, id, meta, l, cw) {
+  for (const s of shapeBoxes(w, x, y, z, id, meta)) {
+    if (s.cross) crossMesh(out, x, y, z, s.tile(0), l, s.cross);
+    else boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv, cw);
   }
 }
 
@@ -1435,7 +1986,7 @@ function selBoxes(w, x, y, z, id, meta) {
   const b = BL[id];
   if (b.shape === 'cube' || b.shape === 'liquid') return null;
   if (b.shape === 'cross') return [CROSS_SEL.map((v) => v / 16)];
-  const bx = shapeBoxes(w, x, y, z, id, meta).map((s) => s.b.map((v) => v / 16));
+  const bx = shapeBoxes(w, x, y, z, id, meta).map((s) => (s.b || s.cross).map((v) => v / 16));
   if (b.shape === 'lever') return [bx[0], [Math.min(bx[0][0], bx[1][0]), Math.min(bx[0][1], bx[1][1]), Math.min(bx[0][2], bx[1][2]), Math.max(bx[0][3], bx[2][3]), Math.max(bx[0][4], bx[2][4]), Math.max(bx[0][5], bx[2][5])]];
   if (b.shape === 'wire') return [[2 / 16, 0, 2 / 16, 14 / 16, 2 / 16, 14 / 16]];
   if (b.shape === 'torch') return [[bx[0][0] - 1 / 16, bx[0][1], bx[0][2] - 1 / 16, bx[0][3] + 1 / 16, bx[0][4], bx[0][5] + 1 / 16]];
@@ -1479,13 +2030,13 @@ function raycast(w, o, d, maxT, water) {
     const i = idx(cx, cy, cz), id = w.id[i];
     if (id && (id !== BID.water || water)) {
       const sb = selBoxes(w, cx, cy, cz, id, w.meta[i]);
-      if (!sb) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face, t };
+      if (!sb) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face, t, fy: o[1] + d[1] * t - cy };
       let best = null;
       for (const b of sb) {
         const h = rayBox(o, d, [cx + b[0], cy + b[1], cz + b[2], cx + b[3], cy + b[4], cz + b[5]]);
         if (h && (!best || h[0] < best[0])) best = h;
       }
-      if (best) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face: best[1], t: best[0] };
+      if (best) return { x: cx, y: cy, z: cz, id, meta: w.meta[i], face: best[1], t: best[0], fy: o[1] + d[1] * best[0] - cy };
     }
     // следующая ячейка
     let a = 0;
@@ -1508,7 +2059,10 @@ function collBoxes(w, x, y, z, out) {
   if (T_SOLID[id]) { out.push([x, y, z, x + 1, y + 1, z + 1]); return; }
   const sh = BL[id].shape;
   if (sh === 'door' || sh === 'trapdoor') for (const s of shapeBoxes(w, x, y, z, id, w.meta[i])) out.push([x + s.b[0] / 16, y + s.b[1] / 16, z + s.b[2] / 16, x + s.b[3] / 16, y + s.b[4] / 16, z + s.b[5] / 16]);
+  else if (BL[id].coll) for (const b of collShape(w, x, y, z, id, w.meta[i])) out.push([x + b[0] / 16, y + b[1] / 16, z + b[2] / 16, x + b[3] / 16, y + b[4] / 16, z + b[5] / 16]);
 }
+const STEP_UP = 0.55; // ступенька и плита — шагом, без прыжка
+const onLadder = (w, p) => BL[getId(w, Math.floor(p.x), Math.floor(p.y + 0.2), Math.floor(p.z))].shape === 'ladder' || BL[getId(w, Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z))].shape === 'ladder';
 const PW_ = 0.3, PH = 1.8, EYE = 1.62;
 function playerAABB(p) { return [p.x - PW_, p.y, p.z - PW_, p.x + PW_, p.y + PH, p.z + PW_]; }
 function boxesNear(w, a) {
@@ -1556,9 +2110,25 @@ function stepPlayer(w, p, inp, dt) {
     p.vy = Math.max(p.vy - 28 * dt, -40);
     if ((inp.up || inp.jump) && p.onGround) p.vy = 8.6;
   }
-  const hx = moveAxis(w, p, 0, p.vx * dt);
-  const hz = moveAxis(w, p, 2, p.vz * dt);
+  const ladder = !p.fly && !inWater && onLadder(w, p);
+  if (ladder) {
+    p.vy = Math.max(p.vy, -2.4);
+    if (inp.up || inp.jump || (Math.abs(inp.mx) + Math.abs(inp.mz) > 0.2 && p.hitWall)) p.vy = 3.2;
+    else if (inp.down) p.vy = -2.4;
+  }
+  const x0 = p.x, y0 = p.y, z0 = p.z, dx = p.vx * dt, dz = p.vz * dt;
+  let hx = moveAxis(w, p, 0, dx);
+  let hz = moveAxis(w, p, 2, dz);
   const wasGround = p.onGround;
+  // шагнуть на ступеньку или плиту: попробовать то же движение на полблока выше и опуститься
+  if ((hx || hz) && wasGround && !p.fly) {
+    const q = { x: x0, y: y0, z: z0 };
+    moveAxis(w, q, 1, STEP_UP);
+    const qx = moveAxis(w, q, 0, dx), qz = moveAxis(w, q, 2, dz);
+    moveAxis(w, q, 1, -STEP_UP - 0.05);
+    if (Math.hypot(q.x - x0, q.z - z0) > Math.hypot(p.x - x0, p.z - z0) + 1e-3 && q.y - y0 > 1e-3) { p.x = q.x; p.y = q.y; p.z = q.z; hx = qx; hz = qz; }
+  }
+  p.hitWall = hx || hz;
   const hy = moveAxis(w, p, 1, p.vy * dt);
   p.onGround = hy && p.vy < 0;
   if (hy) p.vy = 0;
@@ -1598,6 +2168,41 @@ function bpMake(fn) {
     disk(cx, cz, r, y, key, inner) { for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) { const d = Math.hypot(x - cx, z - cz); if (d <= r && (inner === undefined || d > inner)) S.set(x, y, z, key); } },
     door(x, y, z, f) { S.set(x, y, z, 'door', f); S.set(x, y + 1, z, 'door', f | UP); },
     get: (x, y, z) => m.get(x + ',' + y + ',' + z),
+    // ступеньки лицом (низкой стороной) к f; up — перевёрнутые
+    st(x, y, z, mat, f, up) { S.set(x, y, z, 'stairs_' + mat, f | (up ? UP : 0)); },
+    sl(x, y, z, mat, up) { S.set(x, y, z, 'slab_' + mat, up ? UP : 0); },
+    // кровать: изножье в (x, y, z), лицом к f; изголовье — с обратной стороны
+    bed(x, y, z, key, f) { const d = DIRS[f ^ 1]; S.set(x, y, z, key, f); S.set(x + d[0], y, z + d[2], key, f | UP); },
+    // двускатная крыша из ступенек, конёк вдоль z: стены x0…x1 × z0…z1, низ крыши на высоте y, свес over; wall — чем заложить щипцы
+    gable(x0, x1, z0, z1, y, mat, wall, over) {
+      const o = over === undefined ? 1 : over;
+      for (let k = 0; k < 40; k++) {
+        const xl = x0 - o + k, xr = x1 + o - k, yy = y + k;
+        if (xl > xr) break;
+        for (let z = z0 - o; z <= z1 + o; z++) {
+          if (xl === xr) S.sl(xl, yy, z, mat);
+          else { S.st(xl, yy, z, mat, 1); S.st(xr, yy, z, mat, 0); }
+        }
+        if (wall) for (let x = Math.max(xl + 1, x0); x <= Math.min(xr - 1, x1); x++) { S.set(x, yy, z0, wall); S.set(x, yy, z1, wall); }
+      }
+    },
+    // четырёхскатная крыша: кольца ступенек к центру, наверху полублоки
+    hip(x0, z0, x1, z1, y, mat) {
+      for (let k = 0; k < 40; k++) {
+        const a0 = x0 + k, a1 = x1 - k, b0 = z0 + k, b1 = z1 - k, yy = y + k;
+        if (a0 > a1 || b0 > b1) break;
+        if (a0 === a1 || b0 === b1) { for (let z = b0; z <= b1; z++) for (let x = a0; x <= a1; x++) S.sl(x, yy, z, mat); break; }
+        for (let z = b0; z <= b1; z++) for (let x = a0; x <= a1; x++) {
+          if (x !== a0 && x !== a1 && z !== b0 && z !== b1) continue;
+          S.st(x, yy, z, mat, x === a0 ? 1 : x === a1 ? 0 : z === b0 ? 5 : 4);
+        }
+      }
+    },
+    // забор по кольцу (с калиткой: [x, z, ключ, грань])
+    fence(x0, z0, x1, z1, y, key, gate) {
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) S.set(x, y, z, key);
+      if (gate) S.set(gate[0], y, gate[1], gate[2], gate[3]);
+    },
   };
   fn(S);
   return normBp([...m.values()]);
@@ -1622,97 +2227,133 @@ function bpRotate(cells, n) {
   return normBp(cells.map(([x, y, z, id, meta]) => {
     for (let k = 0; k < n; k++) { const t = x; x = -z; z = t; }
     const f = meta & FMASK, keep = meta & ~FMASK;
-    const hasFace = BL[id].attach === 'any' || BL[id].attach === 'wall' || id === BID.door || id === BID.trapdoor;
-    return [x, y, z, id, hasFace ? keep | rotFace(f, n) : meta];
+    return [x, y, z, id, BL[id].faced ? keep | rotFace(f, n) : meta];
   }));
 }
 
+// Грани: 0 +x, 1 −x, 4 +z, 5 −z. Перёд построек — сторона −z (z = 0), дверь смотрит наружу (5).
+// Растения стоят на своей траве или земле внутри заготовки, кувшинки — на своей воде: так заготовку можно достроить где угодно.
 const BLUEPRINTS = [
-  { id: 'house', name: 'Домик', note: 'Дом из досок с окнами, дверью и черепичной крышей', make: (S) => {
+  { id: 'house', name: 'Домик', note: 'Дом с крышей из ступенек, кроватью, столом и садиком', make: (S) => {
     S.box(0, 0, 0, 8, 0, 8, 'cobble');
     for (let y = 1; y <= 4; y++) {
       S.ring(0, 0, 8, 8, y, 'planks_oak');
       for (const [x, z] of [[0, 0], [8, 0], [0, 8], [8, 8]]) S.set(x, y, z, 'log_oak');
     }
-    for (const y of [2, 3]) { S.set(2, y, 0, 'glass'); S.set(6, y, 0, 'glass'); for (let x = 3; x <= 5; x++) S.set(x, y, 8, 'glass'); for (const z of [3, 5]) { S.set(0, y, z, 'glass'); S.set(8, y, z, 'glass'); } }
-    S.door(4, 1, 0, 5);
-    for (let k = 0; k <= 5; k++) {
-      const y = 5 + k, xl = -1 + k, xr = 9 - k;
-      for (let z = -1; z <= 9; z++) { S.set(xl, y, z, 'roof'); S.set(xr, y, z, 'roof'); }
-      for (let x = xl + 1; x < xr; x++) { S.set(x, y, 0, 'planks_oak'); S.set(x, y, 8, 'planks_oak'); }
+    for (const y of [2, 3]) {
+      S.set(2, y, 0, 'pane', 5); S.set(6, y, 0, 'pane', 5);
+      for (let x = 3; x <= 5; x++) S.set(x, y, 8, 'pane', 4);
+      for (const z of [3, 5]) { S.set(0, y, z, 'pane', 1); S.set(8, y, z, 'pane', 0); }
     }
+    S.door(4, 1, 0, 5);
+    S.gable(0, 8, 0, 8, 5, 'roof', 'planks_oak');
     for (let z = 1; z <= 7; z++) { S.set(0, 5, z, 'planks_oak'); S.set(8, 5, z, 'planks_oak'); }
-    S.set(4, 7, 0, 'glass');
+    S.set(4, 7, 0, 'pane', 5);
     S.set(3, 3, -1, 'torch', 5); S.set(5, 3, -1, 'torch', 5);
-    S.set(1, 1, 7, 'bookshelf'); S.set(2, 1, 7, 'bookshelf'); S.set(7, 1, 7, 'hay');
+    // внутри
+    S.bed(2, 1, 7, 'bed_red', 0);
+    S.set(1, 1, 5, 'chest', 0);
+    S.set(7, 1, 7, 'bookshelf'); S.set(7, 2, 7, 'bookshelf'); S.set(7, 1, 6, 'barrel');
+    S.set(6, 1, 3, 'table'); S.set(6, 2, 3, 'candles');
+    S.set(6, 1, 2, 'chair', 4); S.set(5, 1, 3, 'chair', 0);
+    for (let z = 3; z <= 5; z++) for (let x = 2; x <= 4; x++) S.set(x, 1, z, 'carpet_red');
+    S.set(1, 3, 1, 'painting_1', 4);
+    // садик перед домом
+    for (const x of [1, 2, 6, 7]) S.set(x, 0, -2, 'grass');
+    S.set(1, 1, -2, 'tulip'); S.set(2, 1, -2, 'daisy'); S.set(6, 1, -2, 'cornflower'); S.set(7, 1, -2, 'peony');
+    for (const z of [-1, -2]) S.sl(4, 0, z, 'smoothstone');
   } },
-  { id: 'tower', name: 'Башня', note: 'Круглая каменная башня с зубцами и окнами', make: (S) => {
+  { id: 'tower', name: 'Башня', note: 'Круглая каменная башня: лестница внутри, площадка с фонарями', make: (S) => {
     const c = 3;
     S.disk(c, c, 3.3, 0, 'smoothstone');
     for (let y = 1; y <= 13; y++) S.disk(c, c, 3.3, y, 'stonebricks', 2.2);
-    for (const y of [4, 5, 9, 10]) { S.set(c, y, 0, 'glass'); S.set(c, y, 6, 'glass'); S.set(0, y, c, 'glass'); S.set(6, y, c, 'glass'); }
+    for (const y of [4, 5, 9, 10]) { S.set(c, y, 0, 'pane', 5); S.set(0, y, c, 'pane', 1); S.set(6, y, c, 'pane', 0); }
     S.del(c, 1, 0); S.del(c, 2, 0); S.door(c, 1, 0, 5);
     S.disk(c, c, 4.3, 14, 'stonebricks');
+    for (let y = 1; y <= 14; y++) { S.del(c, y, 5); S.set(c, y, 5, 'ladder', 5); }
     for (let z = -1; z <= 7; z++) for (let x = -1; x <= 7; x++) { const d = Math.hypot(x - c, z - c); if (d <= 4.3 && d > 3.3 && (x + z) % 2 === 0) S.set(x, 15, z, 'stonebricks'); }
-    S.set(c, 15, c, 'glow');
+    for (const [x, z] of [[c - 2, c - 1], [c + 2, c - 1], [c - 2, c + 2], [c + 2, c + 2]]) S.set(x, 15, z, 'lantern', 2);
+    S.set(1, 1, 3, 'chest', 0);
     S.set(c - 1, 3, -1, 'torch', 5); S.set(c + 1, 3, -1, 'torch', 5);
   } },
-  { id: 'bridge', name: 'Мост', note: 'Каменный мост с арками и фонарями', make: (S) => {
+  { id: 'bridge', name: 'Мост', note: 'Каменный мост с арками, оградой, фонарями и спусками', make: (S) => {
     for (const x of [0, 1, 7, 8, 9, 15, 16]) S.box(x, 0, 0, x, 3, 4, 'stonebricks');
     for (let x = 2; x <= 14; x++) if (x < 7 || x > 9) S.box(x, 3, 0, x, 3, 4, 'stonebricks');
-    for (const x of [2, 6, 10, 14]) S.box(x, 2, 0, x, 2, 4, 'stonebricks');
+    for (const x of [2, 6, 10, 14]) for (let z = 0; z <= 4; z++) S.st(x, 2, z, 'stonebricks', x === 2 || x === 10 ? 0 : 1, true);
     S.box(0, 4, 1, 16, 4, 3, 'planks_dark');
-    for (let x = 0; x <= 16; x++) { S.set(x, 4, 0, 'stonebricks'); S.set(x, 4, 4, 'stonebricks'); }
-    for (const x of [0, 4, 8, 12, 16]) for (const z of [0, 4]) { S.set(x, 5, z, 'stonebricks'); S.set(x, 6, z, 'glow'); }
+    for (let x = 0; x <= 16; x++) { S.set(x, 4, 0, 'stonebricks'); S.set(x, 4, 4, 'stonebricks'); S.set(x, 5, 0, 'wall_stonebricks'); S.set(x, 5, 4, 'wall_stonebricks'); }
+    for (const x of [0, 4, 8, 12, 16]) for (const z of [0, 4]) S.set(x, 6, z, 'lantern', 2);
+    // спуски по ступенькам с обеих сторон
+    for (let k = 0; k < 5; k++) for (let z = 1; z <= 3; z++) {
+      const h = 4 - k;
+      for (let y = 0; y < h; y++) { S.set(-1 - k, y, z, 'stonebricks'); S.set(17 + k, y, z, 'stonebricks'); }
+      S.st(-1 - k, h, z, 'stonebricks', 1); S.st(17 + k, h, z, 'stonebricks', 0);
+    }
   } },
-  { id: 'lighthouse', name: 'Маяк', note: 'Полосатый маяк со светом наверху', make: (S) => {
+  { id: 'lighthouse', name: 'Маяк', note: 'Полосатый маяк с балконом и светом наверху', make: (S) => {
     const c = 3;
     S.disk(c, c, 3.4, 0, 'stonebricks'); S.disk(c, c, 3.4, 1, 'stonebricks', 2.3);
     for (let y = 2; y <= 14; y++) S.disk(c, c, 2.6, y, Math.floor((y - 2) / 3) % 2 ? 'wool_white' : 'wool_red', 1.5);
     S.del(c, 1, 0); S.door(c, 1, 0, 5); S.del(c, 2, 1);
     S.disk(c, c, 3.4, 15, 'smoothstone');
+    for (let z = -1; z <= 7; z++) for (let x = -1; x <= 7; x++) { const d = Math.hypot(x - c, z - c); if (d <= 3.4 && d > 2.4) S.set(x, 16, z, 'fence_dark'); }
     for (let y = 16; y <= 18; y++) S.disk(c, c, 2.3, y, 'glass', 1.5);
     S.set(c, 16, c, 'glow'); S.set(c, 17, c, 'glow');
     S.disk(c, c, 2.3, 19, 'wool_red'); S.disk(c, c, 1.2, 20, 'wool_red'); S.set(c, 21, c, 'gold');
+    S.set(c - 1, 1, -1, 'lantern', 2); S.set(c + 1, 1, -1, 'lantern', 2);
+    S.set(c - 1, 0, -1, 'wall_cobble'); S.set(c + 1, 0, -1, 'wall_cobble');
   } },
-  { id: 'windmill', name: 'Мельница', note: 'Деревянная ветряная мельница с крыльями', make: (S) => {
+  { id: 'windmill', name: 'Мельница', note: 'Ветряная мельница с крыльями, крыльцом и бочками', make: (S) => {
     S.box(0, 0, 0, 6, 1, 6, 'cobble');
     for (let y = 2; y <= 9; y++) { S.ring(1, 1, 5, 5, y, 'planks_dark'); for (const [x, z] of [[1, 1], [5, 1], [1, 5], [5, 5]]) S.set(x, y, z, 'log_oak'); }
-    S.set(3, 5, 1, 'glass'); S.set(3, 6, 5, 'glass'); S.set(1, 5, 3, 'glass'); S.set(5, 5, 3, 'glass');
-    S.del(3, 2, 1); S.del(3, 3, 1); S.door(3, 2, 1, 5);
-    for (let k = 0; k < 3; k++) S.box(1 + k, 10 + k, 1 + k, 5 - k, 10 + k, 5 - k, 'roof');
+    S.set(3, 5, 1, 'pane', 5); S.set(3, 6, 5, 'pane', 4); S.set(1, 5, 3, 'pane', 1); S.set(5, 5, 3, 'pane', 0);
+    S.del(3, 2, 5); S.del(3, 3, 5); S.door(3, 2, 5, 4);
+    S.hip(0, 0, 6, 6, 10, 'roof');
+    // крылья спереди
     const z = -1, hx = 3, hy = 7;
     S.set(hx, hy, 0, 'log_oak'); S.set(hx, hy, z, 'log_oak');
     for (let i = 1; i <= 5; i++) { S.set(hx, hy + i, z, 'log_oak'); S.set(hx, hy - i, z, 'log_oak'); S.set(hx + i, hy, z, 'log_oak'); S.set(hx - i, hy, z, 'log_oak'); }
     for (let i = 2; i <= 5; i++) { S.set(hx + 1, hy + i, z, 'wool_white'); S.set(hx - 1, hy - i, z, 'wool_white'); S.set(hx + i, hy - 1, z, 'wool_white'); S.set(hx - i, hy + 1, z, 'wool_white'); }
+    // крыльцо сзади
+    S.set(3, 0, 7, 'cobble'); S.st(3, 1, 7, 'cobble', 4); S.st(3, 0, 8, 'cobble', 4);
+    S.set(1, 2, 6, 'barrel'); S.set(5, 2, 6, 'hay'); S.set(5, 3, 6, 'hay');
+    S.set(0, 2, 6, 'fence_oak'); S.set(0, 3, 6, 'lantern', 2); S.set(6, 2, 0, 'barrel'); S.set(0, 2, 0, 'pumpkin');
   } },
-  { id: 'fountain', name: 'Фонтан', note: 'Круглый фонтан с водой и светильниками', make: (S) => {
+  { id: 'fountain', name: 'Фонтан', note: 'Площадка с фонтаном, скамейками и фонарями', make: (S) => {
     const c = 4;
-    S.disk(c, c, 4.4, 0, 'smoothstone');
+    S.box(-1, 0, -1, 9, 0, 9, 'smoothstone');
     S.disk(c, c, 4.4, 1, 'stonebricks', 3.4);
     S.disk(c, c, 3.4, 1, 'water');
+    for (let z = 0; z <= 8; z++) for (let x = 0; x <= 8; x++) { const d = Math.hypot(x - c, z - c); if (d <= 4.4 && d > 3.4) S.sl(x, 2, z, 'quartz'); }
     for (let y = 1; y <= 3; y++) S.set(c, y, c, 'quartz');
     S.set(c, 4, c, 'water');
-    S.set(c, 2, 0, 'glow'); S.set(c, 2, 8, 'glow'); S.set(0, 2, c, 'glow'); S.set(8, 2, c, 'glow');
+    for (const [x, z] of [[-1, -1], [9, -1], [-1, 9], [9, 9]]) S.set(x, 1, z, 'streetlamp');
+    for (let k = 3; k <= 5; k++) { S.st(k, 1, -1, 'planks_oak', 4); S.st(k, 1, 9, 'planks_oak', 5); S.st(-1, 1, k, 'planks_oak', 0); S.st(9, 1, k, 'planks_oak', 1); }
+    for (const [x, z] of [[1, 0], [7, 0], [0, 7], [8, 7]]) S.set(x, 1, z, 'pot_flower');
   } },
-  { id: 'pyramid', name: 'Пирамида', note: 'Ступенчатая пирамида из песчаника с тайником', make: (S) => {
+  { id: 'pyramid', name: 'Пирамида', note: 'Ступенчатая пирамида с лестницей наверх и тайником', make: (S) => {
     for (let k = 0; k <= 5; k++) S.ring(k, k, 12 - k, 12 - k, k, 'sandstone');
     S.set(6, 5, 6, 'sandstone'); S.set(6, 6, 6, 'gold');
     S.del(6, 0, 0); S.del(6, 1, 1);
-    S.set(6, 0, 6, 'gold'); S.set(5, 0, 6, 'glow'); S.set(7, 0, 6, 'glow');
+    S.set(6, 0, 6, 'gold'); S.set(5, 0, 6, 'candles'); S.set(7, 0, 6, 'candles');
+    for (let k = 0; k <= 5; k++) S.st(6, k, 13 - k, 'sandstone', 4);
+    for (const [x, z] of [[5, 5], [7, 5], [5, 7], [7, 7]]) S.set(x, 6, z, 'lantern', 2);
   } },
-  { id: 'ship', name: 'Корабль', note: 'Парусник с мачтой и каютой на корме', make: (S) => {
+  { id: 'ship', name: 'Корабль', note: 'Парусник с мачтой, каютой, бочками и фонарём', make: (S) => {
     S.box(3, 0, 2, 11, 0, 2, 'planks_dark');
     S.box(2, 1, 1, 12, 1, 3, 'planks_dark');
     S.ring(1, 0, 13, 4, 2, 'planks_dark'); S.box(2, 2, 1, 12, 2, 3, 'planks_birch');
-    S.ring(1, 0, 13, 4, 3, 'planks_dark');
-    S.set(14, 2, 2, 'planks_dark'); S.set(14, 3, 2, 'planks_dark'); S.set(15, 3, 2, 'log_oak');
-    S.box(2, 3, 1, 4, 5, 3, 'planks_dark'); S.set(4, 4, 2, 'glass'); S.set(2, 6, 2, 'torch', 2);
+    S.fence(1, 0, 13, 4, 3, 'fence_dark');
+    S.set(14, 2, 2, 'planks_dark'); S.st(14, 3, 2, 'planks_dark', 0); S.set(15, 3, 2, 'log_oak');
+    S.box(2, 3, 1, 4, 5, 3, 'planks_dark'); S.set(4, 4, 2, 'pane', 0);
+    S.sl(2, 6, 1, 'planks_dark'); S.sl(3, 6, 1, 'planks_dark'); S.sl(2, 6, 3, 'planks_dark'); S.sl(3, 6, 3, 'planks_dark'); S.sl(4, 6, 1, 'planks_dark'); S.sl(4, 6, 3, 'planks_dark');
+    S.set(3, 6, 2, 'lantern', 2);
     for (let y = 3; y <= 12; y++) S.set(8, y, 2, 'log_oak');
     S.box(9, 5, 0, 9, 10, 4, 'wool_white'); S.box(9, 7, 0, 9, 7, 4, 'wool_red');
     S.set(8, 13, 2, 'wool_red'); S.set(8, 13, 3, 'wool_red');
+    S.set(11, 3, 1, 'barrel'); S.set(11, 3, 3, 'barrel'); S.set(12, 3, 1, 'barrel'); S.set(6, 3, 1, 'chest', 4);
   } },
-  { id: 'castle', name: 'Замок', note: 'Крепость с башнями; ворота открывает рычаг', make: (S) => {
+  { id: 'castle', name: 'Замок', note: 'Крепость с башнями и лестницей на стену; ворота открывает рычаг', make: (S) => {
     for (let y = 0; y <= 4; y++) S.ring(0, 0, 14, 14, y, 'cobble');
     for (let x = 0; x <= 14; x += 2) { S.set(x, 5, 0, 'stonebricks'); S.set(x, 5, 14, 'stonebricks'); }
     for (let z = 0; z <= 14; z += 2) { S.set(0, 5, z, 'stonebricks'); S.set(14, 5, z, 'stonebricks'); }
@@ -1720,21 +2361,37 @@ const BLUEPRINTS = [
       for (let y = 0; y <= 7; y++) S.box(x0, y, z0, x0 + 3, y, z0 + 3, 'stonebricks');
       for (let z = z0; z <= z0 + 3; z++) for (let x = x0; x <= x0 + 3; x++) if ((x === x0 || x === x0 + 3 || z === z0 || z === z0 + 3) && (x + z) % 2 === 0) S.set(x, 8, z, 'stonebricks');
       S.set(x0 + 1, 8, z0 + 1, 'log_oak'); S.set(x0 + 1, 9, z0 + 1, 'log_oak'); S.set(x0 + 2, 9, z0 + 1, 'wool_red');
+      S.set(x0 + 2, 8, z0 + 2, 'lantern', 2);
     }
     for (const x of [7, 8]) { S.del(x, 0, 0); S.del(x, 1, 0); S.door(x, 0, 0, 5); }
     S.set(6, 0, -1, 'lever', 2); S.set(7, 0, -1, 'wire'); S.set(8, 0, -1, 'wire');
     S.set(5, 2, -1, 'torch', 5); S.set(10, 2, -1, 'torch', 5);
+    for (let y = 0; y <= 4; y++) S.set(1, y, 7, 'ladder', 0);
+    for (const x of [5, 9]) S.set(x, 2, 1, 'torch', 4);
+    S.set(13, 0, 7, 'barrel'); S.set(13, 0, 8, 'barrel'); S.set(13, 0, 6, 'chest', 1);
   } },
-  { id: 'bigtree', name: 'Дерево-великан', note: 'Огромный дуб с толстым стволом и ветвями', make: (S) => {
+  { id: 'bigtree', name: 'Дерево-великан', note: 'Огромный дуб с фонарями на ветвях и поляной цветов', make: (S) => {
     const c = 6;
+    S.disk(c + 0.5, c + 0.5, 5, 0, 'grass');
     for (let y = 0; y <= 11; y++) S.box(c, y, c, c + 1, y, c + 1, 'log_oak');
-    for (const [x, z] of [[c - 1, c], [c + 2, c + 1], [c, c + 2], [c + 1, c - 1]]) S.set(x, 0, z, 'log_oak');
+    for (const [x, z] of [[c - 1, c], [c + 2, c + 1], [c, c + 2], [c + 1, c - 1]]) S.set(x, 1, z, 'log_oak');
     const br = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    br.forEach(([dx, dz], k) => { for (let i = 1; i <= 3; i++) S.set(c + (dx > 0 ? 1 : 0) + dx * i, 8 + (k % 2) + (i > 2 ? 1 : 0), c + (dz > 0 ? 1 : 0) + dz * i, 'log_oak'); });
+    br.forEach(([dx, dz], k) => {
+      for (let i = 1; i <= 3; i++) S.set(c + (dx > 0 ? 1 : 0) + dx * i, 8 + (k % 2) + (i > 2 ? 1 : 0), c + (dz > 0 ? 1 : 0) + dz * i, 'log_oak');
+      if (k % 2 === 0) S.set(c + (dx > 0 ? 1 : 0) + dx * 3, 8, c + (dz > 0 ? 1 : 0) + dz * 3, 'lantern', 3);
+    });
     for (let y = 9; y <= 15; y++) for (let z = c - 6; z <= c + 7; z++) for (let x = c - 6; x <= c + 7; x++) {
       const dx = (x - c - 0.5) / 5.6, dy = (y - 12) / 3.6, dz = (z - c - 0.5) / 5.6;
       const d = dx * dx + dy * dy + dz * dz;
       if (d <= 1 && !(d > 0.8 && hash3(x, y, z, 77) < 0.45) && !S.get(x, y, z)) S.set(x, y, z, 'leaves_oak');
+    }
+    const fl = ['tulip', 'daisy', 'cornflower', 'peony', 'flower_red', 'flower_yellow'];
+    let n = 0;
+    for (let z = 0; z <= 13; z++) for (let x = 0; x <= 13; x++) {
+      const q = S.get(x, 0, z);
+      if (!q || q[3] !== BID.grass || S.get(x, 1, z)) continue;
+      const h = hash3(x, 0, z, 91);
+      if (h < 0.16) S.set(x, 1, z, fl[n++ % fl.length]); else if (h < 0.22) S.set(x, 1, z, 'mushroom_red');
     }
   } },
   { id: 'autodoor', name: 'Дверь с кнопкой', note: 'Механизм: кнопки и нажимные плиты открывают дверь', mech: true, make: (S) => {
@@ -1750,6 +2407,205 @@ const BLUEPRINTS = [
     for (let x = 1; x <= 11; x++) S.set(x, 0, 2, 'wire');
     for (const x of [2, 5, 8, 11]) { S.set(x, 0, 1, 'lamp'); S.set(x, 0, 3, 'lamp'); }
     S.set(12, 0, 2, 'lamp');
+  } },
+  // ---------- с версии 2 ----------
+  { id: 'gazebo', name: 'Беседка', note: 'Деревянная беседка с колоннами, люстрой и скамейками', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 6, 'planks_spruce');
+    for (const [x, z] of [[0, 0], [6, 0], [0, 6], [6, 6]]) for (let y = 1; y <= 3; y++) S.set(x, y, z, 'column_marble');
+    S.fence(0, 0, 6, 6, 1, 'fence_spruce');
+    for (const [x, z] of [[0, 0], [6, 0], [0, 6], [6, 6]]) S.set(x, 1, z, 'column_marble');
+    S.del(3, 1, 0); S.st(3, 0, -1, 'planks_spruce', 5);
+    S.box(0, 4, 0, 6, 4, 6, 'planks_spruce');
+    S.hip(-1, -1, 7, 7, 5, 'planks_dark');
+    for (let k = 1; k <= 5; k += 4) for (let z = 2; z <= 4; z++) S.st(k, 1, z, 'planks_oak', k === 1 ? 0 : 1);
+    S.set(3, 1, 3, 'table'); S.set(3, 2, 3, 'candles');
+    S.set(3, 3, 3, 'chandelier');
+    S.set(0, 4, -1, 'lantern', 3); S.set(6, 4, -1, 'lantern', 3);
+  } },
+  { id: 'well', name: 'Колодец', note: 'Каменный колодец под крышей с фонарём', make: (S) => {
+    S.box(-1, 0, -1, 5, 0, 5, 'gravel');
+    S.ring(0, 0, 4, 4, 1, 'mossy_cobble'); S.ring(0, 0, 4, 4, 2, 'cobble');
+    S.box(1, 1, 1, 3, 2, 3, 'water');
+    for (const x of [0, 4]) for (let y = 3; y <= 4; y++) S.set(x, y, 2, 'fence_oak');
+    for (let x = -1; x <= 5; x++) { S.set(x, 5, 2, 'planks_oak'); S.st(x, 5, 1, 'planks_spruce', 5); S.st(x, 5, 3, 'planks_spruce', 4); S.st(x, 4, 0, 'planks_spruce', 5); S.st(x, 4, 4, 'planks_spruce', 4); S.sl(x, 6, 2, 'planks_spruce'); }
+    S.set(2, 4, 2, 'lantern', 3);
+    S.set(5, 1, -1, 'barrel');
+  } },
+  { id: 'market', name: 'Рынок', note: 'Три лавки с полосатыми навесами, товаром и фонарями', make: (S) => {
+    S.box(-1, 0, 0, 13, 0, 5, 'smoothstone');
+    const awn = [['wool_red', 'wool_white'], ['wool_blue', 'wool_white'], ['wool_yellow', 'wool_white']];
+    const goods = [['pumpkin', 'pumpkin'], ['barrel', 'hay'], ['candles', 'pot_flower']];
+    for (let k = 0; k < 3; k++) {
+      const x0 = k * 5;
+      for (const [x, z] of [[x0, 2], [x0 + 2, 2], [x0, 4], [x0 + 2, 4]]) for (let y = 1; y <= 2; y++) S.set(x, y, z, 'fence_oak');
+      for (let z = 1; z <= 4; z++) for (let x = x0; x <= x0 + 2; x++) S.set(x, 3, z, awn[k][x % 2]);
+      S.set(x0 + 1, 1, 2, 'table'); S.set(x0 + 1, 1, 4, 'chest', 5); S.set(x0 + 1, 2, 2, k === 2 ? 'candles' : 'lantern', 2);
+      const [g1, g2] = goods[k];
+      S.set(x0, 1, 3, g1 === 'candles' || g1 === 'pot_flower' ? 'barrel' : g1);
+      S.set(x0 + 2, 1, 3, g2 === 'candles' || g2 === 'pot_flower' ? 'barrel' : g2);
+      if (g2 === 'pot_flower') S.set(x0 + 2, 2, 3, 'pot_flower');
+    }
+    S.set(3, 1, 0, 'streetlamp'); S.set(9, 1, 0, 'streetlamp');
+  } },
+  { id: 'temple', name: 'Храм', note: 'Мраморный храм с колоннадой, ступенями и алтарём', make: (S) => {
+    S.box(-1, 0, -1, 9, 0, 13, 'marble');
+    for (let x = -1; x <= 9; x++) S.st(x, 0, -2, 'marble', 5);
+    S.box(0, 1, 0, 8, 1, 12, 'marble_tiles');
+    for (let x = 0; x <= 8; x++) S.st(x, 1, -1, 'marble', 5);
+    for (let y = 2; y <= 6; y++) {
+      for (const x of [0, 2, 4, 6, 8]) { S.set(x, y, 0, 'column_marble'); S.set(x, y, 12, 'column_marble'); }
+      for (const z of [3, 6, 9]) { S.set(0, y, z, 'column_marble'); S.set(8, y, z, 'column_marble'); }
+    }
+    S.box(0, 7, 0, 8, 7, 12, 'quartz');
+    S.gable(0, 8, 0, 12, 8, 'quartz', 'marble', 0);
+    S.set(4, 2, 8, 'gold'); S.set(4, 3, 8, 'candles');
+    S.set(3, 2, 8, 'pot_fern'); S.set(5, 2, 8, 'pot_fern');
+    S.set(4, 6, 6, 'chandelier');
+    for (const x of [1, 7]) S.set(x, 2, 1, 'lantern', 2);
+  } },
+  { id: 'garden', name: 'Сад с прудом', note: 'Пруд с кувшинками и камышом, сакура, цветы и скамейка', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 10, 'grass');
+    S.disk(4.5, 5.5, 2.6, 0, 'water');
+    S.fence(0, 0, 10, 10, 1, 'fence_oak', [5, 0, 'gate_oak', 5]);
+    for (const [x, z] of [[3, 4], [5, 6], [4, 7]]) S.set(x, 1, z, 'lily');
+    for (const [x, z] of [[2, 3], [7, 4], [7, 6], [2, 7], [3, 8]]) if (S.get(x, 0, z) && S.get(x, 0, z)[3] === BID.grass) S.set(x, 1, z, 'reeds');
+    for (let z = 1; z <= 3; z++) S.set(5, 0, z, 'gravel');
+    // сакура
+    for (let y = 1; y <= 4; y++) S.set(8, y, 8, 'log_sakura');
+    for (let y = 4; y <= 6; y++) for (let z = 6; z <= 10; z++) for (let x = 6; x <= 10; x++) {
+      const d = Math.hypot(x - 8, (y - 5) * 1.4, z - 8);
+      if (d <= 2.4 && !S.get(x, y, z) && !(y === 4 && d < 1.1)) S.set(x, y, z, 'leaves_sakura');
+    }
+    S.set(9, 1, 1, 'bush_flower'); S.set(1, 1, 9, 'bush'); S.set(1, 1, 1, 'bush');
+    const fl = ['tulip', 'daisy', 'peony', 'cornflower'];
+    [[2, 1], [3, 1], [7, 1], [8, 1], [1, 3], [1, 5], [9, 3], [9, 5]].forEach(([x, z], k) => S.set(x, 1, z, fl[k % 4]));
+    for (let x = 6; x <= 8; x++) S.st(x, 1, 2, 'planks_oak', 4);
+    S.set(9, 2, 9, 'lantern', 2); S.set(9, 1, 9, 'fence_oak');
+  } },
+  { id: 'cabin', name: 'Лесная хижина', note: 'Еловая хижина: печка, кровать, бочки и грибы у крыльца', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 5, 'planks_spruce');
+    for (let y = 1; y <= 3; y++) {
+      S.ring(0, 0, 6, 5, y, 'planks_spruce');
+      for (const [x, z] of [[0, 0], [6, 0], [0, 5], [6, 5]]) S.set(x, y, z, 'log_spruce');
+    }
+    S.set(1, 2, 0, 'pane', 5); S.set(5, 2, 0, 'pane', 5); S.set(0, 2, 2, 'pane', 1); S.set(6, 2, 3, 'pane', 0);
+    S.door(3, 1, 0, 5);
+    S.gable(0, 6, 0, 5, 4, 'planks_spruce', 'planks_spruce');
+    // печь с трубой
+    S.set(5, 1, 4, 'cobble'); S.set(5, 2, 4, 'cobble'); for (let y = 3; y <= 7; y++) S.set(5, y, 5, 'cobble');
+    for (let z = 1; z <= 4; z++) { S.set(0, 4, z, 'planks_spruce'); S.set(6, 4, z, 'planks_spruce'); }
+    S.bed(2, 1, 4, 'bed_blue', 0);
+    S.set(1, 1, 1, 'barrel'); S.set(3, 1, 4, 'chest', 5);
+    S.set(4, 1, 2, 'table'); S.set(4, 2, 2, 'lantern', 2); S.set(3, 1, 2, 'chair', 0);
+    S.set(2, 1, 2, 'carpet_brown'); S.set(2, 1, 3, 'carpet_brown');
+    S.set(3, 3, 4, 'painting_2', 5);
+    // крыльцо и полянка
+    for (let x = 1; x <= 5; x++) S.sl(x, 0, -1, 'planks_spruce');
+    S.box(-2, 0, -3, 8, 0, -2, 'grass');
+    S.set(-1, 1, -2, 'mushroom_red'); S.set(0, 1, -3, 'mushroom_brown'); S.set(7, 1, -3, 'mushroom_brown'); S.set(8, 1, -2, 'pumpkin');
+    for (let y = 1; y <= 4; y++) S.set(-2, y, -3, 'log_spruce');
+    for (let y = 3; y <= 6; y++) for (let z = -5; z <= -1; z++) for (let x = -4; x <= 0; x++) {
+      const r = 2.6 - (y - 3) * 0.6, d = Math.hypot(x + 2, z + 3);
+      if (d <= r && !S.get(x, y, z)) S.set(x, y, z, 'leaves_spruce');
+    }
+  } },
+  { id: 'twostory', name: 'Двухэтажный дом', note: 'Кирпичный дом: кухня внизу, спальня наверху, лестница', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'planks_dark');
+    for (let y = 1; y <= 8; y++) {
+      S.ring(0, 0, 8, 6, y, 'bricks');
+      for (const [x, z] of [[0, 0], [8, 0], [0, 6], [8, 6]]) S.set(x, y, z, 'stonebricks');
+    }
+    S.box(1, 4, 1, 7, 4, 5, 'planks_oak');
+    for (const y of [2, 6, 7]) for (const x of [2, 6]) { S.set(x, y, 0, 'pane', 5); S.set(x, y, 6, 'pane', 4); }
+    S.set(0, 2, 3, 'pane', 1); S.set(8, 2, 3, 'pane', 0); S.set(0, 6, 3, 'pane', 1); S.set(8, 6, 3, 'pane', 0);
+    S.door(4, 1, 0, 5); S.st(4, 0, -1, 'cobble', 5);
+    S.set(4, 3, -1, 'torch', 5);
+    S.box(1, 9, 1, 7, 9, 5, 'planks_oak'); for (let z = 1; z <= 5; z++) { S.set(0, 9, z, 'bricks'); S.set(8, 9, z, 'bricks'); }
+    S.gable(0, 8, 0, 6, 9, 'roof', 'bricks');
+    // лестница на второй этаж
+    for (let y = 1; y <= 4; y++) { S.del(7, y, 5); S.set(7, y, 5, 'ladder', 5); }
+    // кухня и гостиная
+    S.set(2, 1, 3, 'table'); S.set(2, 2, 3, 'candles'); S.set(3, 1, 3, 'chair', 1); S.set(1, 1, 3, 'chair', 0);
+    S.set(1, 1, 5, 'barrel'); S.set(2, 1, 5, 'barrel'); S.set(1, 1, 1, 'bookshelf'); S.set(1, 2, 1, 'bookshelf');
+    S.set(6, 1, 1, 'chest', 4); S.set(5, 3, 5, 'painting_3', 5);
+    // спальня
+    S.bed(2, 5, 4, 'bed_red', 5); S.bed(4, 5, 4, 'bed_blue', 5);
+    S.set(6, 5, 1, 'wardrobe', 4); S.set(1, 5, 1, 'pot_flower');
+    for (let z = 2; z <= 3; z++) for (let x = 2; x <= 5; x++) S.set(x, 5, z, 'carpet_lightblue');
+    S.set(4, 8, 3, 'chandelier');
+  } },
+  { id: 'fortwall', name: 'Крепостная стена', note: 'Стена с зубцами, воротами-калитками, лестницей и фонарями', make: (S) => {
+    for (let y = 0; y <= 4; y++) S.box(0, y, 0, 16, y, 2, 'stonebricks');
+    for (let y = 0; y <= 2; y++) for (let z = 0; z <= 2; z++) for (let x = 7; x <= 9; x++) S.del(x, y, z);
+    for (let x = 7; x <= 9; x++) S.set(x, 0, 1, 'gate_spruce', 5);
+    for (let z = 0; z <= 2; z++) { S.st(7, 2, z, 'stonebricks', 0, true); S.st(9, 2, z, 'stonebricks', 1, true); }
+    for (let x = 0; x <= 16; x++) { if (x % 2 === 0) S.set(x, 5, 0, 'stonebricks'); if (x < 14) S.set(x, 5, 2, 'wall_stonebricks'); }
+    for (const x of [0, 4, 8, 12]) S.set(x, 6, 2, 'lantern', 2);
+    // лестница на стену изнутри
+    for (let k = 0; k <= 4; k++) { for (let y = 0; y < k; y++) S.set(11 + k, y, 3, 'stonebricks'); S.st(11 + k, k, 3, 'stonebricks', 1); }
+    for (const x of [3, 13]) { S.set(x, 3, -1, 'wool_red'); S.set(x, 2, -1, 'wool_red'); S.set(x, 1, -1, 'wool_yellow'); }
+    S.set(5, 2, -1, 'torch', 5); S.set(11, 2, -1, 'torch', 5);
+  } },
+  { id: 'plaza', name: 'Площадь с фонарями', note: 'Мощёная площадь: колонна, скамейки, клумбы и фонари', make: (S) => {
+    for (let z = 0; z <= 12; z++) for (let x = 0; x <= 12; x++) {
+      const d = Math.max(Math.abs(x - 6), Math.abs(z - 6));
+      S.set(x, 0, z, d % 3 === 0 ? 'marble_tiles' : (x + z) % 2 ? 'smoothstone' : 'stone');
+    }
+    S.set(6, 1, 6, 'column_marble'); S.set(6, 2, 6, 'column_marble'); S.set(6, 3, 6, 'column_marble'); S.set(6, 4, 6, 'gold');
+    for (const [x, z] of [[5, 5], [7, 5], [5, 7], [7, 7]]) S.set(x, 1, z, 'candles');
+    for (const [x, z] of [[0, 0], [12, 0], [0, 12], [12, 12], [6, 0], [0, 6], [12, 6], [6, 12]]) S.set(x, 1, z, 'streetlamp');
+    for (const k of [4, 8]) { S.st(k, 1, 2, 'planks_dark', 4); S.st(k, 1, 10, 'planks_dark', 5); S.st(2, 1, k, 'planks_dark', 0); S.st(10, 1, k, 'planks_dark', 1); }
+    for (const [x, z] of [[2, 2], [10, 2], [2, 10], [10, 10]]) {
+      S.set(x, 0, z, 'grass'); S.set(x, 1, z, 'bush_flower');
+      for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { S.set(x + dx, 0, z + dz, 'grass'); S.set(x + dx, 1, z + dz, ['tulip', 'daisy', 'peony', 'cornflower'][(dx + 2 * dz + 3) % 4]); }
+    }
+  } },
+  { id: 'teahouse', name: 'Чайный домик', note: 'Домик у сакуры: бумажные стены, циновки, каменные фонари', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'cobble');
+    S.box(1, 1, 1, 7, 1, 5, 'planks_birch');
+    for (let y = 2; y <= 4; y++) {
+      for (let x = 1; x <= 7; x++) { S.set(x, y, 1, x % 3 === 1 ? 'log_spruce' : 'wool_white'); S.set(x, y, 5, x % 3 === 1 ? 'log_spruce' : 'wool_white'); }
+      for (let z = 2; z <= 4; z++) { S.set(1, y, z, 'wool_white'); S.set(7, y, z, 'wool_white'); }
+    }
+    S.del(4, 2, 1); S.del(4, 3, 1); S.door(4, 2, 1, 5); S.st(4, 1, 0, 'planks_birch', 5);
+    S.box(1, 5, 1, 7, 5, 5, 'planks_spruce');
+    S.hip(0, 0, 8, 6, 6, 'roof');
+    for (let x = 3; x <= 5; x++) S.st(x, 0, -1, 'cobble', 5);
+    for (let z = 2; z <= 4; z++) for (let x = 2; x <= 6; x++) S.set(x, 2, z, (x + z) % 2 ? 'carpet_lime' : 'carpet_green');
+    S.sl(4, 2, 3, 'planks_dark', true); S.set(4, 3, 3, 'candles');
+    S.set(2, 2, 2, 'pot_fern'); S.set(6, 2, 2, 'pot_fern');
+    // каменные фонари и сакура
+    for (const x of [-1, 9]) { S.set(x, 1, -2, 'wall_stonebricks'); S.set(x, 2, -2, 'lantern', 2); S.set(x, 0, -2, 'cobble'); }
+    S.box(10, 0, 2, 14, 0, 6, 'grass');
+    for (let y = 1; y <= 4; y++) S.set(12, y, 4, 'log_sakura');
+    for (let y = 4; y <= 6; y++) for (let z = 1; z <= 7; z++) for (let x = 9; x <= 15; x++) {
+      const d = Math.hypot(x - 12, (y - 5) * 1.5, z - 4);
+      if (d <= 2.6 && !S.get(x, y, z) && !(y === 4 && d < 1.1)) S.set(x, y, z, 'leaves_sakura');
+    }
+    S.set(10, 1, 6, 'peony'); S.set(14, 1, 2, 'tulip'); S.set(13, 1, 6, 'bush_flower');
+  } },
+  { id: 'veggies', name: 'Огород', note: 'Грядки с тыквами и цветами, канавка с водой, пугало', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 8, 'grass');
+    for (let x = 1; x <= 9; x++) S.set(x, 0, 4, 'water');
+    for (const z of [2, 3, 5, 6]) for (let x = 1; x <= 9; x++) S.set(x, 0, z, 'dirt');
+    for (let x = 1; x <= 9; x += 2) { S.set(x, 1, 2, 'pumpkin'); S.set(x, 1, 6, 'pumpkin'); }
+    for (let x = 2; x <= 8; x += 2) { S.set(x, 1, 3, 'daisy'); S.set(x, 1, 5, 'tulip'); }
+    for (let x = 1; x <= 9; x += 4) S.set(x, 1, 4, 'lily');
+    S.fence(0, 0, 10, 8, 1, 'fence_oak', [5, 0, 'gate_oak', 5]);
+    S.set(0, 2, 0, 'lantern', 2); S.set(10, 2, 0, 'lantern', 2);
+    // пугало
+    S.set(9, 1, 7, 'fence_oak'); S.set(9, 2, 7, 'hay'); S.set(9, 3, 7, 'jack', 5);
+    S.set(1, 1, 7, 'barrel'); S.set(2, 1, 7, 'chest', 5); S.set(3, 1, 7, 'hay');
+  } },
+  { id: 'pier', name: 'Пристань', note: 'Причал на сваях: перила, фонари, бочки и лестница к воде', make: (S) => {
+    for (const x of [0, 4, 8, 12]) for (const z of [0, 3]) for (let y = 0; y <= 2; y++) S.set(x, y, z, 'log_spruce');
+    for (const z of [1, 2]) for (let y = 0; y <= 2; y++) S.set(12, y, z, 'log_spruce');
+    S.box(0, 3, 0, 12, 3, 3, 'planks_spruce');
+    for (let x = 1; x <= 12; x++) { S.set(x, 4, 0, 'fence_spruce'); S.set(x, 4, 3, 'fence_spruce'); }
+    for (const x of [4, 8, 12]) for (const z of [0, 3]) S.set(x, 5, z, 'lantern', 2);
+    for (let y = 0; y <= 3; y++) S.set(13, y, 1, 'ladder', 0);
+    S.set(10, 4, 1, 'barrel'); S.set(10, 4, 2, 'barrel'); S.set(11, 4, 2, 'chest', 1); S.set(9, 4, 2, 'hay');
+    for (let k = 0; k < 4; k++) for (const z of [1, 2]) { for (let y = 0; y < 3 - k; y++) S.set(-1 - k, y, z, 'planks_spruce'); S.st(-1 - k, 3 - k, z, 'planks_spruce', 1); }
   } },
 ];
 const BP = {};
@@ -1867,46 +2723,84 @@ function faceToward(x, z, cam) {
   return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 1) : (dz > 0 ? 4 : 5);
 }
 // hit — от raycast (или «призрак»: {ghost, x, y, z, meta}); cam — где камера; player — игрок (в прогулке) или null.
-// Возвращает {changes} или {why}.
-function planPlace(hit, id, cam, player) {
+// rot — поворот кнопкой ↻ (0…3) для блоков, которые «смотрят» на игрока. Возвращает {changes, cell} или {why}.
+function planPlace(hit, id, cam, player, rot) {
   const w = G.w, b = BL[id];
   let x, y, z;
+  const toward = (X, Z) => rotFace(faceToward(X, Z, cam), rot || 0);
+  // полублок на полублок того же материала — целый блок
+  if (!hit.ghost && b.shape === 'slab' && hit.id === id) {
+    const top = !!(hit.meta & UP);
+    if ((hit.face === 2 && !top) || (hit.face === 3 && top)) return finish([[hit.x, hit.y, hit.z, b.baseId, 0]], [hit.x, hit.y, hit.z]);
+  }
   if (hit.ghost) { x = hit.x; y = hit.y; z = hit.z; }
   else if (BL[hit.id].replace && !hit.below) { x = hit.x; y = hit.y; z = hit.z; }
   else { const d = DIRS[hit.face]; x = hit.x + d[0]; y = hit.y + d[1]; z = hit.z + d[2]; }
+  // кувшинка — на поверхность воды (касание дна пруда тоже годится)
+  if (id === BID.lily && !hit.ghost) { let k = 0; while (getId(w, x, y, z) === BID.water && k++ < H) y++; }
   if (!inb(x, y, z)) return { why: 'Здесь край мира' };
-  if (!replaceable(getId(w, x, y, z))) return { why: 'Здесь уже стоит блок' };
+  const cur = getId(w, x, y, z);
+  if (!hit.ghost && b.shape === 'slab' && cur === id) {
+    // в ячейке уже есть такой полублок — достроить вторую половину
+    return finish([[x, y, z, b.baseId, 0]], [x, y, z]);
+  }
+  if (!replaceable(cur)) return { why: 'Здесь уже стоит блок' };
   let meta = 0;
-  const below = getId(w, x, y - 1, z);
-  if (b.attach === 'any' || b.attach === 'wall') {
-    let f = hit.ghost ? hit.meta & FMASK : hit.face;
+  const below = getId(w, x, y - 1, z), belowM = getMeta(w, x, y - 1, z);
+  if (b.vert) {
+    if (hit.ghost) meta = hit.meta & UP;
+    else if (hit.face === 3 || (hit.face !== 2 && hit.fy > 0.5)) meta = UP;
+  }
+  if (b.orient) meta |= hit.ghost ? hit.meta & FMASK : toward(x, z);
+  if (b.shape === 'pane') meta = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
+  if (b.attach === 'any' || b.attach === 'wall' || b.attach === 'side') {
+    const f = hit.ghost ? hit.meta & FMASK : hit.face;
     if (b.attach === 'wall' && f === 3) return { why: 'Факел не вешается на потолок' };
-    const d = DIRS[f];
-    if (!isSupport(getId(w, x - d[0], y - d[1], z - d[2]))) return { why: b.name + ' крепится к целому блоку' };
+    if (b.attach === 'side' && (f === 2 || f === 3)) return { why: b.name + ' вешается на стену' };
+    const d = DIRS[f], X = x - d[0], Y = y - d[1], Z = z - d[2];
+    if (!heldBy(f, getId(w, X, Y, Z), getMeta(w, X, Y, Z))) return { why: f === 2 ? b.name + ' ставится на ровную опору' : b.name + ' крепится к целому блоку' };
+    meta = f;
+  } else if (b.attach === 'hang' || b.attach === 'ceil') {
+    const above = getId(w, x, y + 1, z), aboveM = getMeta(w, x, y + 1, z);
+    let f = hit.ghost ? hit.meta & FMASK : hit.face;
+    if (b.attach === 'ceil') f = 3;
+    else if (f !== 2 && f !== 3) f = ceilOK(above, aboveM) ? 3 : 2;
+    if (f === 3 && !ceilOK(above, aboveM)) return { why: b.name + (b.attach === 'ceil' ? ' вешается к потолку' : ' вешается к потолку или ставится на пол') };
+    if (f === 2 && !topOK(below, belowM)) return { why: b.name + ' ставится на пол или вешается к потолку' };
     meta = f;
   } else if (b.attach === 'floor') {
-    if (b.shape === 'cross') { if (below !== BID.grass && below !== BID.dirt) return { why: 'Растения сажают на траву или землю' }; }
-    else if (!isSupport(below)) return { why: b.name + ' кладётся на пол' };
+    if (b.shape === 'cross' || b.on) {
+      if (!plantOK(b, below, belowM)) return { why: id === BID.lily ? 'Кувшинка плавает на воде' : b.on === 'any' ? b.name + ' растёт на ровной опоре' : b.on ? b.name + ' растёт у воды: на траве, земле, песке или глине' : 'Растения сажают на траву или землю' };
+    } else if (!topOK(below, belowM)) return { why: b.name + ' ставится на пол' };
   } else if (b.attach === 'door') {
     if (hit.ghost && hit.meta & UP) { y -= 1; if (!inb(x, y, z) || !replaceable(getId(w, x, y, z))) return { why: 'Сначала нижняя половина двери' }; }
     if (!isSupport(getId(w, x, y - 1, z))) return { why: 'Двери нужен пол' };
     if (!inb(x, y + 1, z) || !replaceable(getId(w, x, y + 1, z))) return { why: 'Двери нужно две свободные ячейки в высоту' };
-    const f = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
-    const ch = [[x, y, z, id, f], [x, y + 1, z, id, f | UP]];
-    if (player && blocksPlayer(player, ch)) return { why: 'Мешаете вы сами — отойдите' };
-    return { changes: ch, cell: [x, y, z] };
+    const f = hit.ghost ? hit.meta & FMASK : toward(x, z);
+    return finish([[x, y, z, id, f], [x, y + 1, z, id, f | UP]], [x, y, z], player);
+  } else if (b.attach === 'bed') {
+    const f = hit.ghost ? hit.meta & FMASK : toward(x, z), d = DIRS[f ^ 1];
+    // призрак изголовья — ставим всю кровать от изножья
+    if (hit.ghost && hit.meta & UP) { x -= d[0]; z -= d[2]; if (!inb(x, y, z) || !replaceable(getId(w, x, y, z))) return { why: 'Здесь уже стоит блок' }; }
+    const hx = x + d[0], hz = z + d[2];
+    if (!inb(hx, y, hz) || !replaceable(getId(w, hx, y, hz))) return { why: 'Кровати нужно две свободные ячейки в длину' };
+    if (!topOK(getId(w, x, y - 1, z), getMeta(w, x, y - 1, z)) || !topOK(getId(w, hx, y - 1, hz), getMeta(w, hx, y - 1, hz))) return { why: 'Кровати нужен пол под обеими половинами' };
+    return finish([[x, y, z, id, f], [hx, y, hz, id, f | UP]], [x, y, z], player);
   } else if (id === BID.trapdoor) {
-    meta = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
+    meta = hit.ghost ? hit.meta & FMASK : toward(x, z);
   }
-  const ch = [[x, y, z, id, meta]];
+  return finish([[x, y, z, id, meta]], [x, y, z], player);
+}
+function finish(ch, cell, player) {
   if (player && blocksPlayer(player, ch)) return { why: 'Мешаете вы сами — отойдите' };
-  return { changes: ch, cell: [x, y, z] };
+  return { changes: ch, cell };
 }
 function blocksPlayer(p, ch) {
   const a = playerAABB(p);
-  for (const [x, y, z, id] of ch) {
-    if (!T_SOLID[id]) continue;
-    if (overlap(a, [x, y, z, x + 1, y + 1, z + 1])) return true;
+  for (const [x, y, z, id, meta] of ch) {
+    if (T_SOLID[id]) { if (overlap(a, [x, y, z, x + 1, y + 1, z + 1])) return true; continue; }
+    if (!BL[id].coll) continue;
+    for (const c of collShape(G.w, x, y, z, id, meta)) if (overlap(a, [x + c[0] / 16, y + c[1] / 16, z + c[2] / 16, x + c[3] / 16, y + c[4] / 16, z + c[5] / 16])) return true;
   }
   return false;
 }
@@ -1914,6 +2808,7 @@ function planBreak(hit) {
   if (BL[hit.id].unbreak) return { why: 'Это основание мира — его не сломать' };
   const ch = [[hit.x, hit.y, hit.z, 0, 0]];
   if (hit.id === BID.door) { const dy = hit.meta & UP ? -1 : 1; ch.push([hit.x, hit.y + dy, hit.z, 0, 0]); }
+  if (BL[hit.id].attach === 'bed') { const d = bedHead(hit.meta), s = hit.meta & UP ? -1 : 1; ch.push([hit.x + d[0] * s, hit.y, hit.z + d[2] * s, 0, 0]); }
   return { changes: ch };
 }
 // нажать на механизм: рычаг, кнопку, плиту, дверь, люк. Возвращает имя звука или null
@@ -1928,9 +2823,17 @@ function useBlock(hit) {
     return nm & ON ? 'door_open' : 'door_close';
   }
   if (id === BID.trapdoor) { setMeta([[i, m ^ ON]]); return m & ON ? 'door_close' : 'door_open'; }
+  if (isGate(id)) { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
   return null;
 }
-const usable = (id) => id === BID.lever || id === BID.button || id === BID.plate || id === BID.door || id === BID.trapdoor;
+// калитка — не механизм: свет и ток не меняются, только перерисовать
+function setMetaPlain(i, m) {
+  G.w.meta[i] = m;
+  const [x, y, z] = cellXYZ(i);
+  markBox(x, y, z, x, y, z);
+  if (G.onEdit) G.onEdit(null);
+}
+const usable = (id) => id === BID.lever || id === BID.button || id === BID.plate || id === BID.door || id === BID.trapdoor || isGate(id);
 // кнопка и плита: нажать и отпустить через ms
 function pressFor(i, ms, t) {
   const w = G.w;
@@ -1989,7 +2892,7 @@ function bpLeft(layer) {
 // можно ли поставить блок заготовки прямо сейчас (есть ли опора у факела, рычага, двери…)
 function bpReady(x, y, z, id, meta) {
   if (!replaceable(G.w.id[idx(x, y, z)])) return true; // занято чужим блоком — покажем красным
-  return !planPlace({ ghost: true, x, y, z, meta }, id, [x + 0.5, y + 0.5, z + 0.5], null).why;
+  return !planPlace({ ghost: true, x, y, z, meta }, id, [x + 0.5, y + 0.5, z + 0.5], null, 0).why;
 }
 // пересобрать призрак. Видно: текущий слой и недоделанное ниже (all — ещё и всё выше).
 // Активны (их можно коснуться) только блоки, которые уже можно поставить: факел — когда готова стена, к которой он крепится.
@@ -2016,6 +2919,26 @@ function bpRefresh(stay) {
     }
   }
   if (G.onBp) G.onBp();
+}
+// Ставим по подсказке блок потолка — висящие под ним фонарь или люстра из заготовки вешаются сразу же:
+// потом до них не дотянуться (комната уже закрыта со всех сторон).
+function bpWithHanging(changes) {
+  const b = G.bp; if (!b || !b.placed) return changes;
+  const out = changes.slice();
+  for (const [x, y, z, id] of changes) {
+    if (!id || y < 1) continue;
+    const g = G.ghost.get(idx(x, y - 1, z)) || bpGhostAt(x, y - 1, z);
+    if (!g) continue;
+    const a = BL[g[0]].attach;
+    if ((a === 'ceil' || (a === 'hang' && (g[1] & FMASK) === 3)) && replaceable(G.w.id[idx(x, y - 1, z)])) out.push([x, y - 1, z, g[0], g[1]]);
+  }
+  return out;
+}
+// ячейка заготовки в мировых координатах (даже если её слой ещё не показан)
+function bpGhostAt(x, y, z) {
+  const b = G.bp; if (!b || !b.o) return null;
+  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [c[3], c[4], 0];
+  return null;
 }
 // луч по «призраку» текущего слоя: первая призрачная ячейка ближе настоящего блока
 function raycastGhost(o, d, maxT, hitT) {
@@ -2115,6 +3038,7 @@ void main(){
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
   dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true,
+  prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
 function glProgram(gl, vs, fs) {
@@ -2162,7 +3086,7 @@ function glSetup() {
   R.chunks = [];
   for (let k = 0; k < NCX * NCY * NCZ; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
   R.planeBuf = gl.createBuffer(); R.floorBuf = gl.createBuffer(); R.selBuf = gl.createBuffer();
-  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer();
+  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer();
   R.planeFor = null;
   R.ok = true;
 }
@@ -2216,25 +3140,36 @@ function planeData(y) {
   rect(-E, -E, W + E, 0); rect(-E, D, W + E, D + E); rect(-E, 0, 0, D); rect(W, 0, W + E, D);
   return new Float32Array(out);
 }
+// одна полупрозрачная ячейка (призрак заготовки, предпросмотр под пальцем); inf — насколько раздуть куб (в шестнадцатых)
+function ghostCell(out, x, y, z, id, meta, L, inf) {
+  const b = BL[id];
+  if (b.shape === 'cube' || b.shape === 'liquid') boxMesh(out, x, y, z, [-inf, -inf, -inf, 16 + inf, 16 + inf, 16 + inf], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), L);
+  else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
+  else shapeMesh(out, G.w, x, y, z, id, meta, L, null);
+}
 // «призрак» заготовки: ячейки как коробочки во весь свет
 function ghostMesh() {
   const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf();
-  const L = 0xF0;
   for (const [i, [id, meta, isCur]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
-    const wid = G.w.id[i];
-    const out = !isCur ? dim : replaceable(wid) ? cur : wrong;
-    const b = BL[id];
-    if (b.shape === 'cube' || b.shape === 'liquid') {
-      const inf = out === wrong ? 0.4 : 0.15;
-      boxMesh(out, x, y, z, [-inf, -inf, -inf, 16 + inf, 16 + inf, 16 + inf], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), L);
-    } else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
-    else for (const s of shapeBoxes(null, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, L, undefined, s.uv);
+    const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
   }
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
   R.ghostDirty = false;
+}
+// предпросмотр: что встанет (или что уберётся), пока палец на экране. p = {cells: [[x, y, z, id, meta]], kind: 'ok' | 'bad' | 'break'} или null
+function setPreview(p) {
+  const key = p ? p.kind + JSON.stringify(p.cells) : '';
+  if (key === R.prevKey) return;
+  R.prevKey = key; R.prev = p; R.prevDirty = true;
+}
+function prevMesh() {
+  const out = new MeshBuf();
+  if (R.prev) for (const [x, y, z, id, meta] of R.prev.cells) if (id) ghostCell(out, x, y, z, id, meta, 0xF0, R.prev.kind === 'break' ? 0.5 : 0.2);
+  upload(R.prevBuf, out.done()); R.prevN = out.n / VSTRIDE; R.prevDirty = false;
 }
 // рамка выделения: 12 рёбер тонкими брусками
 function selData(b, th) {
@@ -2353,6 +3288,21 @@ function glFrame(cam, opt) {
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();
   }
+  // предпросмотр под пальцем
+  if (R.prev || R.prevN) {
+    if (R.prevDirty) prevMesh();
+    if (R.prevN && R.prev) {
+      gl.enable(gl.CULL_FACE);
+      gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
+      const k = R.prev.kind;
+      if (k === 'ok') { gl.uniform1f(pb.u.uAlpha, 0.62); gl.uniform4f(pb.u.uTint, 0.85, 0.97, 1, 0.18); }
+      else if (k === 'bad') { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.18, 0.12, 0.55); }
+      else { gl.uniform1f(pb.u.uAlpha, 0.45); gl.uniform4f(pb.u.uTint, 1, 0.12, 0.08, 0.6); }
+      bindBlockAttribs(R.prevBuf); gl.drawArrays(gl.TRIANGLES, 0, R.prevN);
+      gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
+      unbindBlock();
+    }
+  }
   // рамка выделения
   if (opt.sel) {
     const d = Math.hypot(opt.sel[0] - cam.pos[0], opt.sel[1] - cam.pos[1], opt.sel[2] - cam.pos[2]);
@@ -2397,6 +3347,9 @@ const ST = {
   keys: new Set(), joy: null, jump: false, up: false, down: false,
   pointers: new Map(), multi: false, locked: false, running: false,
   hover: null, spaceAt: 0,
+  rot: 0,          // поворот ↻ для блоков, которые «смотрят» на игрока
+  lastTap: null,   // прошлое касание (для двойного)
+  prevTop: 0.72,   // наклон камеры до «вида сверху»
 };
 const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 150 };
 
@@ -2474,49 +3427,71 @@ function selBoxOf(h) {
 }
 function flashSel(box) { ST.sel = box; ST.selUntil = now() + 900; need(); }
 
-function actAt(sx, sy, secondary) {
-  if (!G.w) return;
+// что случится от касания в точке экрана (не меняя мир): {kind, hit, r, id}
+function planAt(sx, sy, secondary) {
+  if (!G.w) return null;
   const bp = G.bp;
-  // заготовка ещё не поставлена: касание выбирает место
   if (bp && !bp.placed) {
     const { hit } = hitAt(sx, sy, true);
-    if (hit) { bpAt(hit.x, hit.y, hit.z); R.ghostDirty = true; sfx('tick'); need(); }
-    return;
+    return hit ? { kind: 'bpat', hit } : null;
   }
   const tool = secondary ? (ST.tool === 'place' ? 'break' : 'place') : ST.tool;
+  const player = CAM.mode === 'walk' ? CAM.p : null;
   if (tool === 'break') {
     const { hit } = hitAt(sx, sy, true);
-    if (!hit) return;
-    const r = planBreak(hit);
-    if (r.why) { toast(r.why); sfx('deny'); return; }
-    editCells(r.changes);
-    sfx('break', BL[hit.id].mat);
-    flashSel(selBoxOf(hit));
-    return;
+    if (!hit) return null;
+    return { kind: 'break', hit, r: planBreak(hit) };
   }
   const { cam, d, hit, reach } = hitAt(sx, sy, false);
   const gh = raycastGhost(cam.pos, d, reach, hit ? hit.t : undefined);
   if (gh) {
-    const r = planPlace(gh, gh.id, cam.pos, CAM.mode === 'walk' ? CAM.p : null);
-    if (r.why) { toast(r.why); sfx('deny'); return; }
-    editCells(r.changes);
-    sfx('place', BL[gh.id].mat);
-    flashSel(selBoxOf({ ghost: true, x: r.cell[0], y: r.cell[1], z: r.cell[2] }));
-    return;
+    const r = planPlace(gh, gh.id, cam.pos, player, 0);
+    if (r.changes) r.changes = bpWithHanging(r.changes);
+    return { kind: 'place', hit: gh, id: gh.id, r };
   }
-  if (!hit) return;
-  if (usable(hit.id) && !ST.keys.has('ShiftLeft') && !ST.keys.has('ShiftRight')) {
-    const s = useBlock(hit);
-    if (s) { sfx(s); flashSel(selBoxOf(hit)); need(); return; }
-  }
+  if (!hit) return null;
+  if (usable(hit.id) && !ST.keys.has('ShiftLeft') && !ST.keys.has('ShiftRight')) return { kind: 'use', hit };
   const id = ST.hotbar[ST.slot];
-  if (!id) { toast('Выберите блок внизу'); return; }
-  const r = planPlace(hit, id, cam.pos, CAM.mode === 'walk' ? CAM.p : null);
-  if (r.why) { toast(r.why); sfx('deny'); return; }
-  editCells(r.changes);
-  sfx('place', BL[id].mat);
-  flashSel(selBoxOf({ ghost: true, x: r.cell[0], y: r.cell[1], z: r.cell[2] }));
+  if (!id) return { kind: 'none' };
+  return { kind: 'place', hit, id, r: planPlace(hit, id, cam.pos, player, ST.rot) };
 }
+// предпросмотр плана: что встанет (синевато), куда нельзя (красным), что сломается (красным)
+function previewOf(a) {
+  if (!a || !a.r) return null;
+  if (a.kind === 'break') {
+    if (a.r.why) return null;
+    return { kind: 'break', cells: a.r.changes.map(([x, y, z]) => [x, y, z, getId(G.w, x, y, z), getMeta(G.w, x, y, z)]) };
+  }
+  if (a.kind !== 'place') return null;
+  if (!a.r.why) return { kind: 'ok', cells: a.r.changes };
+  // нельзя: показать красным там, куда метили
+  const h = a.hit;
+  if (h.ghost) return { kind: 'bad', cells: [[h.x, h.y, h.z, a.id, h.meta]] };
+  const d = DIRS[h.face], x = h.x + d[0], y = h.y + d[1], z = h.z + d[2];
+  if (!inb(x, y, z) || !replaceable(getId(G.w, x, y, z))) return null;
+  return { kind: 'bad', cells: [[x, y, z, a.id, BL[a.id].orient ? rotFace(faceToward(x, z, camNow().pos), ST.rot) : 2]] };
+}
+// выполнить план; возвращает, что сделали: 'edit' (можно отменить), 'use', или ''
+function doPlan(a) {
+  if (!a) return '';
+  if (a.kind === 'bpat') { bpAt(a.hit.x, a.hit.y, a.hit.z); R.ghostDirty = true; sfx('tick'); need(); return ''; }
+  if (a.kind === 'none') { toast('Выберите блок внизу'); return ''; }
+  if (a.kind === 'use') {
+    const s = useBlock(a.hit);
+    if (s) { sfx(s); flashSel(selBoxOf(a.hit)); need(); return 'use'; }
+    return '';
+  }
+  if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
+  editCells(a.r.changes);
+  if (a.kind === 'break') { sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
+  sfx('place', BL[a.id].mat);
+  const c = a.r.cell;
+  flashSel(selBoxOf({ ghost: true, x: c[0], y: c[1], z: c[2] }));
+  if (!a.hit.ghost) rememberBlock(a.id);
+  if (typeof tip === 'function') { if (BL[a.id].vert) tip('slab'); else tip('dbl'); }
+  return 'edit';
+}
+function actAt(sx, sy, secondary) { const r = doPlan(planAt(sx, sy, secondary)); updatePreview(); return r; }
 function pickAt(sx, sy) {
   const { hit } = hitAt(sx, sy, true);
   if (!hit || BL[hit.id].hidden) return;
@@ -2524,16 +3499,89 @@ function pickAt(sx, sy) {
   flashSel(selBoxOf(hit));
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) { /* нет вибрации */ }
 }
-// выбрать блок: если он уже есть внизу — переключиться на него, иначе положить в текущую ячейку
+// выбрать блок: если он уже есть внизу — переключиться на него, иначе он встаёт первым, а самый давний уходит
 function pickBlock(id) {
   const k = ST.hotbar.indexOf(id);
-  if (k >= 0 && k < hotbarShown()) ST.slot = k; else ST.hotbar[ST.slot] = id;
+  if (k >= 0 && k < hotbarShown()) ST.slot = k;
+  else {
+    if (k >= 0) ST.hotbar.splice(k, 1);
+    ST.hotbar.unshift(id);
+    ST.hotbar.length = Math.min(ST.hotbar.length, 9);
+    ST.slot = 0;
+  }
   ST.tool = 'place';
+  ST.rot = 0;
+  rememberBlock(id);
   toast(BL[id].name, 1200);
   if (typeof uiHotbar === 'function') uiHotbar();
   if (typeof saveSoon === 'function') saveSoon(true);
+  blockTips(id);
 }
+// подсказки при первом выборе особых блоков
+function blockTips(id) {
+  if (typeof tip !== 'function') return;
+  const b = BL[id];
+  if (b.vert) tip('slab');
+  else if (b.orient) tip('rot');
+}
+// «Недавние» в палитре: последние 18 блоков, которые выбирали или ставили
+const RECENT_N = 18;
+function rememberBlock(id) {
+  const l = store.get('recent', []).filter((x) => x !== id && BL[x] && !BL[x].hidden);
+  l.unshift(id);
+  store.set('recent', l.slice(0, RECENT_N));
+}
+// повернуть блок кнопкой ↻ (или R): следующий раз встанет повернутым на 90°
+function rotateNext() {
+  ST.rot = (ST.rot + 1) % 4;
+  sfx('tick');
+  const id = ST.hotbar[ST.slot];
+  toast((BL[id] ? BL[id].name + ': ' : '') + 'поворот ' + ST.rot * 90 + '°', 1100);
+  updatePreview();
+  need();
+}
+const faced = (id) => !!id && !!BL[id] && !!(BL[id].orient || BL[id].attach === 'bed' || BL[id].shape === 'door' || BL[id].shape === 'trapdoor');
 function hotbarShown() { return typeof HOTBAR_N === 'number' ? HOTBAR_N : 9; }
+
+// ---------- плавная камера: вид сверху и «приблизить сюда» ----------
+function camTo(to, ms) {
+  CAM.anim = { from: { t: CAM.t.slice(), dist: CAM.dist, pitch: CAM.pitch }, to: Object.assign({ t: CAM.t.slice(), dist: CAM.dist, pitch: CAM.pitch }, to), t0: now(), ms: ms || 420 };
+  need();
+}
+function camStep() {
+  const a = CAM.anim; if (!a) return false;
+  let k = clamp((now() - a.t0) / a.ms, 0, 1);
+  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  for (let i = 0; i < 3; i++) CAM.t[i] = lerp(a.from.t[i], a.to.t[i], e);
+  CAM.dist = lerp(a.from.dist, a.to.dist, e);
+  CAM.pitch = lerp(a.from.pitch, a.to.pitch, e);
+  if (k >= 1) { CAM.anim = null; if (typeof saveSoon === 'function') saveSoon(); }
+  return true;
+}
+const isTop = () => CAM.pitch > 1.38;
+function topView() {
+  if (CAM.mode !== 'orbit') setMode('orbit');
+  if (isTop()) camTo({ pitch: clamp(ST.prevTop || 0.72, ORBIT.pmin, 1.2) });
+  else { ST.prevTop = CAM.pitch; camTo({ pitch: ORBIT.pmax }); }
+  sfx('tick');
+  if (typeof uiTop === 'function') setTimeout(uiTop, 450);
+}
+// двойное касание в макете: камера плавно подъезжает к этой точке
+function focusAt(sx, sy) {
+  const { cam, d, hit } = hitAt(sx, sy, true);
+  if (!hit) return;
+  const p = [cam.pos[0] + d[0] * hit.t, cam.pos[1] + d[1] * hit.t, cam.pos[2] + d[2] * hit.t];
+  camTo({ t: p, dist: clamp(Math.min(CAM.dist, Math.max(14, CAM.dist * 0.72)), ORBIT.dmin, ORBIT.dmax) }, 480);
+}
+// предпросмотр под пальцем (или под мышью)
+function updatePreview() {
+  const P = ST.press;
+  if (P) setPreview(previewOf(planAt(P.sx, P.sy, P.sec)));
+  else if (ST.hover && !ST.locked) setPreview(previewOf(planAt(ST.hover[0], ST.hover[1], false)));
+  else if (ST.locked) setPreview(previewOf(planAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, false)));
+  else setPreview(null);
+  need();
+}
 
 // ---------- касания и мышь ----------
 const TAP_MOVE = 10, TAP_MS = 450, LONG_MS = 480;
@@ -2546,7 +3594,7 @@ function inputInit(cv) {
   cv.addEventListener('lostpointercapture', (e) => { if (ST.pointers.has(e.pointerId)) onUp(e); });
   cv.addEventListener('wheel', onWheel, { passive: false });
   cv.addEventListener('mousemove', onHover);
-  cv.addEventListener('mouseleave', () => { ST.hover = null; need(); });
+  cv.addEventListener('mouseleave', () => { ST.hover = null; updatePreview(); });
   document.addEventListener('pointerlockchange', () => { ST.locked = document.pointerLockElement === cv; document.documentElement.classList.toggle('locked', ST.locked); need(); });
   document.addEventListener('mousemove', (e) => {
     if (!ST.locked || CAM.mode !== 'walk') return;
@@ -2576,18 +3624,23 @@ function onDown(e) {
   }
   const p = { x, y, sx: x, sy: y, t0: now(), moved: false, button: e.button, type: e.pointerType, used: false };
   ST.pointers.set(e.pointerId, p);
-  if (ST.pointers.size > 1) { ST.multi = true; for (const q of ST.pointers.values()) clearTimeout(q.long); }
+  if (ST.pointers.size > 1) { ST.multi = true; for (const q of ST.pointers.values()) clearTimeout(q.long); ST.press = null; updatePreview(); }
   else ST.multi = false;
   if (ST.pointers.size === 1 && e.button === 0) {
-    p.long = setTimeout(() => { if (!p.moved && ST.pointers.get(e.pointerId) === p && !ST.multi) { p.used = true; pickAt(p.sx, p.sy); } }, LONG_MS);
+    p.long = setTimeout(() => { if (!p.moved && ST.pointers.get(e.pointerId) === p && !ST.multi) { p.used = true; ST.press = null; updatePreview(); pickAt(p.sx, p.sy); } }, LONG_MS);
   }
+  // палец на экране — показать, что встанет; отпустить — поставить, увести палец — передумать
+  if (ST.pointers.size === 1 && e.pointerType !== 'mouse') { ST.press = { sx: x, sy: y, sec: false }; updatePreview(); }
 }
 function onMove(e) {
   if (ST.joy && ST.joy.id === e.pointerId) { ST.joy.x = e.clientX; ST.joy.y = e.clientY; joyShow(); return; }
   const p = ST.pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
-  if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > TAP_MOVE) { p.moved = true; clearTimeout(p.long); }
+  if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > TAP_MOVE) {
+    p.moved = true; clearTimeout(p.long);
+    if (ST.press || ST.hover) { ST.press = null; ST.hover = null; updatePreview(); }
+  }
   if (!p.moved) return;
   if (ST.pointers.size >= 2) {
     // два пальца: щипок — приблизить, сдвиг середины — переместить (в прогулке — только смотреть)
@@ -2619,12 +3672,36 @@ function onUp(e) {
   if (!p) return;
   clearTimeout(p.long);
   ST.pointers.delete(e.pointerId);
-  const tap = e.type === 'pointerup' && !p.moved && !p.used && !ST.multi && now() - p.t0 < TAP_MS;
+  const tap = e.type === 'pointerup' && !p.moved && !p.used && !ST.multi && (p.type !== 'mouse' || now() - p.t0 < TAP_MS);
   if (!ST.pointers.size) ST.multi = false;
+  if (ST.press) { ST.press = null; setPreview(null); need(); }
   if (!tap) { if (CAM.mode === 'orbit' || CAM.mode === 'walk') saveSoon(); return; }
   if (CAM.mode === 'walk' && p.type === 'mouse' && window.matchMedia && matchMedia('(pointer: fine)').matches && !ST.locked && e.altKey) { requestLock(); return; }
-  actAt(p.sx, p.sy, p.button === 2);
+  // двойное касание в макете: отменить то, что сделало первое касание, и подъехать камерой
+  const t = now(), L = ST.lastTap;
+  if (CAM.mode === 'orbit' && L && t - L.t < DBL_MS && Math.hypot(p.sx - L.x, p.sy - L.y) < DBL_PX && p.button === 0 && sameTarget(L, p.sx, p.sy)) {
+    ST.lastTap = null;
+    if (L.did === 'edit' && G.undo.length === L.undoN && G.undo[G.undo.length - 1] === L.rec) { undo(); G.redo.pop(); }
+    else if (L.did === 'use' && L.hit && L.hit.id !== BID.button && L.hit.id !== BID.plate) useBlock(L.hit);
+    focusAt(p.sx, p.sy);
+    uiMode();
+    return;
+  }
+  const h0 = hitAt(p.sx, p.sy, false).hit;
+  const did = actAt(p.sx, p.sy, p.button === 2);
+  const rec = G.undo[G.undo.length - 1];
+  const cells = new Set(did === 'edit' && rec ? rec.map((c) => c[0]) : []);
+  if (h0) cells.add(idx(h0.x, h0.y, h0.z));
+  ST.lastTap = { t, x: p.sx, y: p.sy, did, undoN: G.undo.length, rec, cells, hit: did === 'use' ? h0 : null };
 }
+// двойное касание — только по тому же месту: второе касание попало в блок, который задело или поставило первое.
+// Быстрые касания соседних блоков (и следующей клетки подсказки) — обычная стройка.
+function sameTarget(L, sx, sy) {
+  const { cam, d, hit, reach } = hitAt(sx, sy, false);
+  if (raycastGhost(cam.pos, d, reach, hit ? hit.t : undefined)) return false;
+  return !!hit && L.cells.has(idx(hit.x, hit.y, hit.z));
+}
+const DBL_MS = 320, DBL_PX = 28;
 function pan(dx, dy) {
   const k = CAM.dist * 0.0016 * (R.cv ? 900 / Math.max(500, R.cv.clientHeight) : 1);
   const s = Math.sin(CAM.yaw), c = Math.cos(CAM.yaw);
@@ -2643,7 +3720,7 @@ function onWheel(e) {
 function onHover(e) {
   if (e.pointerType === 'touch' || ST.pointers.size || ST.locked) return;
   ST.hover = [e.clientX, e.clientY];
-  need();
+  updatePreview();
 }
 function requestLock() {
   const cv = R.cv;
@@ -2657,11 +3734,13 @@ function onKey(e) {
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
   if (mod) return;
   ST.keys.add(e.code);
-  if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (k < hotbarShown()) { ST.slot = k; uiHotbar(); } }
+  if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (k < hotbarShown()) { ST.slot = k; ST.rot = 0; uiHotbar(); updatePreview(); blockTips(ST.hotbar[k]); } }
   else if (e.code === 'KeyV') setMode(CAM.mode === 'orbit' ? 'walk' : 'orbit');
   else if (e.code === 'KeyN') setNight(!ST.night);
   else if (e.code === 'KeyB' || e.code === 'KeyX') setTool(ST.tool === 'place' ? 'break' : 'place');
   else if (e.code === 'KeyF' && CAM.mode === 'walk') toggleFly();
+  else if (e.code === 'KeyR' && !(G.bp && !G.bp.placed)) rotateNext();
+  else if (e.code === 'KeyT') topView();
   else if (e.code === 'KeyL' && CAM.mode === 'walk') requestLock();
   else if (e.code === 'Space') {
     e.preventDefault();
@@ -2670,7 +3749,7 @@ function onKey(e) {
   need();
 }
 function toggleFly() { CAM.p.fly = !CAM.p.fly; if (CAM.p.fly) CAM.p.vy = 2; toast(CAM.p.fly ? 'Полёт' : 'Ходьба', 900); if (typeof uiMode === 'function') uiMode(); }
-function setTool(t) { ST.tool = t; if (typeof uiHotbar === 'function') uiHotbar(); }
+function setTool(t) { ST.tool = t; if (typeof uiHotbar === 'function') uiHotbar(); updatePreview(); if (t === 'break' && typeof tip === 'function') tip('brk'); }
 function setNight(n) { ST.night = n; need(); if (typeof uiMode === 'function') uiMode(); if (typeof saveSoon === 'function') saveSoon(true); }
 function doUndo() { if (undo()) { sfx('tick'); need(); } else toast('Отменять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 function doRedo() { if (redo()) { sfx('tick'); need(); } else toast('Повторять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
@@ -2742,6 +3821,7 @@ function frame(t) {
     for (const i of platesUnder(G.w, p)) pressFor(i, 350);
     if (p.onGround && inp.moving && !p.fly) { ST.stepT = (ST.stepT || 0) + dt; if (ST.stepT > 0.42) { ST.stepT = 0; const under = getId(G.w, Math.floor(p.x), Math.floor(p.y - 0.1), Math.floor(p.z)); if (under) sfx('step', BL[under].mat); } }
   } else if (orbitKeys(dt)) draw = true;
+  if (camStep()) draw = true;
   if (tickTimers(now())) draw = true;
   const target = ST.night ? 0 : 1;
   if (Math.abs(ST.dayMix - target) > 0.001) { ST.dayMix += clamp(target - ST.dayMix, -dt * 1.2, dt * 1.2); draw = true; }
@@ -2751,7 +3831,7 @@ function frame(t) {
   if (G.dirty.size) draw = true;
   // рамка: наведение мышью, центр экрана в прогулке с мышью, после касания — ненадолго
   let sel = null;
-  if (ST.locked) { const h = hitAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, ST.tool === 'break').hit; sel = selBoxOf(h); draw = true; }
+  if (ST.locked) { const h = hitAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, ST.tool === 'break').hit; sel = selBoxOf(h); draw = true; if (CAM.mode === 'walk') updatePreview(); }
   else if (ST.hover && (!G.bp || G.bp.placed)) { const h = hitAt(ST.hover[0], ST.hover[1], ST.tool === 'break').hit; sel = selBoxOf(h); }
   if (!sel && ST.sel && now() < ST.selUntil) { sel = ST.sel; draw = true; } else if (ST.sel && now() >= ST.selUntil) { ST.sel = null; draw = true; }
   if (!draw) return;
@@ -3117,6 +4197,29 @@ function isoBox(g, x, y, z, b16, tile, k, ox, oy, hide) {
   // грань +x (справа)
   if (!hide || !hide(0)) isoQuad(g, S[2], tile(0), 16 - px(z1), 16 - px(y1), 16 - px(z0), 16 - px(y0), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z1));
 }
+// «крест» (цветок в горшке, цепь) — плоскостью лицом к зрителю
+function isoCross(g, x, y, z, b16, tile, k, ox, oy) {
+  const [x0, y0, z0, x1, y1, z1] = b16.map((v) => v / 16);
+  const P = (a, b, c) => isoP(x + a, y + b, z + c, k, ox, oy);
+  isoQuad(g, iconAtlas()[0], tile, 0, 16 - (y1 - y0) * 16, 16, 16, P(x0, y1, z1), P(x1, y1, z0), P(x0, y0, z1));
+}
+// предмет из коробочек: дальние коробки — сначала
+function isoShape(g, x, y, z, list, k, ox, oy) {
+  const key = (s) => { const b = s.b || s.cross; return b[0] + b[2] + b[1] * 0.5 + (b[3] + b[5]) * 0.5; };
+  for (const s of list.slice().sort((p, q) => key(p) - key(q))) {
+    if (s.cross) isoCross(g, x, y, z, s.cross, s.tile(0), k, ox, oy);
+    else isoBox(g, x, y, z, s.b, s.tile, k, ox, oy);
+  }
+}
+// направление предмета на значке: видны грани +x и +z
+function iconMeta(b) {
+  if (b.shape === 'lever') return 2 | ON;
+  if (b.shape === 'trapdoor') return 0;
+  if (b.attach === 'side') return 4;
+  if (b.shape === 'stairs') return 0;
+  if (b.orient) return 4;
+  return 2;
+}
 function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
@@ -3127,19 +4230,25 @@ function blockIcon(id) {
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
     isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, N / 2, N / 2 - k * 0.5 + 4);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
+  else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
+  else if (b.shape === 'bed') {
+    const k = 34, ox = N / 2 + 8, oy = N / 2 + 6;
+    isoShape(g, 0, 0, -1, shapeBoxes(null, 0, 0, -1, id, 4 | UP), k, ox, oy);
+    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, 4), k, ox, oy);
+  }
   else if (b.shape === 'door') { flat(TILE.door_top, 27, 4, 42, 44); flat(TILE.door_bottom, 27, 48, 42, 44); }
   else if (b.shape === 'wire') { flat(TILE.wire_on, 10, 10, 76, 76); }
   else {
     const k = 54;
-    const boxes = shapeBoxes(null, 0, 0, 0, id, b.shape === 'lever' ? 2 | ON : b.shape === 'trapdoor' ? 0 : 2);
-    boxes.sort((p, q) => (p.b[0] + p.b[1] + p.b[2]) - (q.b[0] + q.b[1] + q.b[2]));
-    for (const s of boxes) isoBox(g, 0, 0, 0, s.b, s.tile, k, N / 2, N / 2 - k * 0.2 + 8);
+    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, iconMeta(b)), k, N / 2, N / 2 - k * 0.2 + 8);
   }
   const url = c.toDataURL();
   ICON.cache.set(id, url);
   return url;
 }
-// заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала
+// заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала.
+// Формы (заборы, панели, ограды) соединяются с соседями — поэтому заготовка ставится в маленький мир-черновик.
+let ICON_W = null;
 function bpIcon(bid) {
   const key = 'bp:' + bid;
   if (ICON.cache.has(key)) return ICON.cache.get(key);
@@ -3153,6 +4262,9 @@ function bpIcon(bid) {
   const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
   const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
   const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
+  if (!ICON_W) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
+  const sw = ICON_W, O = 2;
+  for (const [x, y, z, id, meta] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = id; sw.meta[i] = meta; }
   for (const [x, y, z, id, meta] of list) {
     const b = BL[id];
     if (b.shape === 'cube' || b.shape === 'liquid') {
@@ -3161,8 +4273,9 @@ function bpIcon(bid) {
       isoBox(g, x, y, z, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), k, ox, oy, hide);
       g.globalAlpha = 1;
     } else if (b.shape === 'cross') isoBox(g, x, y, z, [6, 0, 6, 10, 10, 10], () => TILE[b.tex.side], k, ox, oy);
-    else for (const s of shapeBoxes(null, x, y, z, id, meta)) isoBox(g, x, y, z, s.b, s.tile, k, ox, oy);
+    else isoShape(g, x, y, z, shapeBoxes(sw, x + O, y + O, z + O, id, meta), k, ox, oy);
   }
+  for (const [x, y, z] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = 0; sw.meta[i] = 0; }
   const url = c.toDataURL();
   ICON.cache.set(key, url);
   return url;
@@ -3293,7 +4406,7 @@ async function openWorld(id) {
   need();
   startLoop();
   store.set('last', id); store.set('inGame', true);
-  if (!store.get('helped', false)) { store.set('helped', true); setTimeout(() => { if (SCREEN === 'game' && !UI.sheet) showHelp(); }, 400); }
+  setTimeout(() => tip('start'), 600);
 }
 async function leaveWorld() {
   if (SV.id) await saveNow(true);
@@ -3324,6 +4437,24 @@ function uiHotbar() {
   bt.classList.toggle('brk', ST.tool === 'break');
   bt.setAttribute('aria-label', ST.tool === 'place' ? 'Сейчас: ставить. Нажмите, чтобы ломать' : 'Сейчас: ломать. Нажмите, чтобы ставить');
   bt.title = ST.tool === 'place' ? 'Ставить (B — ломать)' : 'Ломать (B — ставить)';
+  uiRot();
+}
+// ↻ — только у блоков, которые «смотрят» на игрока; цифра — сколько раз повернули
+function uiRot() {
+  const b = $('#bRot'); if (!b) return;
+  const show = SCREEN === 'game' && ST.tool === 'place' && faced(ST.hotbar[ST.slot]) && !(G.bp && !G.bp.placed);
+  b.hidden = !show;
+  $('#rotV').textContent = ST.rot ? ST.rot * 90 + '°' : '';
+  b.classList.toggle('on', !!ST.rot);
+}
+function uiTop() { const b = $('#bTop'); if (b) { b.hidden = CAM.mode !== 'orbit'; b.classList.toggle('on', CAM.mode === 'orbit' && isTop()); } }
+// кнопки полёта не должны прятаться под панелью заготовки (на телефоне стоя панель во всю ширину)
+function fixWalkpad() {
+  const wp = $('#walkpad'), bp = $('#bppanel');
+  wp.style.bottom = '';
+  if (wp.hidden || bp.hidden) return;
+  const a = wp.getBoundingClientRect(), b = bp.getBoundingClientRect();
+  if (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom) wp.style.bottom = Math.ceil(window.innerHeight - b.top + 10) + 'px';
 }
 function uiMode() {
   if (SCREEN !== 'game') return;
@@ -3339,9 +4470,14 @@ function uiMode() {
   document.querySelector('[data-act="undo"]').disabled = !G.undo.length;
   document.querySelector('[data-act="redo"]').disabled = !G.redo.length;
   uiBp();
+  uiTop(); uiRot();
 }
 // панель заготовки
 function uiBp() {
+  uiBp0();
+  fixWalkpad();
+}
+function uiBp0() {
   const el = $('#bppanel'), b = G.bp;
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
   const def = BP[b.id];
@@ -3382,14 +4518,35 @@ G.onEdit = () => {
 };
 
 // ---------- окна игры ----------
+const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
+function palBtn(b) {
+  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name)) + '"><img src="' + blockIcon(b.id) + '" alt="" loading="lazy"><span>' + esc(b.name) + '</span></button>';
+}
 function showPalette() {
-  let h = head('Все блоки');
+  const n = BL.filter((b) => b.cat && !b.hidden).length;
+  let h = head('Все блоки · ' + n);
+  h += '<label class="fld srch"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>';
+  const rec = store.get('recent', []).filter((id) => BL[id] && !BL[id].hidden && BL[id].cat);
+  if (rec.length) h += '<div class="pgrp" data-rec="1"><div class="cat">Недавние</div><div class="pal">' + rec.map((id) => palBtn(BL[id])).join('') + '</div></div>';
   for (const c of CATS) {
     const list = BL.filter((b) => b.cat === c.id && !b.hidden);
-    h += '<div class="cat">' + esc(c.name) + '</div><div class="pal">' + list.map((b) => '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '"><img src="' + blockIcon(b.id) + '" alt=""><span>' + esc(b.name) + '</span></button>').join('') + '</div>';
+    h += '<div class="pgrp"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + list.map(palBtn).join('') + '</div></div>';
   }
-  h += '<p style="margin-top:16px">Блок встанет в выбранную ячейку внизу. Долгое касание блока в мире — взять такой же.</p>';
+  h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово.</p>';
+  h += '<p style="margin-top:16px">Выбранный блок встаёт первым в нижней панели. Долгое касание блока в мире — взять такой же.</p>';
   openSheet('palette', h, true);
+  const q = $('#palQ');
+  q.addEventListener('input', () => {
+    const t = norm(q.value.trim());
+    let any = false;
+    for (const g of document.querySelectorAll('#sheet .pgrp')) {
+      let vis = 0;
+      for (const btn of g.querySelectorAll('.pb')) { const ok = !t || btn.dataset.n.includes(t); btn.hidden = !ok; if (ok) vis++; }
+      g.hidden = !vis || (t && g.dataset.rec);
+      if (vis && !(t && g.dataset.rec)) any = true;
+    }
+    document.querySelector('#sheet .pnone').hidden = any;
+  });
 }
 function showBook() {
   const n = (d) => d.cells.length;
@@ -3409,30 +4566,77 @@ function showMenu() {
   h += swRow('autojump', ICO.jump, 'Автопрыжок', ST.autoJump !== false, 'В прогулке сам запрыгивает на ступеньку');
   h += '<button type="button" class="row" data-act="export">' + ICO.file + '<span>Сохранить мир в файл</span></button>';
   h += '<button type="button" class="row" data-act="rename" data-id="' + esc(SV.id || '') + '">' + ICO.pen + '<span>Переименовать мир</span></button>';
-  h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Управление</span></button>';
+  h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Как играть</span></button>';
   h += '<p style="margin-top:12px">Мир сохраняется сам — после каждой правки.</p>';
   openSheet('menu', h);
 }
 function showHelp() {
   const t = coarse();
-  let h = head('Управление');
+  let h = head('Как играть');
   h += '<div class="help">';
+  h += '<h3>Ставить и ломать</h3><ul>'
+    + '<li>Касание — поставить блок на грань, которой коснулись. Пока палец на экране, видно, что встанет; уведите палец — блок не встанет.</li>'
+    + '<li>Красным — сюда нельзя (на экране появится, почему).</li>'
+    + '<li>Кнопка слева от блоков — «ставить» или «ломать».</li>'
+    + '<li>Касание рычага, кнопки, двери, люка, калитки — нажать или открыть.</li>'
+    + '<li>Долгое касание блока в мире — взять такой же.</li>'
+    + '<li>Стрелки справа — отменить и вернуть.</li></ul>';
+  h += '<h3>Блоки</h3><ul>'
+    + '<li>Квадратики справа внизу — все блоки, с поиском по названию. Вверху палитры — недавние.</li>'
+    + '<li>Новый блок встаёт первым в нижней панели, самый давний уходит.</li>'
+    + '<li>Ступеньки, стулья, сундуки, кровати и тыквы ставятся лицом к вам. Кнопка ↻ слева поворачивает их на 90°.</li>'
+    + '<li>Полублок и ступеньки: коснитесь верхней половины стены или низа блока — встанут наверх (перевёрнутыми). Два одинаковых полублока складываются в целый блок.</li>'
+    + '<li>Свечи, горшки и фонари ставятся на стол, забор, ограду и колонну; фонарь и люстру можно повесить к потолку.</li></ul>';
   h += '<h3>Макет</h3><ul>'
     + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
-    + '<li>Касание — поставить блок (на грань, которой коснулись) или сломать, если внизу выбрано «ломать».</li>'
-    + '<li>Касание рычага, кнопки, двери, люка — нажать его.</li>'
-    + '<li>Долгое касание блока — взять такой же блок в руку.</li></ul>';
+    + '<li>Двойное касание — камера плавно подъедет к этому месту.</li>'
+    + '<li>Кнопка с клетками слева — вид сверху (ещё раз — обратно).</li></ul>';
   h += '<h3>Прогулка</h3><ul>'
     + '<li>Левая половина экрана — джойстик, правая — смотреть по сторонам.</li>'
-    + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li></ul>';
+    + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
+    + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
   h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
   if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
-    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот.</li>'
+    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
     + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
+    + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>G</kbd> — справочник.</li>'
     + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>⌘Z</kbd> — отменить.</li></ul>';
   h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
   openSheet('help', h);
 }
+
+// ---------- подсказки: один раз, при первом знакомстве ----------
+function tipText(k) {
+  const t = coarse();
+  switch (k) {
+    case 'start': return t ? 'Коснитесь — встанет блок. Держите палец — видно, что встанет; уведите палец — передумали. Один палец вращает мир, два — приближают.'
+      : 'Клик — поставить блок, правый клик — убрать. Под мышью видно, что встанет. Тяните — вращать, колесо — приблизить.';
+    case 'dbl': return CAM.mode !== 'orbit' ? '' : (t ? 'Двойное касание — камера подъедет к этому месту. Кнопка с клетками слева — вид сверху.' : 'Двойной клик — камера подъедет к этому месту. T или кнопка с клетками слева — вид сверху.');
+    case 'rot': return 'Этот блок встаёт лицом к вам. Кнопка ↻ слева' + (t ? '' : ' (или R)') + ' поворачивает его на 90°.';
+    case 'slab': return 'Коснитесь верхней половины стены — встанет наверх. Два одинаковых полублока складываются в целый блок.';
+    case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
+    case 'walk': return t ? 'Слева — джойстик, справа — смотреть. ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
+    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть, потом «Строить здесь».';
+    case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
+    default: return '';
+  }
+}
+let tipT = 0;
+function tip(k) {
+  if (SCREEN !== 'game' || window.__noTips) return;
+  const seen = store.get('tips', []);
+  if (seen.includes(k)) return;
+  const text = tipText(k);
+  if (!text) return;
+  const el = $('#tipb');
+  if (!el.hidden) return; // одна подсказка за раз — следующая покажется в следующий раз
+  seen.push(k); store.set('tips', seen);
+  $('#tipt').textContent = text;
+  el.hidden = false; el.dataset.k = k;
+  clearTimeout(tipT);
+  tipT = setTimeout(tipHide, 9000);
+}
+function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) el.hidden = true; }
 
 // ---------- окна списка миров ----------
 function showNew() {
@@ -3477,7 +4681,7 @@ function showSettings() {
     + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
   h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
-  h += '<p>Версия: ' + esc(BUILD || 'dev') + '</p>';
+  h += '<p>Версия ' + esc(VERSION || '—') + '</p>';
   openSheet('settings', h);
 }
 function showImport(r) {
@@ -3534,7 +4738,10 @@ async function onAct(act, el) {
     case 'help': showHelp(); break;
     // игра
     case 'home': leaveWorld(); break;
-    case 'view': setMode(el.dataset.v); break;
+    case 'view': setMode(el.dataset.v); if (CAM.mode === 'walk') tip('walk'); break;
+    case 'top': topView(); break;
+    case 'rot': rotateNext(); uiRot(); break;
+    case 'tipx': tipHide(); break;
     case 'menu': showMenu(); break;
     case 'book': showBook(); break;
     case 'palette': showPalette(); break;
@@ -3550,12 +4757,13 @@ async function onAct(act, el) {
       const cv = R.cv, h = hitAt(cv.clientWidth / 2, cv.clientHeight / 2, true).hit;
       if (h) bpAt(h.x, h.y, h.z);
       setTool('place');
-      toast('Коснитесь земли, где строить', 2500);
+      tip('bp');
+      uiRot();
       break;
     }
     case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
-    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); } break;
-    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); need(); saveSoon(true); break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); uiRot(); } break;
+    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
@@ -3574,7 +4782,7 @@ function uiInit() {
     if (s) {
       const k = +s.dataset.slot;
       if (k === ST.slot && ST.tool === 'place') showPalette();
-      else { ST.slot = k; setTool('place'); sfx('tick'); }
+      else { ST.slot = k; ST.rot = 0; setTool('place'); sfx('tick'); blockTips(ST.hotbar[k]); }
     }
   });
   $('#veil').addEventListener('click', closeSheet);
@@ -3608,7 +4816,7 @@ function uiInit() {
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
   }
   window.addEventListener('pointerdown', (e) => { audioUnlock(); if (e.pointerType === 'touch' && !ST.touched) { ST.touched = true; uiMode(); } }, { capture: true, passive: true });
-  window.addEventListener('resize', () => { uiHotbar(); need(); });
+  window.addEventListener('resize', () => { uiHotbar(); fixWalkpad(); need(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SV.id) saveNow(); });
   window.addEventListener('pagehide', () => { if (SV.id) saveNow(); });
 }
@@ -3748,6 +4956,9 @@ function applyTheme(t) {
 // При открытии, при возврате в приложение и раз в 10 минут скачиваем начало свежего index.html и сравниваем метки.
 // Новая сборка: в списке миров — перезагрузка сразу; в мире или в открытом окне — плашка «Обновить» (мир перед этим сохраняется).
 const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+// Номер версии для людей — целое число, сразу за меткой сборки; каждый PR поднимает его на 1.
+const VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
+let updVer = '';
 const UPD_ON = !!BUILD && BUILD !== 'dev' && /^https?:$/.test(location.protocol);
 const UPD_KEY = APP.key + 'upd';
 let updNew = null, updAt = 0, updBusy = false, updGoing = false;
@@ -3776,12 +4987,13 @@ async function updCheck(force) {
         const x = await rd.read();
         if (x.done) break;
         txt += dec.decode(x.value, { stream: true });
-        if (/name="app-build" content="[^"]*"/.test(txt)) break;
+        if (/name="app-version" content="[^"]*"/.test(txt)) break;
       }
       try { rd.cancel(); } catch (e) { /* уже закрыт */ }
     } else txt = (await r.text()).slice(0, 16384);
     const m = (r.ok || r.status === 206) && txt.match(/name="app-build" content="([^"]+)"/);
-    if (m && m[1] !== BUILD && m[1] !== 'dev') { found = updNew = m[1]; updTick(); }
+    const mv = txt.match(/name="app-version" content="(\d+)"/);
+    if (m && m[1] !== BUILD && m[1] !== 'dev') { found = updNew = m[1]; updVer = mv ? mv[1] : ''; updTick(); }
   } catch (e) { /* нет связи — проверим в следующий раз */ }
   clearTimeout(tm); updBusy = false;
   return found;
@@ -3808,7 +5020,7 @@ function updBar(on) {
   el = document.createElement('div');
   el.id = 'updbar';
   el.setAttribute('role', 'status');
-  el.innerHTML = '<span><b>Вышла новая версия</b><small>Мир сохранится</small></span>'
+  el.innerHTML = '<span><b>' + (updVer ? 'Вышла версия ' + esc(updVer) : 'Вышла новая версия') + '</b><small>Мир сохранится</small></span>'
     + '<button type="button" class="btn primary" data-upd="go">Обновить</button>'
     + '<button type="button" class="x" data-upd="x" aria-label="Позже">✕</button>';
   el.addEventListener('click', (e) => {
@@ -3838,7 +5050,7 @@ function boot() {
   if (back && worldInfo(back) && store.get('inGame', false)) openWorld(back);
   if (UPD_ON) {
     const was = updGet();
-    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast('Приложение обновлено'), 300)); }
+    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast(VERSION ? 'Обновлено до версии ' + VERSION : 'Приложение обновлено'), 300)); }
     if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
     setTimeout(() => updCheck(true), 1500);
     setInterval(() => { if (document.visibilityState === 'visible') updCheck(); }, 600000);
@@ -3852,7 +5064,7 @@ function boot() {
 }
 // для проверок (tools/check.js)
 window.__app = {
-  get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
+  get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
   splashGone: () => splashGone, G, ST, CAM, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
   get screen() { return SCREEN; },
 };

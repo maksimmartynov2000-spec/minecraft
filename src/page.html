@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
+<meta name="app-version" content="2">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -73,6 +74,11 @@
     <button type="button" class="gb" data-act="undo" aria-label="Отменить" title="Отменить (⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button type="button" class="gb" data-act="redo" aria-label="Повторить" title="Повторить (⇧⌘Z)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   </div>
+  <div class="g-left">
+    <button type="button" class="gb" data-act="top" id="bTop" aria-label="Вид сверху" title="Вид сверху (T)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></button>
+    <button type="button" class="gb" data-act="rot" id="bRot" aria-label="Повернуть блок" title="Повернуть блок (R)" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg><i class="rv" id="rotV"></i></button>
+  </div>
+  <div class="tipb" id="tipb" role="status" hidden><span id="tipt"></span><button type="button" class="ib" data-act="tipx" aria-label="Закрыть подсказку"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="walkpad" id="walkpad" hidden>
     <button type="button" class="gb wb" data-act="fly" aria-label="Полёт" title="Полёт (F)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-1 5.5-4 6.5-8 1.5 3 1.5 6.5 0 9.5M21 13c-3-1-5.5-4-6.5-8-1.5 3-1.5 6.5 0 9.5M9.5 14.5 12 20l2.5-5.5"/></svg></button>
     <button type="button" class="gb wb" data-hold="down" id="bDown" aria-label="Вниз" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>

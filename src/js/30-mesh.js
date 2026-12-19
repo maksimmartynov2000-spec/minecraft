@@ -53,6 +53,8 @@ const opaqueAt = (w, x, y, z) => (inb(x, y, z) ? T_OPAQUE[w.id[idx(x, y, z)]] : 
 
 function cubeTile(b, meta, f) {
   const t = b.texOn && (meta & ON) ? b.texOn : b.tex;
+  if (t.front && f === (meta & FMASK) && f !== 2 && f !== 3) return TILE[t.front];
+  if (t.front && b.orient && !(meta & FMASK) && f === 4) return TILE[t.front]; // без направления — лицом к +z
   return TILE[f === 2 ? t.top : f === 3 ? t.bottom : t.side];
 }
 
@@ -85,14 +87,23 @@ function cubeFace(out, w, x, y, z, f, tile, ytop) {
 
 // ---------- коробочки: мелкие предметы (факел, рычаг, дверь…) ----------
 // b = [x0,y0,z0,x1,y1,z1] в шестнадцатых; tile(f) — плитка для грани; skip — грань, которую не рисовать (прижата к опоре)
-function boxMesh(out, x, y, z, b, tile, l, skip, uvShift) {
+// cw = {w, x, y, z} — для куска мира: грань, прижатая к непрозрачному соседу, не рисуется,
+// а прижатая к краю ячейки берёт свет соседа (так стол у стены и ступенька под крышей освещены верно)
+const BOX_EDGE = [(b) => b[3] >= 16, (b) => b[0] <= 0, (b) => b[4] >= 16, (b) => b[1] <= 0, (b) => b[5] >= 16, (b) => b[2] <= 0];
+function boxMesh(out, x, y, z, b, tile, l, skip, uvShift, cw) {
   const x0 = b[0] / 16, y0 = b[1] / 16, z0 = b[2] / 16, x1 = b[3] / 16, y1 = b[4] / 16, z1 = b[5] / 16;
-  const sky = (l >> 4) / 15, blk = (l & 15) / 15;
   const sh = uvShift || [0, 0, 0];
   for (let f = 0; f < 6; f++) {
     if (f === skip) continue;
     const t = tile(f);
     if (t < 0) continue;
+    let ll = l;
+    if (cw && BOX_EDGE[f](b)) {
+      const n = DIRS[f], X = cw.x + n[0], Y = cw.y + n[1], Z = cw.z + n[2];
+      if (opaqueAt(cw.w, X, Y, Z)) continue;
+      ll = lightAt(cw.w, X, Y, Z);
+    }
+    const sky = (ll >> 4) / 15, blk = (ll & 15) / 15;
     const pts = [];
     for (const c of FACE_V[f]) {
       const px = c[0] ? x1 : x0, py = c[1] ? y1 : y0, pz = c[2] ? z1 : z0;
@@ -175,15 +186,161 @@ function shapeBoxes(w, x, y, z, id, meta) {
       const f = hfacing(meta);
       return [{ b: on ? TRAP_BOX[f] : [0, 0, 0, 16, 3, 16], tile: () => T.trapdoor }];
     }
+    default: return shapeBoxes2(w, x, y, z, id, meta);
+  }
+}
+// ---------- формы версии 2 ----------
+// поворот коробки вокруг вертикали: коробки задаются «лицом к +z» (f = 4), n — шагов ROT_F до нужного f
+const ROT_N = { 4: 0, 1: 1, 5: 2, 0: 3 };
+function rotBox(b, f) {
+  let [x0, y0, z0, x1, y1, z1] = b;
+  for (let k = 0; k < (ROT_N[f] || 0); k++) { const nx0 = 16 - z1, nx1 = 16 - z0; z0 = x0; z1 = x1; x0 = nx0; x1 = nx1; }
+  return [x0, y0, z0, x1, y1, z1];
+}
+const hface = (m) => { const f = m & FMASK; return f === 0 || f === 1 || f === 4 || f === 5 ? f : 4; };
+// с кем соединяются забор, ограда, панель (горизонтальные соседи)
+function links(w, x, y, z, kind) {
+  const out = [];
+  if (!w) return [0, 1];
+  for (const f of [0, 1, 4, 5]) {
+    const X = x + DIRS[f][0], Z = z + DIRS[f][2], n = getId(w, X, y, Z);
+    if (!n) continue;
+    const s = BL[n].shape;
+    if (isSupport(n) && n !== BID.leaves_oak && !BL[n].rm.includes('cut')) { out.push(f); continue; }
+    if (kind === 'fence' && (s === 'fence' || s === 'gate')) out.push(f);
+    else if (kind === 'wall' && (s === 'wall' || s === 'gate')) out.push(f);
+    else if (kind === 'pane' && (s === 'pane' || n === BID.glass)) out.push(f);
+  }
+  return out;
+}
+const tilesOf = (b) => (f) => TILE[f === 2 ? b.tex.top : f === 3 ? b.tex.bottom : b.tex.side];
+const one = (name) => () => TILE[name];
+function shapeBoxes2(w, x, y, z, id, meta) {
+  const b = BL[id], T = TILE, up = !!(meta & UP), on = !!(meta & ON), f = hface(meta), tl = b.tex ? tilesOf(b) : null;
+  const B = (box, tile, extra) => Object.assign({ b: box, tile: tile || tl }, extra || {});
+  switch (b.shape) {
+    case 'slab': return [B(up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16])];
+    case 'stairs': {
+      // лицо (низкая сторона) — к f, высокая половина — с обратной стороны; перевёрнутые (UP) — зеркально по высоте
+      const hb = rotBox(up ? [0, 0, 0, 16, 8, 8] : [0, 8, 0, 16, 16, 8], f);
+      return [B(up ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16]), B(hb)];
+    }
+    case 'fence': {
+      const out = [B([6, 0, 6, 10, 16, 10])];
+      const arm = { 0: [10, 0, 7, 16, 0, 9], 1: [0, 0, 7, 6, 0, 9], 4: [7, 0, 10, 9, 0, 16], 5: [7, 0, 0, 9, 0, 6] };
+      for (const g of links(w, x, y, z, 'fence')) { const a = arm[g]; out.push(B([a[0], 6, a[2], a[3], 9, a[5]]), B([a[0], 12, a[2], a[3], 15, a[5]])); }
+      return out;
+    }
+    case 'gate': {
+      // калитка поперёк взгляда; открыта — створки повёрнуты к игроку
+      const out = [B(rotBox([0, 0, 7, 2, 16, 9], f)), B(rotBox([14, 0, 7, 16, 16, 9], f))];
+      if (!on) out.push(B(rotBox([2, 6, 7, 14, 9, 9], f)), B(rotBox([2, 12, 7, 14, 15, 9], f)), B(rotBox([7, 9, 7, 9, 12, 9], f)));
+      else out.push(B(rotBox([0, 6, 9, 2, 9, 15], f)), B(rotBox([0, 12, 9, 2, 15, 15], f)), B(rotBox([14, 6, 9, 16, 9, 15], f)), B(rotBox([14, 12, 9, 16, 15, 15], f)));
+      return out;
+    }
+    case 'pane': {
+      let ls = w ? links(w, x, y, z, 'pane') : [];
+      if (!ls.length) ls = f === 0 || f === 1 ? [4, 5] : [0, 1];
+      const arm = { 0: [8, 0, 7, 16, 16, 9], 1: [0, 0, 7, 8, 16, 9], 4: [7, 0, 8, 9, 16, 16], 5: [7, 0, 0, 9, 16, 8] };
+      return [B([7, 0, 7, 9, 16, 9])].concat(ls.map((g) => B(arm[g])));
+    }
+    case 'wall': {
+      const ls = links(w, x, y, z, 'wall');
+      const straight = ls.length === 2 && ((ls.includes(0) && ls.includes(1)) || (ls.includes(4) && ls.includes(5)));
+      const above = w ? getId(w, x, y + 1, z) : 0;
+      const out = [];
+      if (!straight || above) out.push(B([4, 0, 4, 12, 16, 12]));
+      const arm = { 0: [8, 0, 5, 16, 14, 11], 1: [0, 0, 5, 8, 14, 11], 4: [5, 0, 8, 11, 14, 16], 5: [5, 0, 0, 11, 14, 8] };
+      for (const g of ls) out.push(B(arm[g]));
+      return out;
+    }
+    case 'column': {
+      const same = (dy) => w && BL[getId(w, x, y + dy, z)].shape === 'column';
+      const out = [B([3, 0, 3, 13, 16, 13])];
+      if (!same(-1)) out.push(B([1, 0, 1, 15, 3, 15]));
+      if (!same(1)) out.push(B([1, 13, 1, 15, 16, 15]));
+      return out;
+    }
+    case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: one('ladder') }];
+    case 'painting': {
+      const a = meta & FMASK, pic = TILE[b.tex.side];
+      return [{ b: orientBox([1, 0, 1, 15, 1, 15], a), tile: (g) => (g === a ? pic : T.planks_dark), skip: a ^ 1 }];
+    }
+    case 'carpet': return [B([0, 0, 0, 16, 1, 16])];
+    case 'table': {
+      const out = [B([0, 13, 0, 16, 16, 16])];
+      for (const [lx, lz] of [[1, 1], [13, 1], [1, 13], [13, 13]]) out.push(B([lx, 0, lz, lx + 2, 13, lz + 2]));
+      return out;
+    }
+    case 'chair': {
+      const out = [B([2, 7, 2, 14, 9, 14]), B(rotBox([2, 9, 2, 14, 18, 4], f))];
+      for (const [lx, lz] of [[2, 2], [12, 2], [2, 12], [12, 12]]) out.push(B([lx, 0, lz, lx + 2, 7, lz + 2]));
+      return out;
+    }
+    case 'bed': {
+      const head = !!(meta & UP), wool = TILE[b.wool], wh = T.wool_white, pl = T.planks_oak;
+      const out = [{ b: [0, 3, 0, 16, 6, 16], tile: () => pl }, { b: [0, 6, 0, 16, 9, 16], tile: (g) => (head && g === 2 ? wh : wool) }];
+      // ножки — по углам со стороны своей ячейки
+      for (const lb of [[0, 0, 0, 3, 3, 3], [13, 0, 0, 16, 3, 3]]) out.push({ b: rotBox(lb, head ? f : f ^ 1), tile: () => pl });
+      if (head) {
+        out.push({ b: rotBox([2, 9, 9, 14, 12, 15], f ^ 1), tile: () => wh });
+        out.push({ b: rotBox([0, 0, 13, 16, 15, 16], f ^ 1), tile: () => pl });
+      } else out.push({ b: rotBox([0, 0, 13, 16, 11, 16], f), tile: () => pl });
+      return out;
+    }
+    case 'chest': return [{ b: [1, 0, 1, 15, 14, 15], tile: (g) => (g === f ? T.chest_front : g === 2 || g === 3 ? T.chest_top : T.chest_side) }];
+    case 'pot': {
+      const out = [{ b: [5, 0, 5, 11, 6, 11], tile: (g) => (g === 2 ? T.dirt : T.pot) }];
+      if (b.plant === 'cactus') out.push({ b: [6, 6, 6, 10, 15, 10], tile: one('cactus') });
+      else out.push({ cross: [4, 5, 4, 12, 15, 12], tile: one(b.plant) });
+      return out;
+    }
+    case 'lantern': {
+      if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one('lantern') }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
+      return [{ b: [5, 0, 5, 11, 8, 11], tile: one('lantern') }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
+    }
+    case 'candles': {
+      const out = [];
+      for (const [cx, cz, h] of [[4, 5, 7], [9, 4, 5], [7, 10, 6]]) {
+        out.push({ b: [cx, 0, cz, cx + 2, h, cz + 2], tile: (g) => (g === 2 ? T.candle : T.candle) });
+        out.push({ b: [cx + 0.5, h, cz + 0.5, cx + 1.5, h + 1.5, cz + 1.5], tile: one('torch_top') });
+      }
+      return out;
+    }
+    case 'chandelier': {
+      const out = [{ cross: [6, 9, 6, 10, 16, 10], tile: one('chain') }, { b: [2, 8, 7, 14, 9, 9], tile: one('lamppost') }, { b: [7, 8, 2, 9, 9, 14], tile: one('lamppost') }];
+      for (const [cx, cz] of [[2, 7], [12, 7], [7, 2], [7, 12]]) {
+        out.push({ b: [cx, 9, cz, cx + 2, 12, cz + 2], tile: one('candle') });
+        out.push({ b: [cx + 0.5, 12, cz + 0.5, cx + 1.5, 13.5, cz + 1.5], tile: one('torch_top') });
+      }
+      return out;
+    }
+    case 'streetlamp': return [
+      { b: [6, 0, 6, 10, 2, 10], tile: one('lamppost') }, { b: [7, 2, 7, 9, 9, 9], tile: one('lamppost') },
+      { b: [4, 9, 4, 12, 10, 12], tile: one('lamppost') }, { b: [5, 10, 5, 11, 15, 11], tile: one('lantern') }, { b: [4, 15, 4, 12, 16, 12], tile: one('lamppost') },
+    ];
+    case 'bush': return [B([1, 0, 1, 15, 14, 15])];
+    case 'lily': return [{ b: [0, -1.8, 0, 16, -1.6, 16], tile: (g) => (g === 2 || g === 3 ? T.lily : -1) }];
     default: return [];
   }
 }
+// твёрдые коробочки для ходьбы (в шестнадцатых): у забора и ограды — во всю высоту, открытая калитка — проходима
+function collShape(w, x, y, z, id, meta) {
+  const b = BL[id];
+  // забор, ограда и калитка выше прыжка (24/16), панель — в блок
+  if (b.shape === 'gate') return meta & ON ? [] : [rotBox([0, 0, 6, 16, 24, 10], hface(meta))];
+  if (b.shape === 'fence' || b.shape === 'wall' || b.shape === 'pane') return shapeBoxes(w, x, y, z, id, meta).map((s) => [s.b[0], 0, s.b[2], s.b[3], b.shape === 'pane' ? 16 : 24, s.b[5]]);
+  return shapeBoxes(w, x, y, z, id, meta).filter((s) => s.b).map((s) => s.b);
+}
 
-function crossMesh(out, x, y, z, tile, l) {
-  const sky = (l >> 4) / 15, blk = (l & 15) / 15, a = 0.15, c = 0.85;
-  const P = [[[a, a], [c, c]], [[a, c], [c, a]]];
+// растение крестом; bx — рамка в шестнадцатых (по умолчанию почти во всю ячейку)
+function crossMesh(out, x, y, z, tile, l, bx) {
+  const sky = (l >> 4) / 15, blk = (l & 15) / 15;
+  const a = bx ? bx[0] / 16 : 0.15, c = bx ? bx[3] / 16 : 0.85, a2 = bx ? bx[2] / 16 : a, c2 = bx ? bx[5] / 16 : c;
+  const y0 = bx ? bx[1] / 16 : 0, y1 = bx ? bx[4] / 16 : 1;
+  const P = [[[a, a2], [c, c2]], [[a, c2], [c, a2]]];
   for (const [[x0, z0], [x1, z1]] of P) {
-    const q = (u, yy) => { const [tu, tv] = tileUV(tile, u, 1 - yy); return [x + lerp(x0, x1, u), y + yy, z + lerp(z0, z1, u), tu, tv, sky, blk, 0.9]; };
+    const q = (u, v) => { const [tu, tv] = tileUV(tile, u, 1 - v); return [x + lerp(x0, x1, u), y + lerp(y0, y1, v), z + lerp(z0, z1, u), tu, tv, sky, blk, 0.9]; };
     const p = [q(0, 0), q(1, 0), q(1, 1), q(0, 1)];
     out.quad(p, false);
     out.quad([p[1], p[0], p[3], p[2]], false);
@@ -212,9 +369,13 @@ function blockMesh(out, outB, w, x, y, z, id, meta) {
     }
   } else if (b.shape === 'cross') {
     crossMesh(out, x, y, z, TILE[b.tex.side], lightAt(w, x, y, z));
-  } else {
-    const l = lightAt(w, x, y, z);
-    for (const s of shapeBoxes(w, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv);
+  } else shapeMesh(out, w, x, y, z, id, meta, lightAt(w, x, y, z), { w, x, y, z });
+}
+// предмет из коробочек (и маленьких «крестов»: цветок в горшке, цепь). cw — сосед для отсечения граней (null — призрак)
+function shapeMesh(out, w, x, y, z, id, meta, l, cw) {
+  for (const s of shapeBoxes(w, x, y, z, id, meta)) {
+    if (s.cross) crossMesh(out, x, y, z, s.tile(0), l, s.cross);
+    else boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv, cw);
   }
 }
 
