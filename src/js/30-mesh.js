@@ -263,8 +263,8 @@ function shapeBoxes2(w, x, y, z, id, meta) {
     }
     case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: one('ladder') }];
     case 'painting': {
-      const a = meta & FMASK, pic = TILE[b.tex.side];
-      return [{ b: orientBox([1, 0, 1, 15, 1, 15], a), tile: (g) => (g === a ? pic : T.planks_dark), skip: a ^ 1 }];
+      const a = meta & FMASK, pic = TILE[b.tex.side], e = b.full ? 0 : 1;
+      return [{ b: orientBox([e, 0, e, 16 - e, 1, 16 - e], a), tile: (g) => (g === a ? pic : b.bare ? -1 : b.full ? pic : T.planks_dark), skip: a ^ 1 }];
     }
     case 'carpet': return [B([0, 0, 0, 16, 1, 16])];
     case 'table': {
@@ -296,6 +296,9 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       return out;
     }
     case 'lantern': {
+      if (b.lt) return (meta & FMASK) === 3
+        ? [{ b: [4, 2, 4, 12, 11, 12], tile: one(b.lt) }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }]
+        : [{ b: [4, 0, 4, 12, 9, 12], tile: one(b.lt) }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
       if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one('lantern') }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
       return [{ b: [5, 0, 5, 11, 8, 11], tile: one('lantern') }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
     }
@@ -321,8 +324,23 @@ function shapeBoxes2(w, x, y, z, id, meta) {
     ];
     case 'bush': return [B([1, 0, 1, 15, 14, 15])];
     case 'lily': return [{ b: [0, -1.8, 0, 16, -1.6, 16], tile: (g) => (g === 2 || g === 3 ? T.lily : -1) }];
-    default: return [];
+    default: return b.model ? modelBoxes(b, f) : [];
   }
+}
+// предмет версии 3 из описания model (05-blocks.js): коробки «лицом к +z» поворачиваются к f
+function modelBoxes(b, f) {
+  if (!b._mt) b._mt = b.model.map((m) => {
+    if (typeof m[0] === 'object') return { cross: m.slice(1), name: m[0].x };
+    const sp = m[6], o = typeof sp === 'string' ? { s: sp, f: sp, t: sp, b: sp } : Object.assign({}, sp);
+    for (const k of ['f', 't', 'b']) if (!(k in o)) o[k] = o.s;
+    return { box: m.slice(0, 6), o };
+  });
+  return b._mt.map((m) => {
+    if (m.cross) return { cross: rotBox(m.cross, f), tile: one(m.name) };
+    const n = (k) => (m.o[k] ? TILE[m.o[k]] : -1);
+    const ts = n('s'), tf = n('f'), tt = n('t'), tb = n('b');
+    return { b: rotBox(m.box, f), tile: (g) => (g === 2 ? tt : g === 3 ? tb : g === f ? tf : ts) };
+  });
 }
 // твёрдые коробочки для ходьбы (в шестнадцатых): у забора и ограды — во всю высоту, открытая калитка — проходима
 function collShape(w, x, y, z, id, meta) {

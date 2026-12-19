@@ -93,6 +93,8 @@ function boot() {
   applyTheme(store.get('theme', 'auto'));
   setSound(store.get('sound', true));
   ST.autoJump = store.get('autojump', true);
+  ST.joyOrbit = store.get('joyorb', true);
+  padBind('L'); padBind('R');
   try { $('#hLogo').src = blockIcon(BID.grass); } catch (e) { /* без значка */ }
   inputInit($('#cv'));
   uiInit();

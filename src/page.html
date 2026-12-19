@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
-<meta name="app-version" content="2">
+<meta name="app-version" content="3">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -60,7 +60,8 @@
 <section class="screen game" id="game" hidden>
   <canvas id="cv" aria-label="Мир"></canvas>
   <div class="cross" id="cross" hidden></div>
-  <div class="joy" id="joy" hidden><i></i></div>
+  <div class="pad" id="joyL" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 9.8 6h4.4zM12 20.5 9.8 18h4.4zM3.5 12 6 9.8v4.4zM20.5 12 18 9.8v4.4z"/></svg><i></i></div>
+  <div class="pad" id="joyR" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.5 9.2a7.2 7.2 0 0 1 13 0M18.5 14.8a7.2 7.2 0 0 1-13 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M19.6 6.4l-.6 3.6-3.4-1.2zM4.4 17.6l.6-3.6 3.4 1.2z"/></svg><i></i></div>
   <header class="g-top">
     <button type="button" class="gb" data-act="home" aria-label="К списку миров" title="К списку миров"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="seg" role="group" aria-label="Вид">

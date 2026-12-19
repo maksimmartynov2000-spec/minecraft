@@ -80,7 +80,7 @@ void main(){
 
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
-  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true,
+  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'soft'),
   prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
@@ -129,9 +129,18 @@ function glSetup() {
   R.chunks = [];
   for (let k = 0; k < NCX * NCY * NCZ; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
   R.planeBuf = gl.createBuffer(); R.floorBuf = gl.createBuffer(); R.selBuf = gl.createBuffer();
-  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer();
+  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer(); R.ghostEdgeBuf = gl.createBuffer(); R.ghostEdgeN = 0;
   R.planeFor = null;
   R.ok = true;
+}
+// число кусков зависит от размера мира: при смене размера — новые буферы
+function glWorldSize() {
+  const n = NCX * NCY * NCZ, gl = R.gl;
+  if (R.chunks.length === n) return;
+  for (const c of R.chunks) { if (c.op) gl.deleteBuffer(c.op); if (c.bl) gl.deleteBuffer(c.bl); }
+  R.chunks = [];
+  for (let k = 0; k < n; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
+  R.planeFor = null;
 }
 function glResize() {
   if (!R.cv) return;
@@ -192,12 +201,17 @@ function ghostCell(out, x, y, z, id, meta, L, inf) {
 }
 // «призрак» заготовки: ячейки как коробочки во весь свет
 function ghostMesh() {
-  const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf();
+  const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf(), edges = [];
+  const outline = R.ghostStyle === 'outline';
   for (const [i, [id, meta, isCur]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
     const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
     ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
+    if (outline && out === cur) edges.push(selData([x, y, z, x + 1, y + 1, z + 1], 0.035));
   }
+  let n = 0; for (const e of edges) n += e.length;
+  const ed = new Float32Array(n); n = 0; for (const e of edges) { ed.set(e, n); n += e.length; }
+  upload(R.ghostEdgeBuf, ed); R.ghostEdgeN = ed.length / 3;
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
@@ -242,6 +256,14 @@ function boxVisible(pl, x0, y0, z0, x1, y1, z1) {
   return true;
 }
 
+// как подсвечивать заготовку (выбор в панели заготовки, хранится в sht:ghost): [прозрачность, оттенок] для «потом»,
+// [прозрачность, пульс, оттенок] для «сейчас»
+const GHOST_STYLE = {
+  soft: { name: 'Мягкая', dim: [0.16, [0.75, 0.9, 1, 0.35]], cur: [0.42, 0.18, [0.7, 0.95, 1, 0.22]] },
+  bright: { name: 'Яркая', dim: [0.26, [0.35, 0.8, 1, 0.5]], cur: [0.62, 0.28, [0.1, 0.8, 1, 0.62]] },
+  yellow: { name: 'Жёлтая', dim: [0.24, [1, 0.9, 0.4, 0.45]], cur: [0.6, 0.28, [1, 0.82, 0.05, 0.62]] },
+  outline: { name: 'Контур', dim: [0.2, [0.75, 0.9, 1, 0.35]], cur: [0.45, 0.15, [1, 0.92, 0.5, 0.25]] },
+};
 const SKY = {
   day: { top: [0.33, 0.56, 0.95], hor: [0.76, 0.86, 0.98] },
   night: { top: [0.012, 0.02, 0.06], hor: [0.05, 0.075, 0.15] },
@@ -295,7 +317,7 @@ function glFrame(cam, opt) {
   // дно океана и океан
   const pp = R.pp;
   const seaY = G.w.type === 'flat' ? FLAT_TOP + 0.55 : SEA + 0.875;
-  if (R.planeFor !== G.w.type) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type; }
+  if (R.planeFor !== G.w.type + W) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type + W; }
   gl.useProgram(pp.p);
   gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform3fv(pp.u.uCam, cam.pos); gl.uniform3fv(pp.u.uFog, fog); gl.uniform2fv(pp.u.uFogR, fogR); gl.uniform1f(pp.u.uTime, opt.time);
   const dl = 0.25 + 0.75 * day;
@@ -325,11 +347,23 @@ function glFrame(cam, opt) {
     gl.enable(gl.CULL_FACE);
     const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
     gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
-    if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, 0.16); gl.uniform4f(pb.u.uTint, 0.75, 0.9, 1, 0.35); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
-    if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, 0.42 + 0.18 * pulse); gl.uniform4f(pb.u.uTint, 0.7, 0.95, 1, 0.22); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
+    const gs = GHOST_STYLE[R.ghostStyle] || GHOST_STYLE.soft;
+    if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4fv(pb.u.uTint, gs.dim[1]); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
+    if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4fv(pb.u.uTint, gs.cur[2]); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
     if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();
+    // «Контур»: яркие рёбра ячеек, которые можно ставить сейчас; сквозь стены — бледнее
+    if (R.ghostStyle === 'outline' && R.ghostEdgeN && R.ghostN) {
+      gl.useProgram(pp.p);
+      gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform1f(pp.u.uWave, 0); gl.uniform2f(pp.u.uFogR, 1e5, 2e5);
+      gl.bindBuffer(gl.ARRAY_BUFFER, R.ghostEdgeBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.disable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.85, 0.1, 0.3 + 0.2 * pulse); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
+      gl.enable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.9, 0.15, 1); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
+      gl.disableVertexAttribArray(pp.a.aPos);
+      gl.useProgram(pb.p);
+      gl.uniform2fv(pb.u.uFogR, fogR);
+    }
   }
   // предпросмотр под пальцем
   if (R.prev || R.prevN) {

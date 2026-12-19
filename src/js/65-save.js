@@ -65,7 +65,7 @@ function viewState() {
 function applyView(v) {
   const w = G.w;
   if (!v) {
-    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist(w.type === 'flat' ? 56 : 80);
+    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist((w.type === 'flat' ? 56 : 80) * W / 96);
     ST.hotbar = DEFAULT_HOTBAR.map((k) => BID[k]); ST.slot = 0; ST.tool = 'place'; ST.night = false;
     G.bp = null; G.ghost.clear();
     return;
@@ -91,7 +91,7 @@ function applyView(v) {
 // расстояние камеры, чтобы мир целиком помещался и стоя, и боком
 function fitDist(d) {
   const asp = window.innerWidth / Math.max(1, window.innerHeight);
-  return clamp(d / Math.min(1, asp * 1.15), ORBIT.dmin, 130);
+  return clamp(d / Math.min(1, asp * 1.15), ORBIT.dmin, 130 * W / 96);
 }
 // сохранить сейчас (блоки и вид). Повторный вызов во время записи — ещё одна запись после неё.
 function saveNow(thumb) {
@@ -136,13 +136,13 @@ function makeThumb() {
 }
 
 // ---------- создать, открыть, закрыть ----------
-async function createWorld(name, type) {
+async function createWorld(name, type, dim) {
   const seed = (Math.random() * 4294967295) >>> 0;
   const id = newId();
-  const w = genWorld(type, seed);
+  const w = genWorld(type, seed, dim);
   await dbPut(id, packWorld(w));
   const l = worlds();
-  l.unshift({ id, name, type, seed, created: Date.now(), updated: Date.now(), view: null });
+  l.unshift({ id, name, type, seed, dim: w.size, created: Date.now(), updated: Date.now(), view: null });
   setWorlds(l);
   return { id, w };
 }
@@ -151,7 +151,7 @@ async function loadWorld(id) {
   if (!info) throw new Error('мир не найден');
   const bytes = await dbGet(id);
   if (!bytes) throw new Error('блоки мира не найдены на устройстве');
-  return unpackWorld(bytes, info.type, info.seed);
+  return unpackWorld(bytes, info.type, info.seed, info.dim || 96);
 }
 async function deleteWorld(id) {
   setWorlds(worlds().filter((x) => x.id !== id));
@@ -159,9 +159,9 @@ async function deleteWorld(id) {
 }
 
 // ---------- файл мира ----------
-// {format: 'shahta-world', v: 1, name, type, seed, size: [W, H, D], saved, data: base64(packWorld)}
+// {format: 'shahta-world', v: 1, name, type, seed, size: [W, H, D] (96 или 160 по x и z), saved, data: base64(packWorld)}
 function worldFile(info, bytes) {
-  return JSON.stringify({ format: 'shahta-world', v: 1, name: info.name, type: info.type, seed: info.seed, size: [W, H, D], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
+  return JSON.stringify({ format: 'shahta-world', v: 1, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
 }
 // имя файла — латиницей: кириллицу в имени скачиваемого файла понимают не все браузеры
 const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -194,14 +194,15 @@ async function readWorldFile(file) {
   try { j = JSON.parse(await file.text()); } catch (e) { throw new Error('это не файл мира «Шахты»'); }
   if (!j || j.format !== 'shahta-world') throw new Error('это не файл мира «Шахты»');
   if (j.v > 1) throw new Error('файл из более новой версии — обновите приложение');
-  if (!Array.isArray(j.size) || j.size[0] !== W || j.size[1] !== H || j.size[2] !== D) throw new Error('другой размер мира');
+  if (!Array.isArray(j.size) || !WORLD_SIZES.includes(j.size[0]) || j.size[1] !== H || j.size[2] !== j.size[0]) throw new Error('мир другого размера — обновите приложение');
   let bytes;
   try { bytes = b64dec(j.data); } catch (e) { throw new Error('файл повреждён'); }
   const type = j.type === 'flat' ? 'flat' : 'island';
-  const w = unpackWorld(bytes, type, j.seed >>> 0);
+  let w;
+  try { w = unpackWorld(bytes, type, j.seed >>> 0, j.size[0]); } finally { if (G.w) setWorldSize(G.w.size); } // открытый мир не трогаем
   let blocks = 0;
   for (let i = 0; i < w.id.length; i++) if (w.id[i] > 1) blocks++;
-  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, bytes: packWorld(w), w, blocks, view: j.view || null, saved: j.saved };
+  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, dim: w.size, bytes: packWorld(w), w, blocks, view: j.view || null, saved: j.saved };
 }
 async function importWorld(r) {
   const id = newId();
@@ -210,7 +211,7 @@ async function importWorld(r) {
   let name = r.name, k = 2;
   while (names.has(name)) name = r.name + ' (' + k++ + ')';
   const l = worlds();
-  l.unshift({ id, name, type: r.type, seed: r.seed, created: Date.now(), updated: Date.now(), view: r.view });
+  l.unshift({ id, name, type: r.type, seed: r.seed, dim: r.dim || 96, created: Date.now(), updated: Date.now(), view: r.view });
   setWorlds(l);
   return id;
 }

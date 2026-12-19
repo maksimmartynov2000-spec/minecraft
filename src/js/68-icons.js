@@ -106,7 +106,7 @@ function bpIcon(bid) {
   const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
   const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
   const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
-  if (!ICON_W) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
+  if (!ICON_W || ICON_W.id.length !== W * H * D) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
   const sw = ICON_W, O = 2;
   for (const [x, y, z, id, meta] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = id; sw.meta[i] = meta; }
   for (const [x, y, z, id, meta] of list) {
