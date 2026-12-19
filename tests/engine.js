@@ -169,21 +169,23 @@ for (const def of K.BLUEPRINTS) {
     K.bpStart(def.id); K.bpSetRot(rot); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh();
     const b = K.G.bp;
     ok(b.cells.length === def.cells.length, `${def.name}: поворот не теряет ячеек`);
+    // касаемся всех активных подсказок, пока есть что ставить; слой за слоем снизу вверх
+    // (подвесной фонарь и люстра становятся активными, когда готов потолок над ними)
     let stuck = '';
-    for (let layer = 0; layer < b.size[1]; layer++) {
-      if (b.layer !== layer) continue;
-      for (let pass = 0; pass < 8 && K.bpLeft(layer) > 0; pass++) {
-        for (const [i, g] of [...K.G.ghost]) {
-          if (!g[2]) continue;
-          const [x, y, z] = K.cellXYZ(i);
-          const r = K.planPlace({ ghost: true, x, y, z, id: g[0], meta: g[1] }, g[0], [x + 0.5, y + 10, z - 10], null);
-          if (r.why && !stuck) stuck = `активная подсказка ${K.BL[g[0]].key}@${[x, y, z]} не ставится: ${r.why}`;
-          if (r.changes) K.editCells(r.changes);
-        }
+    for (let pass = 0; pass < 400 && K.bpLeft() > 0 && !stuck; pass++) {
+      const act = [...K.G.ghost].filter(([, g]) => g[2]);
+      if (!act.length) {
+        const left = b.cells.filter((c) => !K.bpCellDone(c)).map((c) => K.BL[c[3]].key + '@' + c.slice(0, 3));
+        stuck = `нечего ставить, осталось: ${left.slice(0, 4).join(', ')}`;
+        break;
       }
-      if (K.bpLeft(layer) > 0 && !stuck) {
-        const left = b.cells.filter((c) => c[1] === layer && !K.bpCellDone(c)).map((c) => K.BL[c[3]].key + '@' + c.slice(0, 3));
-        stuck = `слой ${layer}: ${left.slice(0, 4).join(', ')}`;
+      const minY = Math.min(...act.map(([i]) => K.cellXYZ(i)[1]));
+      for (const [i, g] of act) {
+        const [x, y, z] = K.cellXYZ(i);
+        if (y !== minY || !K.replaceable(K.G.w.id[i])) continue; // вторую половину кровати уже поставила первая
+        const r = K.planPlace({ ghost: true, x, y, z, id: g[0], meta: g[1] }, g[0], [x + 0.5, y + 10, z - 10], null, 0);
+        if (r.why && !stuck) stuck = `активная подсказка ${K.BL[g[0]].key}@${[x, y, z]} не ставится: ${r.why}`;
+        if (r.changes) K.editCells(r.changes);
       }
     }
     ok(!stuck, `${def.name} (поворот ${rot}): построена целиком ${stuck}`);
@@ -209,7 +211,141 @@ for (const def of K.BLUEPRINTS) {
   K.useBlock({ x: K.G.bp.o[0] + cl[0], y: K.G.bp.o[1] + cl[1], z: K.G.bp.o[2] + cl[2] });
   const doors = K.G.bp.cells.filter((q) => q[3] === K.BID.door);
   ok(doors.length === 4 && doors.every((q) => w.meta[K.idx(K.G.bp.o[0] + q[0], K.G.bp.o[1] + q[1], K.G.bp.o[2] + q[2])] & K.ON), '«Замок»: рычаг открывает обе створки ворот');
-  K.G.bp = null; K.bpRefresh();
+  // в заготовках нет кусков, висящих в воздухе (связь по граням и рёбрам с тем, что стоит на земле)
+  {
+    const N = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) { const m = Math.abs(a) + Math.abs(b) + Math.abs(e); if (m > 0 && m <= 2) N.push([a, b, e]); }
+    const bad = [];
+    for (const d of K.BLUEPRINTS) {
+      const S = new Set(d.cells.map((c) => c[0] + ',' + c[1] + ',' + c[2])), seen = new Set();
+      const q = d.cells.filter((c) => c[1] === 0).map((c) => c[0] + ',' + c[1] + ',' + c[2]);
+      q.forEach((k) => seen.add(k));
+      while (q.length) { const [x, y, z] = q.pop().split(',').map(Number); for (const [a, b, e] of N) { const k = (x + a) + ',' + (y + b) + ',' + (z + e); if (S.has(k) && !seen.has(k)) { seen.add(k); q.push(k); } } }
+      if (seen.size !== S.size) bad.push(d.name + ' (' + (S.size - seen.size) + ')');
+    }
+    ok(!bad.length, 'в заготовках нет висящих в воздухе кусков ' + bad.join(', '));
+  }
+  // висящие люстры и фонари: вешаются вместе с блоком потолка над ними (иначе до них потом не дотянуться)
+  let hangs = 0, hangOk = 0;
+  for (const def of K.BLUEPRINTS) {
+    const hs = def.cells.filter((q) => K.BL[q[3]].attach === 'ceil' || (K.BL[q[3]].attach === 'hang' && (q[4] & 7) === 3));
+    if (!hs.length) continue;
+    const w2 = K.genWorld('flat', 1); K.relightAll(w2); K.G.w = w2; K.G.undo.length = 0;
+    K.bpStart(def.id); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh();
+    const o = K.G.bp.o, h = hs[0];
+    const above = K.G.bp.cells.find((q) => q[0] === h[0] && q[1] === h[1] + 1 && q[2] === h[2]);
+    if (!above) { ok(false, def.name + ': над висящим светом нет потолка'); continue; }
+    hangs++;
+    K.editCells(K.G.bp.cells.filter((q) => q !== h && q !== above && q[1] <= above[1]).map((q) => [o[0] + q[0], o[1] + q[1], o[2] + q[2], q[3], q[4]]).sort((a, b) => a[1] - b[1]));
+    K.bpRefresh();
+    const X = o[0] + above[0], Y = o[1] + above[1], Z = o[2] + above[2];
+    const r = K.planPlace({ ghost: true, x: X, y: Y, z: Z, meta: above[4] }, above[3], [X + 0.5, Y + 6, Z + 0.5], null, 0);
+    if (r.changes) K.editCells(K.bpWithHanging(r.changes));
+    if (K.getId(w2, X, Y - 1, Z) === h[3] && K.getId(w2, X, Y, Z) === above[3]) hangOk++;
+    else ok(false, def.name + ': ' + K.BL[h[3]].name + ' не повесился вместе с потолком');
+  }
+  ok(hangs > 0 && hangOk === hangs, 'висящий свет вешается вместе с потолком над ним (' + hangOk + ' из ' + hangs + ' заготовок)');
+  K.G.w = w; K.G.bp = null; K.bpRefresh();
+}
+
+sec('Формы версии 2: ступеньки, полублоки, забор, кровать, лестница, калитка, мебель');
+{
+  const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
+  const T = K.FLAT_TOP, B = K.BID;
+  // каждый блок палитры рисуется без ошибок и даёт треугольники (в мире и отдельно)
+  let x = 2, bad = '';
+  for (const b of K.BL) {
+    if (b.hidden || b.shape === 'liquid') continue;
+    const out = new K.MeshBuf(), outB = new K.MeshBuf();
+    try {
+      const m = b.attach === 'side' ? 4 : b.attach === 'ceil' ? 3 : b.orient ? 4 : 2;
+      K.blockMesh(out, outB, w, x, T + 5, 5, b.id, m);
+      if (!out.n && !bad) bad = b.key;
+      for (const s of K.shapeBoxes(null, 0, 0, 0, b.id, m)) if (!s.b && !s.cross) bad = b.key + ' (пустая коробка)';
+    } catch (e) { bad = b.key + ': ' + e.message; }
+  }
+  ok(!bad, 'каждый блок рисуется ' + bad);
+  ok(K.BL.filter((b) => !b.hidden).length >= 150, 'блоков в палитре не меньше 150 (' + K.BL.filter((b) => !b.hidden).length + ')');
+  ok(K.NBLOCKS <= 255, 'номера блоков помещаются в байт (' + K.NBLOCKS + ')');
+  // ступеньки смотрят на игрока, ↻ поворачивает
+  const hit = (x, y, z, face, fy) => ({ x, y, z, id: K.getId(w, x, y, z), meta: K.getMeta(w, x, y, z), face, fy: fy === undefined ? 0.3 : fy });
+  const st = B.stairs_planks_oak;
+  let r = K.planPlace(hit(30, T, 30, 2), st, [30.5, T + 3, 20], null, 0);
+  ok(r.changes && (r.changes[0][4] & 7) === 5, 'ступеньки лицом к игроку (камера с −z → грань 5)');
+  r = K.planPlace(hit(30, T, 30, 2), st, [30.5, T + 3, 20], null, 1);
+  ok((r.changes[0][4] & 7) === K.rotFace(5, 1), '↻ поворачивает на 90°');
+  K.editCells([[30, T + 1, 31, B.stone, 0], [30, T + 2, 31, B.stone, 0]]);
+  r = K.planPlace(hit(30, T + 2, 31, 5, 0.8), st, [30.5, T + 3, 20], null, 0);
+  ok(r.changes && r.changes[0][4] & K.UP, 'касание верхней половины стены — перевёрнутые ступеньки');
+  r = K.planPlace(hit(30, T + 2, 31, 5, 0.2), st, [30.5, T + 3, 20], null, 0);
+  ok(r.changes && !(r.changes[0][4] & K.UP), 'нижней половины — обычные');
+  // полублок на полублок — целый блок
+  const sl = B.slab_cobble;
+  K.editCells([[34, T + 1, 30, sl, 0]]);
+  r = K.planPlace(hit(34, T + 1, 30, 2), sl, [34.5, T + 5, 25], null, 0);
+  ok(r.changes && r.changes[0][3] === B.cobble && r.changes[0][1] === T + 1, 'полублок на полублок — целый булыжник');
+  K.editCells([[35, T + 1, 30, sl, K.UP]]);
+  r = K.planPlace(hit(35, T + 1, 30, 3), sl, [35.5, T - 5, 25], null, 0);
+  ok(r.changes && r.changes[0][3] === B.cobble, 'снизу к верхнему полублоку — тоже целый');
+  // забор соединяется с соседями
+  K.editCells([[40, T + 1, 30, B.fence_oak, 0], [41, T + 1, 30, B.fence_oak, 0], [42, T + 1, 30, B.stone, 0]]);
+  ok(K.links(w, 41, T + 1, 30, 'fence').sort().join() === '0,1', 'забор: соседи — забор и камень');
+  ok(K.collShape(w, 41, T + 1, 30, B.fence_oak, 0).every((b) => b[4] === 24), 'через забор не перепрыгнуть (полтора блока)');
+  // калитка открывается касанием и пропускает
+  K.editCells([[44, T + 1, 30, B.gate_oak, 5]]);
+  ok(K.collShape(w, 44, T + 1, 30, B.gate_oak, 5).length === 1, 'закрытая калитка держит');
+  ok(K.usable(B.gate_oak) && K.useBlock(hit(44, T + 1, 30, 5)), 'калитка открывается касанием');
+  ok(K.getMeta(w, 44, T + 1, 30) & K.ON && K.collShape(w, 44, T + 1, 30, B.gate_oak, K.getMeta(w, 44, T + 1, 30)).length === 0, 'открытая — проходима');
+  // кровать: две ячейки, ломается целиком
+  r = K.planPlace(hit(50, T, 30, 2), B.bed_red, [50.5, T + 3, 20], null, 0);
+  ok(r.changes && r.changes.length === 2 && r.changes[1][2] === 31 && r.changes[1][4] & K.UP, 'кровать — изножье к игроку, изголовье дальше');
+  K.editCells(r.changes);
+  ok(K.canStay(w, 50, T + 1, 30) && K.canStay(w, 50, T + 1, 31), 'кровать стоит');
+  K.editCells(K.planBreak(hit(50, T + 1, 31, 2)).changes);
+  ok(!K.getId(w, 50, T + 1, 30) && !K.getId(w, 50, T + 1, 31), 'сломали изголовье — убралась вся кровать');
+  K.editCells([[52, T + 1, 30, B.stone, 0]]);
+  r = K.planPlace(hit(52, T + 1, 30, 4), B.bed_red, [52.5, T + 3, 40], null, 0);
+  ok(r.why, 'кровать без пола под второй половиной не ставится');
+  // ковёр, свечи, фонарь — на опоре; без неё падают
+  K.editCells([[56, T + 1, 30, B.table, 0]]);
+  r = K.planPlace(hit(56, T + 1, 30, 2), B.candles, [56.5, T + 4, 25], null, 0);
+  ok(r.changes, 'свечи ставятся на стол');
+  K.editCells(r.changes);
+  K.editCells([[56, T + 1, 30, 0, 0]]);
+  ok(!K.getId(w, 56, T + 2, 30), 'убрали стол — свечи упали');
+  K.editCells([[58, T + 4, 30, B.planks_oak, 0]]);
+  r = K.planPlace(hit(58, T + 4, 30, 3), B.lantern, [58.5, T + 2, 25], null, 0);
+  ok(r.changes && (r.changes[0][4] & 7) === 3, 'фонарь под потолком — висит');
+  r = K.planPlace(hit(58, T, 30, 2), B.chandelier, [58.5, T + 4, 25], null, 0);
+  ok(r.why, 'люстра без потолка не ставится');
+  r = K.planPlace(hit(60, T, 30, 2), B.carpet_red, [60.5, T + 4, 25], null, 0);
+  ok(r.changes, 'ковёр на траву');
+  r = K.planPlace(hit(60, T, 30, 2), B.painting_1, [60.5, T + 4, 25], null, 0);
+  ok(r.why, 'картина на пол не вешается');
+  // кувшинка: касание дна пруда — на поверхность
+  K.editCells([[62, T, 30, B.water, 0], [62, T - 1, 30, B.water, 0], [62, T - 2, 30, B.sand, 0]]);
+  r = K.planPlace(hit(62, T - 2, 30, 2), B.lily, [62.5, T + 4, 25], null, 0);
+  ok(r.changes && r.changes[0][1] === T + 1, 'кувшинка всплывает на воду');
+  r = K.planPlace(hit(60, T, 30, 2), B.lily, [60.5, T + 4, 25], null, 0);
+  ok(r.why, 'кувшинка на траву не ставится');
+  // поворот заготовки поворачивает и ступеньки, и кровати
+  const cells = [[0, 0, 0, st, 5], [2, 0, 0, B.bed_red, 4], [2, 0, -1, B.bed_red, 4 | K.UP]];
+  const rc = K.bpRotate(cells, 1);
+  ok((rc.find((c) => c[3] === st)[4] & 7) === K.rotFace(5, 1) && rc.filter((c) => c[3] === B.bed_red).every((c) => (c[4] & 7) === K.rotFace(4, 1)), 'поворот заготовки поворачивает ступеньки и кровать');
+  // ходьба: на ступеньки и полублок — шагом, по лестнице — вверх
+  const p = { x: 70.5, y: T + 1, z: 30.5, vx: 0, vy: 0, vz: 0, onGround: true, autoJump: false };
+  K.editCells([[72, T + 1, 30, B.slab_cobble, 0]]);
+  let topY = 0, onSlab = false;
+  for (let k = 0; k < 60; k++) { K.stepPlayer(w, p, { mx: 1, mz: 0 }, 1 / 60); topY = Math.max(topY, p.y); if (p.x > 72.3 && p.x < 72.7 && Math.abs(p.y - (T + 1.5)) < 0.02) onSlab = true; }
+  ok(onSlab && topY < T + 1.6 && p.x > 73, 'на полублок — шагом, без прыжка, и дальше (' + p.x.toFixed(2) + ', верх ' + (topY - T).toFixed(2) + ')');
+  const q = { x: 80.5, y: T + 1, z: 30.5, vx: 0, vy: 0, vz: 0, onGround: true, autoJump: false };
+  K.editCells([[81, T + 1, 30, B.stone, 0], [81, T + 2, 30, B.stone, 0], [81, T + 3, 30, B.stone, 0], [81, T + 4, 30, B.stone, 0]]);
+  K.editCells([[80, T + 1, 30, B.ladder, 1], [80, T + 2, 30, B.ladder, 1], [80, T + 3, 30, B.ladder, 1], [80, T + 4, 30, B.ladder, 1]]);
+  ok(K.getId(w, 80, T + 3, 30) === B.ladder, 'лестница вешается на стену');
+  for (let k = 0; k < 90; k++) K.stepPlayer(w, q, { mx: 0, mz: 0, up: true }, 1 / 60);
+  ok(q.y > T + 3, 'по лестнице — вверх (' + (q.y - T).toFixed(2) + ')');
+  K.editCells([[81, T + 3, 30, 0, 0]]);
+  ok(!K.getId(w, 80, T + 3, 30), 'убрали стену — ступень лестницы упала');
+  K.G.undo.length = 0;
 }
 
 sec('Луч и движение');

@@ -51,6 +51,7 @@ const SIZES = [
     page.errs = [];
     page.on('pageerror', (e) => page.errs.push(String(e)));
     if (!opt.splash) await page.addInitScript(() => { window.__noSplash = true; localStorage.setItem('sht:helped', 'true'); });
+    if (!opt.tips) await page.addInitScript(() => { window.__noTips = true; });
     await page.goto(url + (opt.q || ''));
     await page.waitForTimeout(250);
     return { ctx, page };
@@ -183,11 +184,11 @@ const SIZES = [
     const n0 = await count(page, 'planks_oak');
     let [sx, sy] = await proj(page, 48.5, 20, 48.5);
     await page.touchscreen.tap(sx, sy);
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(450);
     ok(await count(page, 'planks_oak') === n0 + 1, 'касание ставит блок');
     [sx, sy] = await proj(page, 48.5, 21, 48.5);
     await page.touchscreen.tap(sx, sy);
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(450);
     ok(await count(page, 'planks_oak') === n0 + 2, 'касание верха блока ставит следующий сверху');
     await page.click('#bTool');
     [sx, sy] = await proj(page, 48.5, 22, 48.5);
@@ -222,7 +223,7 @@ const SIZES = [
     await page.waitForTimeout(300);
     let [sx, sy] = await proj(page, 48.5, 20, 48.5);
     await page.mouse.click(sx, sy);
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(400);
     ok(await count(page, 'planks_oak') === 1, 'клик ставит блок');
     [sx, sy] = await proj(page, 48.5, 21, 48.5);
     await page.mouse.click(sx, sy, { button: 'right' });
@@ -242,9 +243,155 @@ const SIZES = [
     await ctx.close();
   }
 
+
+  // ---------- удобство: превью под пальцем, двойное касание, вид сверху, ↻, поиск, подсказки ----------
+  console.log('Управление:');
+  {
+    const { ctx, page } = await open(393, 852);
+    await newWorld(page, 'flat');
+    await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 24; C.pitch = 0.75; C.yaw = 0.6; __app.need(); });
+    await page.waitForTimeout(300);
+    const touch = (t, x, y) => page.evaluate(([t, x, y]) => document.getElementById('cv').dispatchEvent(new PointerEvent(t, { pointerId: 3, pointerType: 'touch', clientX: x, clientY: y, button: 0, bubbles: true, isPrimary: true })), [t, x, y]);
+    let [sx, sy] = await proj(page, 48.5, 20, 48.5);
+    const n0 = await count(page, 'planks_oak');
+    await touch('pointerdown', sx, sy);
+    await page.waitForTimeout(150);
+    const pv = await page.evaluate(() => ({ n: __app.R.prevN, kind: __app.R.prev && __app.R.prev.kind }));
+    ok(pv.n > 0 && pv.kind === 'ok', 'палец на экране — видно, что встанет (' + pv.kind + ')');
+    await shot(page, 'press-preview');
+    ok(await count(page, 'planks_oak') === n0, 'пока палец на экране — ничего не поставлено');
+    await touch('pointermove', sx + 40, sy);
+    await page.waitForTimeout(80);
+    ok(await page.evaluate(() => !__app.R.prev), 'увели палец — превью пропало');
+    await touch('pointerup', sx + 40, sy);
+    await page.waitForTimeout(400);
+    ok(await count(page, 'planks_oak') === n0, 'увели палец — ничего не поставлено');
+    await touch('pointerdown', sx, sy); await page.waitForTimeout(100); await touch('pointerup', sx, sy);
+    await page.waitForTimeout(450);
+    ok(await count(page, 'planks_oak') === n0 + 1, 'отпустили на месте — поставлено');
+    // быстрые касания соседних мест — две постройки, а не двойное касание
+    {
+      await page.evaluate(() => { __app.CAM.dist = 40; __app.need(); });
+      await page.waitForTimeout(200);
+      const a = await proj(page, 40.5, 20, 52.5), b = await proj(page, 41.5, 20, 52.5);
+      const k0 = await count(page, 'planks_oak');
+      await touch('pointerdown', a[0], a[1]); await touch('pointerup', a[0], a[1]);
+      await page.waitForTimeout(100);
+      await touch('pointerdown', b[0], b[1]); await touch('pointerup', b[0], b[1]);
+      await page.waitForTimeout(450);
+      ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 28 && await count(page, 'planks_oak') === k0 + 2, 'быстро по соседним клеткам — два блока (' + Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])) + ' px)');
+      await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 24; __app.need(); });
+      await page.waitForTimeout(200);
+    }
+    const n1 = await count(page, 'planks_oak');
+    // двойное касание: блок не ставится, камера едет к месту
+    [sx, sy] = await proj(page, 44.5, 20, 44.5);
+    const t0 = await page.evaluate(() => __app.CAM.t.slice());
+    await touch('pointerdown', sx, sy); await touch('pointerup', sx, sy);
+    await page.waitForTimeout(120);
+    await touch('pointerdown', sx, sy); await touch('pointerup', sx, sy);
+    await page.waitForTimeout(800);
+    ok(await count(page, 'planks_oak') === n1, 'двойное касание не ставит блок');
+    const t1 = await page.evaluate(() => __app.CAM.t.slice());
+    ok(Math.hypot(t1[0] - 44.5, t1[2] - 44.5) < Math.hypot(t0[0] - 44.5, t0[2] - 44.5) - 2, 'двойное касание — камера подъехала к месту');
+        // вид сверху
+    await page.click('#bTop');
+    await page.waitForTimeout(900);
+    ok(await page.evaluate(() => __app.CAM.pitch > 1.38), 'кнопка «вид сверху»');
+    await shot(page, 'top-view');
+    await page.click('#bTop');
+    await page.waitForTimeout(900);
+    ok(await page.evaluate(() => __app.CAM.pitch < 1.3), 'второе нажатие — обратно');
+    // поиск в палитре, ступеньки и ↻
+    ok(!(await page.isVisible('#bRot')), 'у доски кнопки ↻ нет');
+    await page.click('[data-act="palette"]');
+    await page.waitForTimeout(200);
+    await page.fill('#palQ', 'ступ');
+    await page.waitForTimeout(150);
+    const found = await page.evaluate(() => [...document.querySelectorAll('#sheet [data-act="pick"]')].filter((b) => b.offsetParent).map((b) => +b.dataset.id));
+    const fnames = await page.evaluate((ids) => ids.map((id) => __app.BL[id].name), found);
+    ok(found.length >= 10 && fnames.every((n) => /ступ/i.test(n)), 'поиск «ступ» — только ступеньки (' + found.length + ')');
+    await shot(page, 'palette-search');
+    await page.fill('#palQ', 'береза');
+    await page.waitForTimeout(150);
+    const found2 = await page.evaluate(() => [...document.querySelectorAll('#sheet [data-act="pick"]')].filter((b) => b.offsetParent).map((b) => __app.BL[+b.dataset.id].name));
+    ok(found2.length >= 3 && found2.every((n) => /берёз/i.test(n)), '«береза» без ё находит «Берёзу» (' + found2.length + ')');
+    await page.fill('#palQ', 'zzzz');
+    await page.waitForTimeout(150);
+    ok(await page.evaluate(() => { const n = document.querySelector('#sheet .pnone'); return n && n.offsetParent !== null; }), 'ничего не нашлось — так и написано');
+    await page.fill('#palQ', 'ступ');
+    await page.waitForTimeout(150);
+    await page.click(`#sheet [data-act="pick"][data-id="${found[0]}"]`);
+    await page.waitForTimeout(200);
+    ok(await page.isVisible('#bRot'), 'у ступенек есть кнопка ↻');
+    await page.click('#bRot');
+    ok(await page.evaluate(() => __app.ST.rot === 1), '↻ поворачивает на 90°');
+    await page.evaluate(() => { const C = __app.CAM; C.t = [50, 20, 48]; C.dist = 16; C.pitch = 0.75; C.yaw = 0.6; __app.need(); });
+    await page.waitForTimeout(200);
+    [sx, sy] = await proj(page, 52.5, 20, 48.5);
+    await page.touchscreen.tap(sx, sy);
+    await page.waitForTimeout(450);
+    await shot(page, 'stairs-placed');
+    ok(await page.evaluate((id) => { const w = __app.G.w; let n = 0; for (let i = 0; i < w.id.length; i++) if (w.id[i] === id) n++; return n; }, found[0]) === 1, 'ступеньки поставлены');
+    await page.click('[data-act="palette"]');
+    await page.waitForTimeout(200);
+    ok(await page.evaluate((id) => { const g = document.querySelector('#sheet .pgrp'); return g && /Недавние/.test(g.textContent) && !!g.querySelector('[data-id="' + id + '"]'); }, found[0]), 'в палитре — «Недавние»');
+    await page.click('#sheet [data-act="close"]');
+    ok(await page.evaluate((id) => __app.ST.hotbar.includes(id) && __app.ST.hotbar.length <= 9, found[0]), 'выбранный блок — в нижней панели');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+  {
+    // подсказки при первом входе: по одной, крестик закрывает, второй раз та же не показывается
+    const { ctx, page } = await open(393, 852, { tips: true });
+    await newWorld(page, 'flat');
+    await page.waitForTimeout(300);
+    await page.waitForTimeout(500);
+    ok(await page.isVisible('#tipb') && (await page.innerText('#tipt')).length > 20, 'первый вход — подсказка');
+    await shot(page, 'tip-start');
+    const tb = await page.evaluate(() => { const a = document.getElementById('tipb').getBoundingClientRect(); const bs = [...document.querySelectorAll('#game button')].filter((b) => b.offsetParent && !document.getElementById('tipb').contains(b)).map((b) => b.getBoundingClientRect()); return bs.filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).length; });
+    ok(tb === 0, 'подсказка не закрывает кнопки (' + tb + ')');
+    await page.click('#tipb [data-act="tipx"]');
+    ok(!(await page.isVisible('#tipb')), 'крестик закрывает подсказку');
+    await page.click('[data-act="home"]');
+    await page.waitForTimeout(300);
+    await page.click('[data-act="open"]');
+    await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForTimeout(300);
+    ok(!(await page.isVisible('#tipb')), 'та же подсказка второй раз не показывается');
+    await page.click('[data-act="menu"]');
+    await page.waitForTimeout(200);
+    ok(await page.evaluate(() => /Как играть/.test(document.getElementById('sheet').innerText)), 'в меню — «Как играть»');
+    await page.click('#sheet [data-act="help"]').catch(() => {});
+    await page.waitForTimeout(250);
+    await shot(page, 'help');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+  for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[5]])) {
+    // стройка заготовки в прогулке: кнопки полёта и прыжка видны и не под панелью
+    const { ctx, page } = await open(w, h);
+    await newWorld(page, 'flat');
+    await page.click('[data-act="book"]');
+    await page.waitForTimeout(300);
+    await page.click('#sheet [data-act="bp"][data-id="house"]');
+    await page.waitForTimeout(200);
+    await page.click('[data-act="view"][data-v="walk"]');
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const pad = [...document.querySelectorAll('#walkpad button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+      const bp = document.getElementById('bppanel').getBoundingClientRect();
+      return { n: pad.length, over: pad.filter((a) => a.left < bp.right - 1 && bp.left < a.right - 1 && a.top < bp.bottom - 1 && bp.top < a.bottom - 1).length, out: pad.filter((a) => a.top < 0 || a.bottom > innerHeight + 0.5).length };
+    });
+    ok(r.n >= 2 && r.over === 0 && r.out === 0, `${name}: при стройке заготовки в прогулке кнопки полёта и прыжка видны (${r.n}, под панелью ${r.over})`);
+    await shot(page, 'walk-bp-' + name);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
   // ---------- заготовка и механизм ----------
   console.log('Заготовки:');
-  for (const [bp, W0, H0] of [['lamps', 393, 852], ['house', 1194, 834]]) {
+  for (const [bp, W0, H0] of (QUICK ? [['lamps', 393, 852], ['house', 1194, 834]] : [['lamps', 393, 852], ['house', 1194, 834], ['twostory', 1512, 900], ['garden', 1194, 834], ['teahouse', 834, 1194]])) {
     const { ctx, page } = await open(W0, H0, { hasTouch: false });
     await newWorld(page, 'flat');
     await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 34; C.pitch = 0.9; C.yaw = 0.6; __app.need(); });
@@ -263,7 +410,7 @@ const SIZES = [
     const total = await page.evaluate(() => __app.bpLeft());
     // касаемся призрачных ячеек текущего слоя, пока не построим всё
     let guard = 0;
-    while (guard++ < 1500) {
+    while (guard++ < 3000) {
       const t = await page.evaluate(() => {
         const G = __app.G; if (!G.bp || !G.ghost.size) return null;
         const m = __app.R.mvp, cv = __app.R.cv, cam = __app.camNow();
@@ -366,7 +513,7 @@ const SIZES = [
     await newWorld(page, 'flat', 'Мой город');
     await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 24; C.pitch = 0.75; C.yaw = 0.6; __app.need(); });
     await page.waitForTimeout(300);
-    for (let k = 0; k < 3; k++) { const [sx, sy] = await proj(page, 48.5, 20 + k, 48.5); await page.mouse.click(sx, sy); await page.waitForTimeout(100); }
+    for (let k = 0; k < 3; k++) { const [sx, sy] = await proj(page, 48.5, 20 + k, 48.5); await page.mouse.click(sx, sy); await page.waitForTimeout(400); }
     ok(await count(page, 'planks_oak') === 3, 'поставлено 3 блока');
     await page.waitForTimeout(2000); // сохранение через 1,5 с после правки
     await page.reload();

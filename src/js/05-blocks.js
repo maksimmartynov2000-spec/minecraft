@@ -20,11 +20,16 @@ const WOOL = [
 ];
 
 const CATS = [
-  { id: 'nat', name: 'Природа' },
-  { id: 'build', name: 'Стройка' },
+  { id: 'nat', name: 'Природа и сад' },
+  { id: 'build', name: 'Материалы' },
+  { id: 'form', name: 'Ступеньки, заборы, колонны' },
   { id: 'color', name: 'Цветные' },
+  { id: 'decor', name: 'Мебель и декор' },
   { id: 'mech', name: 'Свет и механизмы' },
 ];
+// бетон и ковры — те же 16 цветов, что шерсть (названия в мужском роде)
+const COLOR_M = ['белый', 'светло-серый', 'серый', 'чёрный', 'коричневый', 'красный', 'оранжевый', 'жёлтый', 'лаймовый', 'зелёный', 'бирюзовый', 'голубой', 'синий', 'фиолетовый', 'пурпурный', 'розовый'];
+const CONCRETE = ['#CFD5D6', '#7D7D73', '#37393E', '#080A0F', '#60391F', '#8E2121', '#E06101', '#F1AF15', '#5EA918', '#495B24', '#157788', '#2489C7', '#2D2F8F', '#64209C', '#A9309F', '#D5658F'];
 
 const BLOCKS = [
   { key: 'air', name: 'Воздух', shape: 'none', hidden: true },
@@ -73,16 +78,121 @@ const BLOCKS = [
 ];
 for (const [k, n] of WOOL) BLOCKS.push({ key: 'wool_' + k, name: 'Шерсть: ' + n, cat: 'color', tex: 'wool_' + k, mat: 'wool' });
 
+// ---------- с версии 2: новые материалы, формы, мебель, декор, сад и свет (только дописывать!) ----------
+// shape — форма из коробочек (30-mesh.js, shapeBoxes). orient: 'h' — блок «смотрит» на игрока, его можно повернуть (↻);
+// meta & FMASK — куда смотрит лицевая сторона. vert — ступеньки и полублоки: UP — верхняя половина / перевёрнутые.
+// base — из какого целого блока (текстура; два полублока = целый блок). coll — твёрдые коробочки для ходьбы.
+// top — сверху можно поставить мелочь (свечу, горшок, фонарь). on — на чём растёт растение.
+// attach: side — на стену (лестница, картина), hang — на пол или к потолку (фонарь), ceil — только к потолку (люстра), bed — кровать (две ячейки).
+const LEAF = { rm: 'cutout', opaque: false, solid: true, filter: 1, mat: 'grass' };
+BLOCKS.push(
+  { key: 'log_spruce', name: 'Ель: бревно', cat: 'nat', tex: { top: 'log_spruce_top', side: 'log_spruce', bottom: 'log_spruce_top' }, mat: 'wood' },
+  { key: 'leaves_spruce', name: 'Ель: хвоя', cat: 'nat', tex: 'leaves_spruce', ...LEAF },
+  { key: 'log_sakura', name: 'Сакура: бревно', cat: 'nat', tex: { top: 'log_sakura_top', side: 'log_sakura', bottom: 'log_sakura_top' }, mat: 'wood' },
+  { key: 'leaves_sakura', name: 'Сакура: цветы', cat: 'nat', tex: 'leaves_sakura', ...LEAF },
+  { key: 'planks_spruce', name: 'Ель: доски', cat: 'build', tex: 'planks_spruce', mat: 'wood' },
+  { key: 'planks_sakura', name: 'Сакура: доски', cat: 'build', tex: 'planks_sakura', mat: 'wood' },
+  { key: 'marble', name: 'Мрамор', cat: 'build', tex: 'marble', mat: 'stone' },
+  { key: 'marble_tiles', name: 'Мраморная плитка', cat: 'build', tex: 'marble_tiles', mat: 'stone' },
+  { key: 'darkbricks', name: 'Тёмный кирпич', cat: 'build', tex: 'darkbricks', mat: 'stone' },
+  { key: 'mossy_cobble', name: 'Мшистый булыжник', cat: 'build', tex: 'mossy_cobble', mat: 'stone' },
+  { key: 'mossy_stonebricks', name: 'Мшистый каменный кирпич', cat: 'build', tex: 'mossy_stonebricks', mat: 'stone' },
+  { key: 'terra', name: 'Терракота', cat: 'build', tex: 'terra', mat: 'stone' },
+  { key: 'terra_white', name: 'Терракота: белая', cat: 'build', tex: 'terra_white', mat: 'stone' },
+  { key: 'terra_red', name: 'Терракота: красная', cat: 'build', tex: 'terra_red', mat: 'stone' },
+  { key: 'terra_yellow', name: 'Терракота: жёлтая', cat: 'build', tex: 'terra_yellow', mat: 'stone' },
+  { key: 'copper', name: 'Медь', cat: 'build', tex: 'copper', mat: 'metal' },
+  { key: 'copper_old', name: 'Медь с патиной', cat: 'build', tex: 'copper_old', mat: 'metal' },
+);
+WOOL.forEach(([k], i) => BLOCKS.push({ key: 'concrete_' + k, name: 'Бетон: ' + COLOR_M[i], cat: 'color', tex: 'concrete_' + k, mat: 'stone' }));
+// ступеньки и полублоки из 15 материалов
+const SHAPE_MATS = [
+  ['planks_oak', 'дуб', 'wood'], ['planks_birch', 'берёза', 'wood'], ['planks_dark', 'тёмное дерево', 'wood'], ['planks_spruce', 'ель', 'wood'], ['planks_sakura', 'сакура', 'wood'],
+  ['cobble', 'булыжник', 'stone'], ['stonebricks', 'каменный кирпич', 'stone'], ['bricks', 'кирпич', 'stone'], ['sandstone', 'песчаник', 'stone'], ['smoothstone', 'гладкий камень', 'stone'],
+  ['quartz', 'кварц', 'stone'], ['roof', 'черепица', 'stone'], ['marble', 'мрамор', 'stone'], ['darkbricks', 'тёмный кирпич', 'stone'], ['mossy_cobble', 'мшистый булыжник', 'stone'],
+];
+const FORM = { cat: 'form', rm: 'cutout', opaque: false, solid: false, coll: true };
+for (const [k, n, m] of SHAPE_MATS) {
+  BLOCKS.push({ key: 'stairs_' + k, name: 'Ступеньки: ' + n, shape: 'stairs', base: k, orient: 'h', vert: true, mat: m, ...FORM });
+  BLOCKS.push({ key: 'slab_' + k, name: 'Полублок: ' + n, shape: 'slab', base: k, vert: true, mat: m, ...FORM });
+}
+BLOCKS.push(
+  { key: 'fence_oak', name: 'Забор: дуб', shape: 'fence', base: 'planks_oak', mat: 'wood', top: true, ...FORM },
+  { key: 'fence_spruce', name: 'Забор: ель', shape: 'fence', base: 'planks_spruce', mat: 'wood', top: true, ...FORM },
+  { key: 'fence_dark', name: 'Забор: тёмное дерево', shape: 'fence', base: 'planks_dark', mat: 'wood', top: true, ...FORM },
+  { key: 'gate_oak', name: 'Калитка: дуб', shape: 'gate', base: 'planks_oak', orient: 'h', mat: 'wood', ...FORM },
+  { key: 'gate_spruce', name: 'Калитка: ель', shape: 'gate', base: 'planks_spruce', orient: 'h', mat: 'wood', ...FORM },
+  { key: 'pane', name: 'Стеклянная панель', shape: 'pane', tex: 'glass', mat: 'glass', ...FORM },
+  { key: 'bars', name: 'Решётка', shape: 'pane', tex: 'bars', mat: 'metal', ...FORM },
+  { key: 'wall_cobble', name: 'Ограда: булыжник', shape: 'wall', base: 'cobble', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_stonebricks', name: 'Ограда: каменный кирпич', shape: 'wall', base: 'stonebricks', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_mossy', name: 'Ограда: мшистый булыжник', shape: 'wall', base: 'mossy_cobble', mat: 'stone', top: true, ...FORM },
+  { key: 'wall_bricks', name: 'Ограда: кирпич', shape: 'wall', base: 'bricks', mat: 'stone', top: true, ...FORM },
+  { key: 'column_stone', name: 'Колонна: камень', shape: 'column', base: 'smoothstone', mat: 'stone', top: true, ...FORM },
+  { key: 'column_marble', name: 'Колонна: мрамор', shape: 'column', base: 'marble', mat: 'stone', top: true, ...FORM },
+  { key: 'column_sandstone', name: 'Колонна: песчаник', shape: 'column', base: 'sandstone', mat: 'stone', top: true, ...FORM },
+  { key: 'ladder', name: 'Лестница', shape: 'ladder', tex: 'ladder', attach: 'side', mat: 'wood', ...FORM, coll: false },
+);
+// мебель и декор
+const DECOR = { cat: 'decor', rm: 'cutout', opaque: false, solid: false };
+BLOCKS.push(
+  { key: 'table', name: 'Стол', shape: 'table', base: 'planks_oak', mat: 'wood', coll: true, top: true, ...DECOR },
+  { key: 'chair', name: 'Стул', shape: 'chair', base: 'planks_oak', orient: 'h', mat: 'wood', coll: true, ...DECOR },
+  { key: 'bed_red', name: 'Кровать: красная', shape: 'bed', wool: 'wool_red', attach: 'bed', mat: 'wool', coll: true, ...DECOR },
+  { key: 'bed_blue', name: 'Кровать: синяя', shape: 'bed', wool: 'wool_blue', attach: 'bed', mat: 'wool', coll: true, ...DECOR },
+  { key: 'wardrobe', name: 'Шкаф', cat: 'decor', tex: { top: 'planks_dark', side: 'planks_dark', bottom: 'planks_dark', front: 'wardrobe' }, orient: 'h', mat: 'wood' },
+  { key: 'chest', name: 'Сундук', shape: 'chest', orient: 'h', mat: 'wood', coll: true, ...DECOR },
+  { key: 'barrel', name: 'Бочка', cat: 'decor', tex: { top: 'barrel_top', side: 'barrel_side', bottom: 'barrel_top' }, mat: 'wood' },
+  { key: 'pot_flower', name: 'Горшок с цветком', shape: 'pot', plant: 'flower_red', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'pot_cactus', name: 'Горшок с кактусом', shape: 'pot', plant: 'cactus', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'pot_fern', name: 'Горшок с папоротником', shape: 'pot', plant: 'fern', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'painting_1', name: 'Картина: горы', shape: 'painting', tex: 'painting_1', attach: 'side', mat: 'wood', ...DECOR },
+  { key: 'painting_2', name: 'Картина: море', shape: 'painting', tex: 'painting_2', attach: 'side', mat: 'wood', ...DECOR },
+  { key: 'painting_3', name: 'Картина: цветы', shape: 'painting', tex: 'painting_3', attach: 'side', mat: 'wood', ...DECOR },
+);
+WOOL.forEach(([k], i) => BLOCKS.push({ key: 'carpet_' + k, name: 'Ковёр: ' + COLOR_M[i], shape: 'carpet', base: 'wool_' + k, attach: 'floor', mat: 'wool', ...DECOR }));
+// свет
+const LAMP = { cat: 'mech', rm: 'cutout', opaque: false, solid: false };
+BLOCKS.push(
+  { key: 'lantern', name: 'Фонарь', shape: 'lantern', attach: 'hang', light: 14, mat: 'metal', ...LAMP },
+  { key: 'candles', name: 'Свечи', shape: 'candles', attach: 'floor', light: 11, mat: 'wool', ...LAMP },
+  { key: 'chandelier', name: 'Люстра', shape: 'chandelier', attach: 'ceil', light: 15, mat: 'metal', ...LAMP },
+  { key: 'streetlamp', name: 'Уличный фонарь', shape: 'streetlamp', attach: 'floor', light: 15, mat: 'metal', ...LAMP },
+  { key: 'jack', name: 'Тыква-фонарь', cat: 'mech', tex: { top: 'pumpkin_top', side: 'pumpkin_side', bottom: 'pumpkin_top', front: 'jack_face' }, orient: 'h', light: 14, mat: 'wood' },
+);
+// сад
+const PLANT = { cat: 'nat', shape: 'cross', rm: 'cutout', opaque: false, solid: false, mat: 'grass', attach: 'floor' };
+BLOCKS.push(
+  { key: 'bush', name: 'Куст', cat: 'nat', shape: 'bush', tex: 'bush', rm: 'cutout', opaque: false, solid: false, coll: true, filter: 1, mat: 'grass' },
+  { key: 'bush_flower', name: 'Цветущий куст', cat: 'nat', shape: 'bush', tex: 'bush_flower', rm: 'cutout', opaque: false, solid: false, coll: true, filter: 1, mat: 'grass' },
+  { key: 'tulip', name: 'Тюльпан', tex: 'tulip', ...PLANT },
+  { key: 'cornflower', name: 'Василёк', tex: 'cornflower', ...PLANT },
+  { key: 'daisy', name: 'Ромашка', tex: 'daisy', ...PLANT },
+  { key: 'peony', name: 'Пион', tex: 'peony', ...PLANT },
+  { key: 'pumpkin', name: 'Тыква', cat: 'nat', tex: { top: 'pumpkin_top', side: 'pumpkin_side', bottom: 'pumpkin_top', front: 'pumpkin_side' }, mat: 'wood' },
+  { key: 'mushroom_red', name: 'Мухомор', tex: 'mushroom_red', ...PLANT, on: 'any' },
+  { key: 'mushroom_brown', name: 'Боровик', tex: 'mushroom_brown', ...PLANT, on: 'any' },
+  { key: 'reeds', name: 'Камыш', tex: 'reeds', ...PLANT, on: ['grass', 'dirt', 'sand', 'clay'] },
+  { key: 'lily', name: 'Кувшинка', shape: 'lily', tex: 'lily', cat: 'nat', rm: 'cutout', opaque: false, solid: false, mat: 'grass', attach: 'floor', on: ['water'] },
+);
+
 // значения по умолчанию
 const BL = BLOCKS.map((b, i) => {
   const d = Object.assign({ id: i, shape: 'cube', rm: 'solid', opaque: true, solid: true, filter: 0, light: 0, mat: 'stone' }, b);
   if (i === 0) { d.opaque = false; d.solid = false; }
+  if (d.base && !d.tex) d.tex = b.base; // формы берут текстуру своего материала (ниже заменится на объект)
   if (d.tex && typeof d.tex === 'string') d.tex = { top: d.tex, side: d.tex, bottom: d.tex };
   if (d.texOn && typeof d.texOn === 'string') d.texOn = { top: d.texOn, side: d.texOn, bottom: d.texOn };
   return d;
 });
 const BID = {};
 BL.forEach((b) => { BID[b.key] = b.id; });
+// текстура формы — как у материала (с верхом и низом), id материала
+BL.forEach((b) => {
+  if (b.base) { b.baseId = BID[b.base]; if (b.tex.top === b.base) b.tex = BL[b.baseId].tex; }
+  // поворачивается ли блок (направление в meta): для поворота заготовок и кнопки ↻
+  b.faced = !!(b.orient || ['any', 'wall', 'side', 'hang', 'ceil', 'bed'].includes(b.attach) || b.shape === 'door' || b.shape === 'trapdoor' || b.shape === 'pane');
+});
 const NBLOCKS = BL.length;
 
 // «особые» блоки — механизмы и всё, что светится: их список ведёт мир (w.mech), по нему считаются ток и свет
@@ -99,6 +209,10 @@ BL.forEach((b) => {
 const lightOf = (id, meta) => { const l = BL[id].light; return typeof l === 'function' ? l(meta) : l; };
 // «опора»: к нему можно прикрепить рычаг, факел, провод, дверь — целый непрозрачный куб или стекло / листва
 const isSupport = (id) => T_CUBE[id] === 1 && id !== 0;
+// сверху ровно и твёрдо: можно поставить свечу, горшок, фонарь, ковёр (куб, стол, забор, колонна, верхний полублок…)
+const topOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].vert && meta & UP)));
+// снизу можно подвесить фонарь или люстру
+const ceilOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].shape === 'slab' && meta & UP) || (BL[id].shape === 'stairs' && !(meta & UP))));
 
 // поворот грани вокруг вертикали на 90° по часовой (вид сверху): +x → +z → −x → −z → +x
 const ROT_F = [4, 5, 2, 3, 1, 0];

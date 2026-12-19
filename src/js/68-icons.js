@@ -41,6 +41,29 @@ function isoBox(g, x, y, z, b16, tile, k, ox, oy, hide) {
   // грань +x (справа)
   if (!hide || !hide(0)) isoQuad(g, S[2], tile(0), 16 - px(z1), 16 - px(y1), 16 - px(z0), 16 - px(y0), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z1));
 }
+// «крест» (цветок в горшке, цепь) — плоскостью лицом к зрителю
+function isoCross(g, x, y, z, b16, tile, k, ox, oy) {
+  const [x0, y0, z0, x1, y1, z1] = b16.map((v) => v / 16);
+  const P = (a, b, c) => isoP(x + a, y + b, z + c, k, ox, oy);
+  isoQuad(g, iconAtlas()[0], tile, 0, 16 - (y1 - y0) * 16, 16, 16, P(x0, y1, z1), P(x1, y1, z0), P(x0, y0, z1));
+}
+// предмет из коробочек: дальние коробки — сначала
+function isoShape(g, x, y, z, list, k, ox, oy) {
+  const key = (s) => { const b = s.b || s.cross; return b[0] + b[2] + b[1] * 0.5 + (b[3] + b[5]) * 0.5; };
+  for (const s of list.slice().sort((p, q) => key(p) - key(q))) {
+    if (s.cross) isoCross(g, x, y, z, s.cross, s.tile(0), k, ox, oy);
+    else isoBox(g, x, y, z, s.b, s.tile, k, ox, oy);
+  }
+}
+// направление предмета на значке: видны грани +x и +z
+function iconMeta(b) {
+  if (b.shape === 'lever') return 2 | ON;
+  if (b.shape === 'trapdoor') return 0;
+  if (b.attach === 'side') return 4;
+  if (b.shape === 'stairs') return 0;
+  if (b.orient) return 4;
+  return 2;
+}
 function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
@@ -51,19 +74,25 @@ function blockIcon(id) {
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
     isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, N / 2, N / 2 - k * 0.5 + 4);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
+  else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
+  else if (b.shape === 'bed') {
+    const k = 34, ox = N / 2 + 8, oy = N / 2 + 6;
+    isoShape(g, 0, 0, -1, shapeBoxes(null, 0, 0, -1, id, 4 | UP), k, ox, oy);
+    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, 4), k, ox, oy);
+  }
   else if (b.shape === 'door') { flat(TILE.door_top, 27, 4, 42, 44); flat(TILE.door_bottom, 27, 48, 42, 44); }
   else if (b.shape === 'wire') { flat(TILE.wire_on, 10, 10, 76, 76); }
   else {
     const k = 54;
-    const boxes = shapeBoxes(null, 0, 0, 0, id, b.shape === 'lever' ? 2 | ON : b.shape === 'trapdoor' ? 0 : 2);
-    boxes.sort((p, q) => (p.b[0] + p.b[1] + p.b[2]) - (q.b[0] + q.b[1] + q.b[2]));
-    for (const s of boxes) isoBox(g, 0, 0, 0, s.b, s.tile, k, N / 2, N / 2 - k * 0.2 + 8);
+    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, iconMeta(b)), k, N / 2, N / 2 - k * 0.2 + 8);
   }
   const url = c.toDataURL();
   ICON.cache.set(id, url);
   return url;
 }
-// заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала
+// заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала.
+// Формы (заборы, панели, ограды) соединяются с соседями — поэтому заготовка ставится в маленький мир-черновик.
+let ICON_W = null;
 function bpIcon(bid) {
   const key = 'bp:' + bid;
   if (ICON.cache.has(key)) return ICON.cache.get(key);
@@ -77,6 +106,9 @@ function bpIcon(bid) {
   const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
   const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
   const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
+  if (!ICON_W) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
+  const sw = ICON_W, O = 2;
+  for (const [x, y, z, id, meta] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = id; sw.meta[i] = meta; }
   for (const [x, y, z, id, meta] of list) {
     const b = BL[id];
     if (b.shape === 'cube' || b.shape === 'liquid') {
@@ -85,8 +117,9 @@ function bpIcon(bid) {
       isoBox(g, x, y, z, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), k, ox, oy, hide);
       g.globalAlpha = 1;
     } else if (b.shape === 'cross') isoBox(g, x, y, z, [6, 0, 6, 10, 10, 10], () => TILE[b.tex.side], k, ox, oy);
-    else for (const s of shapeBoxes(null, x, y, z, id, meta)) isoBox(g, x, y, z, s.b, s.tile, k, ox, oy);
+    else isoShape(g, x, y, z, shapeBoxes(sw, x + O, y + O, z + O, id, meta), k, ox, oy);
   }
+  for (const [x, y, z] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = 0; sw.meta[i] = 0; }
   const url = c.toDataURL();
   ICON.cache.set(key, url);
   return url;

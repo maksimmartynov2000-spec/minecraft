@@ -6,12 +6,27 @@
 //   провод под током передаёт ток по всей связной цепочке проводов (в том числе на ступеньку вверх и вниз)
 //   и всем своим соседям; под током лампа горит, дверь и люк открываются (когда ток пропал — закрываются).
 function supportFace(id, meta) {
-  // грань опоры: куда «смотрит» крепление от опоры (FACE). Для пола — +y (2).
+  // грань опоры: куда «смотрит» крепление от опоры (FACE). Для пола — +y (2), для потолка — −y (3).
   const a = BL[id].attach;
-  if (a === 'floor' || a === 'door') return 2;
-  if (a === 'any' || a === 'wall') return meta & FMASK;
+  if (a === 'floor' || a === 'door' || a === 'bed') return 2;
+  if (a === 'ceil') return 3;
+  if (a === 'any' || a === 'wall' || a === 'side' || a === 'hang') return meta & FMASK;
   return -1;
 }
+// растение: на чём растёт (по умолчанию — трава и земля)
+function plantOK(b, below, belowMeta) {
+  const on = b.on || ['grass', 'dirt'];
+  if (on === 'any') return topOK(below, belowMeta);
+  return on.some((k) => BID[k] === below);
+}
+// держится ли крепление с гранью f на соседе (опора: пол — topOK, потолок — ceilOK, стена — целый блок)
+function heldBy(f, nid, nmeta) {
+  if (f === 2) return topOK(nid, nmeta);
+  if (f === 3) return ceilOK(nid, nmeta);
+  return isSupport(nid);
+}
+// вторая половина кровати: изголовье — дальше от игрока (против направления лица)
+const bedHead = (meta) => DIRS[(meta & FMASK) ^ 1];
 function canStay(w, x, y, z) {
   const id = getId(w, x, y, z);
   if (!id) return true;
@@ -20,14 +35,21 @@ function canStay(w, x, y, z) {
     if (meta & UP) return getId(w, x, y - 1, z) === id && !(getMeta(w, x, y - 1, z) & UP);
     return isSupport(getId(w, x, y - 1, z)) && getId(w, x, y + 1, z) === id && !!(getMeta(w, x, y + 1, z) & UP);
   }
-  if (b.attach === 'floor' && b.shape === 'cross') { const below = getId(w, x, y - 1, z); return below === BID.grass || below === BID.dirt; }
+  if (b.attach === 'bed') {
+    const d = bedHead(meta), s = meta & UP ? -1 : 1;
+    const X = x + d[0] * s, Z = z + d[2] * s;
+    const other = getId(w, X, y, Z) === id && ((getMeta(w, X, y, Z) & UP) !== (meta & UP)) && ((getMeta(w, X, y, Z) & FMASK) === (meta & FMASK));
+    return other && topOK(getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
+  }
+  if (b.attach === 'floor' && (b.shape === 'cross' || b.on)) return plantOK(b, getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
   const f = supportFace(id, meta);
   if (f < 0) return true;
   const d = DIRS[f];
-  return isSupport(getId(w, x - d[0], y - d[1], z - d[2]));
+  return heldBy(f, getId(w, x - d[0], y - d[1], z - d[2]), getMeta(w, x - d[0], y - d[1], z - d[2]));
 }
 
 const isConsumer = (id) => id === BID.lamp || id === BID.door || id === BID.trapdoor;
+const isGate = (id) => !!id && BL[id].shape === 'gate';
 // Пересчёт тока во всём мире. Возвращает ячейки, у которых поменялось meta (для перерисовки и света).
 function updatePower(w) {
   const id = w.id, meta = w.meta;

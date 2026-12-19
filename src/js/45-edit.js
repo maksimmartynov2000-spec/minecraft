@@ -109,46 +109,84 @@ function faceToward(x, z, cam) {
   return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 1) : (dz > 0 ? 4 : 5);
 }
 // hit — от raycast (или «призрак»: {ghost, x, y, z, meta}); cam — где камера; player — игрок (в прогулке) или null.
-// Возвращает {changes} или {why}.
-function planPlace(hit, id, cam, player) {
+// rot — поворот кнопкой ↻ (0…3) для блоков, которые «смотрят» на игрока. Возвращает {changes, cell} или {why}.
+function planPlace(hit, id, cam, player, rot) {
   const w = G.w, b = BL[id];
   let x, y, z;
+  const toward = (X, Z) => rotFace(faceToward(X, Z, cam), rot || 0);
+  // полублок на полублок того же материала — целый блок
+  if (!hit.ghost && b.shape === 'slab' && hit.id === id) {
+    const top = !!(hit.meta & UP);
+    if ((hit.face === 2 && !top) || (hit.face === 3 && top)) return finish([[hit.x, hit.y, hit.z, b.baseId, 0]], [hit.x, hit.y, hit.z]);
+  }
   if (hit.ghost) { x = hit.x; y = hit.y; z = hit.z; }
   else if (BL[hit.id].replace && !hit.below) { x = hit.x; y = hit.y; z = hit.z; }
   else { const d = DIRS[hit.face]; x = hit.x + d[0]; y = hit.y + d[1]; z = hit.z + d[2]; }
+  // кувшинка — на поверхность воды (касание дна пруда тоже годится)
+  if (id === BID.lily && !hit.ghost) { let k = 0; while (getId(w, x, y, z) === BID.water && k++ < H) y++; }
   if (!inb(x, y, z)) return { why: 'Здесь край мира' };
-  if (!replaceable(getId(w, x, y, z))) return { why: 'Здесь уже стоит блок' };
+  const cur = getId(w, x, y, z);
+  if (!hit.ghost && b.shape === 'slab' && cur === id) {
+    // в ячейке уже есть такой полублок — достроить вторую половину
+    return finish([[x, y, z, b.baseId, 0]], [x, y, z]);
+  }
+  if (!replaceable(cur)) return { why: 'Здесь уже стоит блок' };
   let meta = 0;
-  const below = getId(w, x, y - 1, z);
-  if (b.attach === 'any' || b.attach === 'wall') {
-    let f = hit.ghost ? hit.meta & FMASK : hit.face;
+  const below = getId(w, x, y - 1, z), belowM = getMeta(w, x, y - 1, z);
+  if (b.vert) {
+    if (hit.ghost) meta = hit.meta & UP;
+    else if (hit.face === 3 || (hit.face !== 2 && hit.fy > 0.5)) meta = UP;
+  }
+  if (b.orient) meta |= hit.ghost ? hit.meta & FMASK : toward(x, z);
+  if (b.shape === 'pane') meta = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
+  if (b.attach === 'any' || b.attach === 'wall' || b.attach === 'side') {
+    const f = hit.ghost ? hit.meta & FMASK : hit.face;
     if (b.attach === 'wall' && f === 3) return { why: 'Факел не вешается на потолок' };
-    const d = DIRS[f];
-    if (!isSupport(getId(w, x - d[0], y - d[1], z - d[2]))) return { why: b.name + ' крепится к целому блоку' };
+    if (b.attach === 'side' && (f === 2 || f === 3)) return { why: b.name + ' вешается на стену' };
+    const d = DIRS[f], X = x - d[0], Y = y - d[1], Z = z - d[2];
+    if (!heldBy(f, getId(w, X, Y, Z), getMeta(w, X, Y, Z))) return { why: f === 2 ? b.name + ' ставится на ровную опору' : b.name + ' крепится к целому блоку' };
+    meta = f;
+  } else if (b.attach === 'hang' || b.attach === 'ceil') {
+    const above = getId(w, x, y + 1, z), aboveM = getMeta(w, x, y + 1, z);
+    let f = hit.ghost ? hit.meta & FMASK : hit.face;
+    if (b.attach === 'ceil') f = 3;
+    else if (f !== 2 && f !== 3) f = ceilOK(above, aboveM) ? 3 : 2;
+    if (f === 3 && !ceilOK(above, aboveM)) return { why: b.name + (b.attach === 'ceil' ? ' вешается к потолку' : ' вешается к потолку или ставится на пол') };
+    if (f === 2 && !topOK(below, belowM)) return { why: b.name + ' ставится на пол или вешается к потолку' };
     meta = f;
   } else if (b.attach === 'floor') {
-    if (b.shape === 'cross') { if (below !== BID.grass && below !== BID.dirt) return { why: 'Растения сажают на траву или землю' }; }
-    else if (!isSupport(below)) return { why: b.name + ' кладётся на пол' };
+    if (b.shape === 'cross' || b.on) {
+      if (!plantOK(b, below, belowM)) return { why: id === BID.lily ? 'Кувшинка плавает на воде' : b.on === 'any' ? b.name + ' растёт на ровной опоре' : b.on ? b.name + ' растёт у воды: на траве, земле, песке или глине' : 'Растения сажают на траву или землю' };
+    } else if (!topOK(below, belowM)) return { why: b.name + ' ставится на пол' };
   } else if (b.attach === 'door') {
     if (hit.ghost && hit.meta & UP) { y -= 1; if (!inb(x, y, z) || !replaceable(getId(w, x, y, z))) return { why: 'Сначала нижняя половина двери' }; }
     if (!isSupport(getId(w, x, y - 1, z))) return { why: 'Двери нужен пол' };
     if (!inb(x, y + 1, z) || !replaceable(getId(w, x, y + 1, z))) return { why: 'Двери нужно две свободные ячейки в высоту' };
-    const f = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
-    const ch = [[x, y, z, id, f], [x, y + 1, z, id, f | UP]];
-    if (player && blocksPlayer(player, ch)) return { why: 'Мешаете вы сами — отойдите' };
-    return { changes: ch, cell: [x, y, z] };
+    const f = hit.ghost ? hit.meta & FMASK : toward(x, z);
+    return finish([[x, y, z, id, f], [x, y + 1, z, id, f | UP]], [x, y, z], player);
+  } else if (b.attach === 'bed') {
+    const f = hit.ghost ? hit.meta & FMASK : toward(x, z), d = DIRS[f ^ 1];
+    // призрак изголовья — ставим всю кровать от изножья
+    if (hit.ghost && hit.meta & UP) { x -= d[0]; z -= d[2]; if (!inb(x, y, z) || !replaceable(getId(w, x, y, z))) return { why: 'Здесь уже стоит блок' }; }
+    const hx = x + d[0], hz = z + d[2];
+    if (!inb(hx, y, hz) || !replaceable(getId(w, hx, y, hz))) return { why: 'Кровати нужно две свободные ячейки в длину' };
+    if (!topOK(getId(w, x, y - 1, z), getMeta(w, x, y - 1, z)) || !topOK(getId(w, hx, y - 1, hz), getMeta(w, hx, y - 1, hz))) return { why: 'Кровати нужен пол под обеими половинами' };
+    return finish([[x, y, z, id, f], [hx, y, hz, id, f | UP]], [x, y, z], player);
   } else if (id === BID.trapdoor) {
-    meta = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
+    meta = hit.ghost ? hit.meta & FMASK : toward(x, z);
   }
-  const ch = [[x, y, z, id, meta]];
+  return finish([[x, y, z, id, meta]], [x, y, z], player);
+}
+function finish(ch, cell, player) {
   if (player && blocksPlayer(player, ch)) return { why: 'Мешаете вы сами — отойдите' };
-  return { changes: ch, cell: [x, y, z] };
+  return { changes: ch, cell };
 }
 function blocksPlayer(p, ch) {
   const a = playerAABB(p);
-  for (const [x, y, z, id] of ch) {
-    if (!T_SOLID[id]) continue;
-    if (overlap(a, [x, y, z, x + 1, y + 1, z + 1])) return true;
+  for (const [x, y, z, id, meta] of ch) {
+    if (T_SOLID[id]) { if (overlap(a, [x, y, z, x + 1, y + 1, z + 1])) return true; continue; }
+    if (!BL[id].coll) continue;
+    for (const c of collShape(G.w, x, y, z, id, meta)) if (overlap(a, [x + c[0] / 16, y + c[1] / 16, z + c[2] / 16, x + c[3] / 16, y + c[4] / 16, z + c[5] / 16])) return true;
   }
   return false;
 }
@@ -156,6 +194,7 @@ function planBreak(hit) {
   if (BL[hit.id].unbreak) return { why: 'Это основание мира — его не сломать' };
   const ch = [[hit.x, hit.y, hit.z, 0, 0]];
   if (hit.id === BID.door) { const dy = hit.meta & UP ? -1 : 1; ch.push([hit.x, hit.y + dy, hit.z, 0, 0]); }
+  if (BL[hit.id].attach === 'bed') { const d = bedHead(hit.meta), s = hit.meta & UP ? -1 : 1; ch.push([hit.x + d[0] * s, hit.y, hit.z + d[2] * s, 0, 0]); }
   return { changes: ch };
 }
 // нажать на механизм: рычаг, кнопку, плиту, дверь, люк. Возвращает имя звука или null
@@ -170,9 +209,17 @@ function useBlock(hit) {
     return nm & ON ? 'door_open' : 'door_close';
   }
   if (id === BID.trapdoor) { setMeta([[i, m ^ ON]]); return m & ON ? 'door_close' : 'door_open'; }
+  if (isGate(id)) { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
   return null;
 }
-const usable = (id) => id === BID.lever || id === BID.button || id === BID.plate || id === BID.door || id === BID.trapdoor;
+// калитка — не механизм: свет и ток не меняются, только перерисовать
+function setMetaPlain(i, m) {
+  G.w.meta[i] = m;
+  const [x, y, z] = cellXYZ(i);
+  markBox(x, y, z, x, y, z);
+  if (G.onEdit) G.onEdit(null);
+}
+const usable = (id) => id === BID.lever || id === BID.button || id === BID.plate || id === BID.door || id === BID.trapdoor || isGate(id);
 // кнопка и плита: нажать и отпустить через ms
 function pressFor(i, ms, t) {
   const w = G.w;
@@ -231,7 +278,7 @@ function bpLeft(layer) {
 // можно ли поставить блок заготовки прямо сейчас (есть ли опора у факела, рычага, двери…)
 function bpReady(x, y, z, id, meta) {
   if (!replaceable(G.w.id[idx(x, y, z)])) return true; // занято чужим блоком — покажем красным
-  return !planPlace({ ghost: true, x, y, z, meta }, id, [x + 0.5, y + 0.5, z + 0.5], null).why;
+  return !planPlace({ ghost: true, x, y, z, meta }, id, [x + 0.5, y + 0.5, z + 0.5], null, 0).why;
 }
 // пересобрать призрак. Видно: текущий слой и недоделанное ниже (all — ещё и всё выше).
 // Активны (их можно коснуться) только блоки, которые уже можно поставить: факел — когда готова стена, к которой он крепится.
@@ -258,6 +305,26 @@ function bpRefresh(stay) {
     }
   }
   if (G.onBp) G.onBp();
+}
+// Ставим по подсказке блок потолка — висящие под ним фонарь или люстра из заготовки вешаются сразу же:
+// потом до них не дотянуться (комната уже закрыта со всех сторон).
+function bpWithHanging(changes) {
+  const b = G.bp; if (!b || !b.placed) return changes;
+  const out = changes.slice();
+  for (const [x, y, z, id] of changes) {
+    if (!id || y < 1) continue;
+    const g = G.ghost.get(idx(x, y - 1, z)) || bpGhostAt(x, y - 1, z);
+    if (!g) continue;
+    const a = BL[g[0]].attach;
+    if ((a === 'ceil' || (a === 'hang' && (g[1] & FMASK) === 3)) && replaceable(G.w.id[idx(x, y - 1, z)])) out.push([x, y - 1, z, g[0], g[1]]);
+  }
+  return out;
+}
+// ячейка заготовки в мировых координатах (даже если её слой ещё не показан)
+function bpGhostAt(x, y, z) {
+  const b = G.bp; if (!b || !b.o) return null;
+  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [c[3], c[4], 0];
+  return null;
 }
 // луч по «призраку» текущего слоя: первая призрачная ячейка ближе настоящего блока
 function raycastGhost(o, d, maxT, hitT) {

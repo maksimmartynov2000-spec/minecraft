@@ -81,6 +81,7 @@ void main(){
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
   dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true,
+  prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
 function glProgram(gl, vs, fs) {
@@ -128,7 +129,7 @@ function glSetup() {
   R.chunks = [];
   for (let k = 0; k < NCX * NCY * NCZ; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
   R.planeBuf = gl.createBuffer(); R.floorBuf = gl.createBuffer(); R.selBuf = gl.createBuffer();
-  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer();
+  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer();
   R.planeFor = null;
   R.ok = true;
 }
@@ -182,25 +183,36 @@ function planeData(y) {
   rect(-E, -E, W + E, 0); rect(-E, D, W + E, D + E); rect(-E, 0, 0, D); rect(W, 0, W + E, D);
   return new Float32Array(out);
 }
+// одна полупрозрачная ячейка (призрак заготовки, предпросмотр под пальцем); inf — насколько раздуть куб (в шестнадцатых)
+function ghostCell(out, x, y, z, id, meta, L, inf) {
+  const b = BL[id];
+  if (b.shape === 'cube' || b.shape === 'liquid') boxMesh(out, x, y, z, [-inf, -inf, -inf, 16 + inf, 16 + inf, 16 + inf], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), L);
+  else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
+  else shapeMesh(out, G.w, x, y, z, id, meta, L, null);
+}
 // «призрак» заготовки: ячейки как коробочки во весь свет
 function ghostMesh() {
   const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf();
-  const L = 0xF0;
   for (const [i, [id, meta, isCur]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
-    const wid = G.w.id[i];
-    const out = !isCur ? dim : replaceable(wid) ? cur : wrong;
-    const b = BL[id];
-    if (b.shape === 'cube' || b.shape === 'liquid') {
-      const inf = out === wrong ? 0.4 : 0.15;
-      boxMesh(out, x, y, z, [-inf, -inf, -inf, 16 + inf, 16 + inf, 16 + inf], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), L);
-    } else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
-    else for (const s of shapeBoxes(null, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, L, undefined, s.uv);
+    const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
   }
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
   R.ghostDirty = false;
+}
+// предпросмотр: что встанет (или что уберётся), пока палец на экране. p = {cells: [[x, y, z, id, meta]], kind: 'ok' | 'bad' | 'break'} или null
+function setPreview(p) {
+  const key = p ? p.kind + JSON.stringify(p.cells) : '';
+  if (key === R.prevKey) return;
+  R.prevKey = key; R.prev = p; R.prevDirty = true;
+}
+function prevMesh() {
+  const out = new MeshBuf();
+  if (R.prev) for (const [x, y, z, id, meta] of R.prev.cells) if (id) ghostCell(out, x, y, z, id, meta, 0xF0, R.prev.kind === 'break' ? 0.5 : 0.2);
+  upload(R.prevBuf, out.done()); R.prevN = out.n / VSTRIDE; R.prevDirty = false;
 }
 // рамка выделения: 12 рёбер тонкими брусками
 function selData(b, th) {
@@ -318,6 +330,21 @@ function glFrame(cam, opt) {
     if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();
+  }
+  // предпросмотр под пальцем
+  if (R.prev || R.prevN) {
+    if (R.prevDirty) prevMesh();
+    if (R.prevN && R.prev) {
+      gl.enable(gl.CULL_FACE);
+      gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
+      const k = R.prev.kind;
+      if (k === 'ok') { gl.uniform1f(pb.u.uAlpha, 0.62); gl.uniform4f(pb.u.uTint, 0.85, 0.97, 1, 0.18); }
+      else if (k === 'bad') { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.18, 0.12, 0.55); }
+      else { gl.uniform1f(pb.u.uAlpha, 0.45); gl.uniform4f(pb.u.uTint, 1, 0.12, 0.08, 0.6); }
+      bindBlockAttribs(R.prevBuf); gl.drawArrays(gl.TRIANGLES, 0, R.prevN);
+      gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
+      unbindBlock();
+    }
   }
   // рамка выделения
   if (opt.sel) {
