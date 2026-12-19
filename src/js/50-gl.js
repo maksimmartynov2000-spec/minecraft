@@ -1,0 +1,344 @@
+// ===================== Рисование (WebGL, без библиотек) =====================
+// Небо (градиент, солнце, луна, звёзды) → куски мира → океан вокруг → вода → призрак заготовки → рамка выделения.
+// Камера: pos, yaw (поворот; 0 — смотрим на −z), pitch (вверх — плюс), fov.
+const M4 = {
+  persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]); },
+  mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; },
+  view(pos, r, u, f) { return new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -(r[0] * pos[0] + r[1] * pos[1] + r[2] * pos[2]), -(u[0] * pos[0] + u[1] * pos[1] + u[2] * pos[2]), f[0] * pos[0] + f[1] * pos[1] + f[2] * pos[2], 1]); },
+};
+function camBasis(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  const f = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+  const r = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { f, r, u };
+}
+
+const SH_BLOCK_V = `
+attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
+uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
+void main(){ vec3 p = aPos + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); gl_Position = uMVP * vec4(p, 1.0); }`;
+const SH_BLOCK_F = `
+precision mediump float;
+uniform sampler2D uTex; uniform float uDay; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
+float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
+void main(){
+  vec4 t = texture2D(uTex, vUV);
+  vec3 c;
+  if (t.a < 0.5) {
+    // стекло ночью: если рядом свет (лампа, факел за окном) — окно светится тёплым
+    float g = clamp(cv(vL.y) * 1.5 - 0.35, 0.0, 1.0) * (1.0 - uDay);
+    if (t.a < 0.08 || g < 0.15 || uAlpha < 0.99) discard;
+    c = vec3(1.0, 0.78, 0.45) * (0.45 + 0.6 * g);
+  } else {
+    float sky = cv(vL.x);
+    vec3 skyCol = mix(vec3(0.25, 0.3, 0.47), vec3(1.0, 1.0, 0.98), uDay) * sky;
+    vec3 blkCol = vec3(1.0, 0.84, 0.62) * cv(vL.y) * 1.05;
+    vec3 light = max(max(skyCol, blkCol), vec3(0.045, 0.05, 0.07));
+    c = t.rgb * light * vL.z;
+  }
+  if (uWater > 0.5) c *= 0.92 + 0.08 * sin(uTime * 1.6 + vW.x * 1.3 + vW.z * 0.9);
+  c = mix(c, uTint.rgb, uTint.a);
+  float f = clamp((vDist - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
+  gl_FragColor = vec4(mix(c, uFog, f * f * (3.0 - 2.0 * f)), uAlpha);
+}`;
+const SH_SKY_V = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Position = vec4(aP, 0.9999, 1.0); }`;
+const SH_SKY_F = `
+precision mediump float;
+uniform vec3 uR; uniform vec3 uU; uniform vec3 uF; uniform vec2 uT; uniform float uDay; uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHor;
+varying vec2 vP;
+float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+void main(){
+  vec3 d = normalize(uF + vP.x * uT.x * uR + vP.y * uT.y * uU);
+  float h = d.y;
+  vec3 c = mix(uHor, uTop, pow(clamp(h, 0.0, 1.0), 0.55));
+  if (h < 0.0) c = uHor * (1.0 + h * 0.25);
+  float s = dot(d, uSun);
+  c += mix(vec3(0.0), vec3(1.0, 0.92, 0.7) * (smoothstep(0.9986, 0.9992, s) * 1.2 + pow(max(s, 0.0), 300.0) * 0.35), uDay);
+  float m = dot(d, normalize(vec3(-uSun.x, uSun.y, -uSun.z)));
+  c += (1.0 - uDay) * vec3(0.85, 0.88, 0.95) * smoothstep(0.9988, 0.9993, m);
+  vec3 q = floor(d * 260.0);
+  float st = step(0.9975, h3(q)) * smoothstep(0.02, 0.2, h) * (0.5 + 0.5 * h3(q + 3.0));
+  c += (1.0 - uDay) * st * 0.9;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+const SH_PLAIN_V = `
+attribute vec3 aPos; uniform mat4 uMVP; uniform vec3 uCam; varying float vDist; varying vec3 vW;
+void main(){ vW = aPos; vDist = length(aPos - uCam); gl_Position = uMVP * vec4(aPos, 1.0); }`;
+const SH_PLAIN_F = `
+precision mediump float;
+uniform vec4 uCol; uniform vec3 uFog; uniform vec2 uFogR; uniform float uTime; uniform float uWave;
+varying float vDist; varying vec3 vW;
+void main(){
+  vec3 c = uCol.rgb;
+  if (uWave > 0.5) c *= 0.94 + 0.06 * sin(uTime * 1.3 + vW.x * 0.7 + vW.z * 0.45) * sin(vW.z * 0.6 - uTime);
+  float f = clamp((vDist - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
+  gl_FragColor = vec4(mix(c, uFog, f * f * (3.0 - 2.0 * f)), uCol.a);
+}`;
+
+const R = {
+  gl: null, cv: null, ok: false, chunks: [], dpr: 1,
+  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true,
+  sel: null, lost: false,
+};
+function glProgram(gl, vs, fs) {
+  const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, a = {};
+  const nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < nu; i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  const na = gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES);
+  for (let i = 0; i < na; i++) { const n = gl.getActiveAttrib(p, i).name; a[n] = gl.getAttribLocation(p, n); }
+  return { p, u, a };
+}
+function glInit(canvas) {
+  R.cv = canvas;
+  const opt = { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+  const gl = canvas.getContext('webgl', opt) || canvas.getContext('experimental-webgl', opt);
+  if (!gl) return false;
+  R.gl = gl;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); R.lost = true; R.ok = false; }, false);
+  canvas.addEventListener('webglcontextrestored', () => { R.lost = false; glSetup(); for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k); R.ghostDirty = true; }, false);
+  glSetup();
+  return R.ok;
+}
+function glSetup() {
+  const gl = R.gl;
+  R.pb = glProgram(gl, SH_BLOCK_V, SH_BLOCK_F);
+  R.ps = glProgram(gl, SH_SKY_V, SH_SKY_F);
+  R.pp = glProgram(gl, SH_PLAIN_V, SH_PLAIN_F);
+  // атлас
+  const atlas = getAtlas();
+  R.avg = atlas.avg;
+  R.tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, R.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_W, ATLAS_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(atlas.data.buffer));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  R.skyBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.skyBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  R.chunks = [];
+  for (let k = 0; k < NCX * NCY * NCZ; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
+  R.planeBuf = gl.createBuffer(); R.floorBuf = gl.createBuffer(); R.selBuf = gl.createBuffer();
+  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer();
+  R.planeFor = null;
+  R.ok = true;
+}
+function glResize() {
+  if (!R.cv) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(R.cv.clientWidth * dpr)), h = Math.max(1, Math.round(R.cv.clientHeight * dpr));
+  if (R.cv.width !== w || R.cv.height !== h) { R.cv.width = w; R.cv.height = h; }
+  R.dpr = dpr;
+}
+function upload(buf, data) {
+  const gl = R.gl;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+}
+// перестроить грязные куски: ближние к камере сначала, не дольше budget мс
+function glRemesh(camPos, budget) {
+  if (!R.ok || !G.w || !G.dirty.size) return 0;
+  const gl = R.gl, t0 = now();
+  const list = [...G.dirty].map((k) => {
+    const cx = k % NCX, cz = Math.floor(k / NCX) % NCZ, cy = Math.floor(k / (NCX * NCZ));
+    const dx = cx * CS + 8 - camPos[0], dy = cy * CS + 8 - camPos[1], dz = cz * CS + 8 - camPos[2];
+    return [k, cx, cy, cz, dx * dx + dy * dy + dz * dz];
+  }).sort((a, b) => a[4] - b[4]);
+  let n = 0;
+  for (const [k, cx, cy, cz] of list) {
+    const m = meshChunk(G.w, cx, cy, cz), c = R.chunks[k];
+    if (!c.op) { c.op = gl.createBuffer(); c.bl = gl.createBuffer(); }
+    upload(c.op, m.op); c.opN = m.op.length / VSTRIDE;
+    upload(c.bl, m.bl); c.blN = m.bl.length / VSTRIDE;
+    G.dirty.delete(k); n++;
+    if (budget && now() - t0 > budget) break;
+  }
+  return n;
+}
+function unbindBlock() {
+  const gl = R.gl, a = R.pb.a;
+  gl.disableVertexAttribArray(a.aPos); gl.disableVertexAttribArray(a.aUV); gl.disableVertexAttribArray(a.aL);
+}
+function bindBlockAttribs(buf) {
+  const gl = R.gl, a = R.pb.a;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(a.aPos); gl.vertexAttribPointer(a.aPos, 3, gl.FLOAT, false, VSTRIDE * 4, 0);
+  gl.enableVertexAttribArray(a.aUV); gl.vertexAttribPointer(a.aUV, 2, gl.FLOAT, false, VSTRIDE * 4, 12);
+  gl.enableVertexAttribArray(a.aL); gl.vertexAttribPointer(a.aL, 3, gl.FLOAT, false, VSTRIDE * 4, 20);
+}
+// океан и дно вокруг мира: по четыре прямоугольника, мир внутри не закрывают
+function planeData(y) {
+  const E = 900, out = [];
+  const rect = (x0, z0, x1, z1) => out.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z0, x1, y, z1, x0, y, z1);
+  rect(-E, -E, W + E, 0); rect(-E, D, W + E, D + E); rect(-E, 0, 0, D); rect(W, 0, W + E, D);
+  return new Float32Array(out);
+}
+// «призрак» заготовки: ячейки как коробочки во весь свет
+function ghostMesh() {
+  const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf();
+  const L = 0xF0;
+  for (const [i, [id, meta, isCur]] of G.ghost) {
+    const [x, y, z] = cellXYZ(i);
+    const wid = G.w.id[i];
+    const out = !isCur ? dim : replaceable(wid) ? cur : wrong;
+    const b = BL[id];
+    if (b.shape === 'cube' || b.shape === 'liquid') {
+      const inf = out === wrong ? 0.4 : 0.15;
+      boxMesh(out, x, y, z, [-inf, -inf, -inf, 16 + inf, 16 + inf, 16 + inf], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), L);
+    } else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
+    else for (const s of shapeBoxes(null, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, L, undefined, s.uv);
+  }
+  upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
+  upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
+  upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
+  R.ghostDirty = false;
+}
+// рамка выделения: 12 рёбер тонкими брусками
+function selData(b, th) {
+  const out = [];
+  const bar = (x0, y0, z0, x1, y1, z1) => {
+    const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    const f = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]];
+    for (const q of f) for (const k of [0, 1, 2, 0, 2, 3]) out.push(...v[q[k]]);
+  };
+  const [x0, y0, z0, x1, y1, z1] = b, t = th;
+  for (const y of [y0, y1]) for (const z of [z0, z1]) bar(x0 - t, y - t, z - t, x1 + t, y + t, z + t);
+  for (const x of [x0, x1]) for (const z of [z0, z1]) bar(x - t, y0 - t, z - t, x + t, y1 + t, z + t);
+  for (const x of [x0, x1]) for (const y of [y0, y1]) bar(x - t, y - t, z0 - t, x + t, y + t, z1 + t);
+  return new Float32Array(out);
+}
+
+// плоскости видимости из матрицы
+function frustum(m) {
+  const p = [];
+  const row = (r) => [m[r], m[4 + r], m[8 + r], m[12 + r]];
+  const r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
+  for (const [a, s] of [[r0, 1], [r0, -1], [r1, 1], [r1, -1], [r2, 1], [r2, -1]]) p.push([r3[0] + s * a[0], r3[1] + s * a[1], r3[2] + s * a[2], r3[3] + s * a[3]]);
+  return p;
+}
+function boxVisible(pl, x0, y0, z0, x1, y1, z1) {
+  for (const q of pl) if (q[0] * (q[0] > 0 ? x1 : x0) + q[1] * (q[1] > 0 ? y1 : y0) + q[2] * (q[2] > 0 ? z1 : z0) + q[3] < 0) return false;
+  return true;
+}
+
+const SKY = {
+  day: { top: [0.33, 0.56, 0.95], hor: [0.76, 0.86, 0.98] },
+  night: { top: [0.012, 0.02, 0.06], hor: [0.05, 0.075, 0.15] },
+};
+// кадр. cam = {pos, yaw, pitch, fov, far}; opt = {day: 0…1 (плавно), time, sel: коробка или null, under: под водой}
+function glFrame(cam, opt) {
+  if (!R.ok || R.lost) return;
+  const gl = R.gl, w = R.cv.width, h = R.cv.height;
+  gl.viewport(0, 0, w, h);
+  const day = opt.day;
+  const mix3 = (a, b) => [lerp(a[0], b[0], day), lerp(a[1], b[1], day), lerp(a[2], b[2], day)];
+  const top = mix3(SKY.night.top, SKY.day.top), hor = mix3(SKY.night.hor, SKY.day.hor);
+  let fog = hor, fogR = [cam.fogNear, cam.fogFar];
+  if (opt.under) { fog = [0.06 * (0.3 + day), 0.16 * (0.3 + day), 0.38 * (0.3 + day)]; fogR = [1, 18]; }
+  const asp = w / h, bas = camBasis(cam.yaw, cam.pitch);
+  const P = M4.persp(cam.fov, asp, 0.05, cam.far || 1200), V = M4.view(cam.pos, bas.r, bas.u, bas.f), MVP = M4.mul(P, V);
+  R.mvp = MVP; R.bas = bas; R.asp = asp;
+  // небо
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.clearColor(fog[0], fog[1], fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (!opt.under) {
+    const ps = R.ps; gl.useProgram(ps.p);
+    gl.uniform3fv(ps.u.uR, bas.r); gl.uniform3fv(ps.u.uU, bas.u); gl.uniform3fv(ps.u.uF, bas.f);
+    const ty = Math.tan(cam.fov / 2);
+    gl.uniform2f(ps.u.uT, ty * asp, ty); gl.uniform1f(ps.u.uDay, day);
+    gl.uniform3fv(ps.u.uSun, [0.42, 0.62, -0.66]); gl.uniform3fv(ps.u.uTop, top); gl.uniform3fv(ps.u.uHor, hor);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.skyBuf);
+    gl.enableVertexAttribArray(ps.a.aP); gl.vertexAttribPointer(ps.a.aP, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(ps.a.aP);
+  }
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  // мир
+  const pb = R.pb; gl.useProgram(pb.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tex); gl.uniform1i(pb.u.uTex, 0);
+  gl.uniformMatrix4fv(pb.u.uMVP, false, MVP); gl.uniform3fv(pb.u.uCam, cam.pos); gl.uniform3f(pb.u.uOff, 0, 0, 0);
+  gl.uniform1f(pb.u.uDay, day); gl.uniform3fv(pb.u.uFog, fog); gl.uniform2fv(pb.u.uFogR, fogR);
+  gl.uniform1f(pb.u.uAlpha, 1); gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uTime, opt.time); gl.uniform4f(pb.u.uTint, 0, 0, 0, 0);
+  const pl = frustum(MVP), vis = [];
+  for (let k = 0; k < R.chunks.length; k++) {
+    const cx = k % NCX, cz = Math.floor(k / NCX) % NCZ, cy = Math.floor(k / (NCX * NCZ));
+    if (!boxVisible(pl, cx * CS, cy * CS, cz * CS, cx * CS + CS, cy * CS + CS, cz * CS + CS)) continue;
+    const c = R.chunks[k];
+    vis.push([c, cx * CS + 8, cy * CS + 8, cz * CS + 8]);
+    if (!c.opN) continue;
+    bindBlockAttribs(c.op);
+    gl.drawArrays(gl.TRIANGLES, 0, c.opN);
+  }
+  unbindBlock();
+  // дно океана и океан
+  const pp = R.pp;
+  const seaY = G.w.type === 'flat' ? FLAT_TOP + 0.55 : SEA + 0.875;
+  if (R.planeFor !== G.w.type) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type; }
+  gl.useProgram(pp.p);
+  gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform3fv(pp.u.uCam, cam.pos); gl.uniform3fv(pp.u.uFog, fog); gl.uniform2fv(pp.u.uFogR, fogR); gl.uniform1f(pp.u.uTime, opt.time);
+  const dl = 0.25 + 0.75 * day;
+  gl.uniform4f(pp.u.uCol, 0.55 * dl, 0.5 * dl, 0.38 * dl, 1); gl.uniform1f(pp.u.uWave, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.floorBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.disable(gl.CULL_FACE);
+  gl.drawArrays(gl.TRIANGLES, 0, 24);
+  // вода: сначала дальние куски
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.uniform4f(pp.u.uCol, 0.17 * dl, 0.36 * dl, 0.74 * dl, 0.82); gl.uniform1f(pp.u.uWave, 1);
+  gl.bindBuffer(gl.ARRAY_BUFFER, R.planeBuf); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 24);
+  gl.disableVertexAttribArray(pp.a.aPos);
+  gl.useProgram(pb.p);
+  gl.uniform1f(pb.u.uAlpha, 0.78); gl.uniform1f(pb.u.uWater, 1);
+  vis.sort((a, b) => {
+    const da = (a[1] - cam.pos[0]) ** 2 + (a[2] - cam.pos[1]) ** 2 + (a[3] - cam.pos[2]) ** 2;
+    const db = (b[1] - cam.pos[0]) ** 2 + (b[2] - cam.pos[1]) ** 2 + (b[3] - cam.pos[2]) ** 2;
+    return db - da;
+  });
+  for (const [c] of vis) { if (!c.blN) continue; bindBlockAttribs(c.bl); gl.drawArrays(gl.TRIANGLES, 0, c.blN); }
+  gl.uniform1f(pb.u.uWater, 0);
+  unbindBlock();
+  // призрак заготовки
+  if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN) {
+    if (R.ghostDirty) ghostMesh();
+    gl.enable(gl.CULL_FACE);
+    const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
+    gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
+    if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, 0.16); gl.uniform4f(pb.u.uTint, 0.75, 0.9, 1, 0.35); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
+    if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, 0.42 + 0.18 * pulse); gl.uniform4f(pb.u.uTint, 0.7, 0.95, 1, 0.22); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
+    if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
+    gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
+    unbindBlock();
+  }
+  // рамка выделения
+  if (opt.sel) {
+    const d = Math.hypot(opt.sel[0] - cam.pos[0], opt.sel[1] - cam.pos[1], opt.sel[2] - cam.pos[2]);
+    const data = selData(opt.sel, clamp(d * 0.0022, 0.008, 0.09));
+    upload(R.selBuf, data);
+    gl.useProgram(pp.p);
+    gl.uniform4f(pp.u.uCol, day > 0.5 ? 0.05 : 0.95, day > 0.5 ? 0.05 : 0.95, day > 0.5 ? 0.08 : 0.95, 0.7); gl.uniform1f(pp.u.uWave, 0);
+    gl.uniform2f(pp.u.uFogR, 1e5, 2e5);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.selBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, data.length / 3);
+    gl.disableVertexAttribArray(pp.a.aPos);
+  }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+}
+// луч из точки экрана (CSS-пиксели) по последнему кадру
+function screenRay(cam, sx, sy) {
+  const cw = R.cv.clientWidth, ch = R.cv.clientHeight;
+  const nx = (sx / cw) * 2 - 1, ny = 1 - (sy / ch) * 2;
+  const b = camBasis(cam.yaw, cam.pitch), ty = Math.tan(cam.fov / 2), tx = ty * (cw / ch);
+  const d = [b.f[0] + nx * tx * b.r[0] + ny * ty * b.u[0], b.f[1] + nx * tx * b.r[1] + ny * ty * b.u[1], b.f[2] + nx * tx * b.r[2] + ny * ty * b.u[2]];
+  const l = Math.hypot(d[0], d[1], d[2]);
+  return [d[0] / l, d[1] / l, d[2] / l];
+}

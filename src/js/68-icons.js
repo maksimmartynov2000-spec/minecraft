@@ -1,0 +1,93 @@
+// ===================== Значки: блоки и заготовки в изометрии (рисуются из тех же текстур) =====================
+// blockIcon(id) — data:-картинка блока для нижней панели и палитры; bpIcon(id) — заготовка для справочника.
+const ICON = { atlas: null, cache: new Map() };
+// три копии атласа: светлая (верх), средняя и тёмная (бока)
+function iconAtlas() {
+  if (ICON.atlas) return ICON.atlas;
+  const a = getAtlas(), out = [];
+  for (const k of [1, 0.8, 0.62]) {
+    const c = document.createElement('canvas'); c.width = ATLAS_W; c.height = ATLAS_H;
+    const x = c.getContext('2d'), im = x.createImageData(ATLAS_W, ATLAS_H);
+    for (let i = 0; i < a.data.length; i += 4) { im.data[i] = a.data[i] * k; im.data[i + 1] = a.data[i + 1] * k; im.data[i + 2] = a.data[i + 2] * k; im.data[i + 3] = a.data[i + 3]; }
+    x.putImageData(im, 0, 0);
+    out.push(c);
+  }
+  return (ICON.atlas = out);
+}
+const ISO_C = Math.cos(Math.PI / 6), ISO_S = 0.5;
+// точка мира → экран (y вниз): видны грани +x, +z и верх
+const isoP = (x, y, z, k, ox, oy) => [ox + (x - z) * ISO_C * k, oy + (x + z) * ISO_S * k - y * k];
+// нарисовать часть плитки (u0..u1, v0..v1 в пикселях плитки) в параллелограмм p0 (u0,v0), p1 (u1,v0), p2 (u0,v1)
+function isoQuad(g, sheet, tile, u0, v0, u1, v1, p0, p1, p2) {
+  if (tile < 0 || u1 <= u0 || v1 <= v0) return;
+  u0 = clamp(u0, 0, 16); u1 = clamp(u1, 0, 16); v0 = clamp(v0, 0, 16); v1 = clamp(v1, 0, 16);
+  if (u1 - u0 < 0.5) u1 = Math.min(16, u0 + 1), u0 = u1 - 1;
+  if (v1 - v0 < 0.5) v1 = Math.min(16, v0 + 1), v0 = v1 - 1;
+  const tx = (tile % ATLAS_COLS) * TS, ty = Math.floor(tile / ATLAS_COLS) * TS;
+  const w = u1 - u0, h = v1 - v0;
+  g.setTransform((p1[0] - p0[0]) / w, (p1[1] - p0[1]) / w, (p2[0] - p0[0]) / h, (p2[1] - p0[1]) / h, p0[0], p0[1]);
+  g.drawImage(sheet, tx + u0, ty + v0, w, h, 0, 0, w, h);
+}
+// коробка b16 = [x0,y0,z0,x1,y1,z1] в 1/16 ячейки, в точке (x,y,z); tile(f) — плитка грани; hide(f) — грань не нужна
+function isoBox(g, x, y, z, b16, tile, k, ox, oy, hide) {
+  const S = iconAtlas();
+  const [x0, y0, z0, x1, y1, z1] = b16.map((v) => v / 16);
+  const P = (a, b, c) => isoP(x + a, y + b, z + c, k, ox, oy);
+  const px = (v) => v * 16;
+  // верх
+  if (!hide || !hide(2)) isoQuad(g, S[0], tile(2), px(x0), px(z0), px(x1), px(z1), P(x0, y1, z0), P(x1, y1, z0), P(x0, y1, z1));
+  // грань +z (слева)
+  if (!hide || !hide(4)) isoQuad(g, S[1], tile(4), px(x0), 16 - px(y1), px(x1), 16 - px(y0), P(x0, y1, z1), P(x1, y1, z1), P(x0, y0, z1));
+  // грань +x (справа)
+  if (!hide || !hide(0)) isoQuad(g, S[2], tile(0), 16 - px(z1), 16 - px(y1), 16 - px(z0), 16 - px(y0), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z1));
+}
+function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
+function blockIcon(id) {
+  if (ICON.cache.has(id)) return ICON.cache.get(id);
+  const N = 96, [c, g] = iconCanvas(N), b = BL[id], S = iconAtlas();
+  const flat = (tile, x, y, w, h) => { g.setTransform(1, 0, 0, 1, 0, 0); const tx = (tile % ATLAS_COLS) * TS, ty = Math.floor(tile / ATLAS_COLS) * TS; g.drawImage(S[0], tx, ty, TS, TS, x, y, w, h); };
+  if (b.shape === 'cube' || b.shape === 'liquid') {
+    const k = 46;
+    if (b.shape === 'liquid') g.globalAlpha = 0.85;
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, N / 2, N / 2 - k * 0.5 + 4);
+  } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
+  else if (b.shape === 'door') { flat(TILE.door_top, 27, 4, 42, 44); flat(TILE.door_bottom, 27, 48, 42, 44); }
+  else if (b.shape === 'wire') { flat(TILE.wire_on, 10, 10, 76, 76); }
+  else {
+    const k = 54;
+    const boxes = shapeBoxes(null, 0, 0, 0, id, b.shape === 'lever' ? 2 | ON : b.shape === 'trapdoor' ? 0 : 2);
+    boxes.sort((p, q) => (p.b[0] + p.b[1] + p.b[2]) - (q.b[0] + q.b[1] + q.b[2]));
+    for (const s of boxes) isoBox(g, 0, 0, 0, s.b, s.tile, k, N / 2, N / 2 - k * 0.2 + 8);
+  }
+  const url = c.toDataURL();
+  ICON.cache.set(id, url);
+  return url;
+}
+// заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала
+function bpIcon(bid) {
+  const key = 'bp:' + bid;
+  if (ICON.cache.has(key)) return ICON.cache.get(key);
+  const def = BP[bid], cells = def.cells, size = def.size;
+  const N = 220, [c, g] = iconCanvas(N);
+  const map = new Map();
+  for (const q of cells) map.set(q[0] + ',' + q[1] + ',' + q[2], q);
+  const cubeAt = (x, y, z) => { const q = map.get(x + ',' + y + ',' + z); return q && T_OPAQUE[q[3]]; };
+  // масштаб: вписать ромб размера size
+  const wpx = (size[0] + size[2]) * ISO_C, hpx = (size[0] + size[2]) * ISO_S + size[1];
+  const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
+  const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
+  const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
+  for (const [x, y, z, id, meta] of list) {
+    const b = BL[id];
+    if (b.shape === 'cube' || b.shape === 'liquid') {
+      const hide = (f) => { const d = DIRS[f]; return cubeAt(x + d[0], y + d[1], z + d[2]); };
+      g.globalAlpha = b.shape === 'liquid' ? 0.75 : 1;
+      isoBox(g, x, y, z, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), k, ox, oy, hide);
+      g.globalAlpha = 1;
+    } else if (b.shape === 'cross') isoBox(g, x, y, z, [6, 0, 6, 10, 10, 10], () => TILE[b.tex.side], k, ox, oy);
+    else for (const s of shapeBoxes(null, x, y, z, id, meta)) isoBox(g, x, y, z, s.b, s.tile, k, ox, oy);
+  }
+  const url = c.toDataURL();
+  ICON.cache.set(key, url);
+  return url;
+}
