@@ -42,6 +42,20 @@ function bpMake(fn) {
         }
       }
     },
+    // стены коробкой: кольцо x0…x1 × z0…z1 на высотах y0…y1, углы — corner (если задан)
+    walls(x0, z0, x1, z1, y0, y1, key, corner) {
+      for (let y = y0; y <= y1; y++) { S.ring(x0, z0, x1, z1, y, key); if (corner) for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) S.set(x, y, z, corner); }
+    },
+    // деревце: ствол высотой h от (x, y, z), крона — шар радиуса r (oak, birch, spruce — конусом, sakura — шире)
+    tree(x, y, z, kind, h, r) {
+      const log = 'log_' + kind, lv = 'leaves_' + kind;
+      for (let k = 0; k < h; k++) S.set(x, y + k, z, log);
+      const top = y + h, R = r || 2;
+      for (let yy = top - 2; yy <= top + (kind === 'spruce' ? 3 : 1); yy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+        const rr = kind === 'spruce' ? Math.max(0.6, R - (yy - top + 2) * 0.6) : R + 0.4 - Math.abs(yy - top + 0.5) * (kind === 'sakura' ? 0.7 : 0.55);
+        if (Math.hypot(dx, dz) <= rr && !S.get(x + dx, yy, z + dz)) S.set(x + dx, yy, z + dz, lv);
+      }
+    },
     // забор по кольцу (с калиткой: [x, z, ключ, грань])
     fence(x0, z0, x1, z1, y, key, gate) {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) S.set(x, y, z, key);
@@ -452,5 +466,15 @@ const BLUEPRINTS = [
     for (let k = 0; k < 4; k++) for (const z of [1, 2]) { for (let y = 0; y < 3 - k; y++) S.set(-1 - k, y, z, 'planks_spruce'); S.st(-1 - k, 3 - k, z, 'planks_spruce', 1); }
   } },
 ];
+// разделы справочника
+const BP_SECS = [
+  { id: 'home', name: 'Дома' }, { id: 'town', name: 'Город' }, { id: 'nature', name: 'Природа и море' }, { id: 'castle', name: 'Замки' },
+  { id: 'fairy', name: 'Сказка и Восток' }, { id: 'mech', name: 'Механизмы' }, { id: 'sets', name: 'Наборы' },
+];
+const BP_SEC_V2 = { house: 'home', cabin: 'home', twostory: 'home', bridge: 'town', fountain: 'town', market: 'town', plaza: 'town', well: 'town',
+  lighthouse: 'nature', windmill: 'nature', ship: 'nature', gazebo: 'nature', garden: 'nature', veggies: 'nature', pier: 'nature',
+  tower: 'castle', pyramid: 'castle', castle: 'castle', temple: 'castle', fortwall: 'castle', bigtree: 'fairy', teahouse: 'fairy', autodoor: 'mech', lamps: 'mech' };
+for (const b of BLUEPRINTS) b.sec = BP_SEC_V2[b.id];
 const BP = {};
-for (const b of BLUEPRINTS) { b.cells = bpMake(b.make); b.size = bpSize(b.cells); BP[b.id] = b; }
+function bpIndex() { for (const b of BLUEPRINTS) if (!BP[b.id]) { b.cells = bpMake(b.make); b.size = bpSize(b.cells); BP[b.id] = b; } }
+bpIndex();

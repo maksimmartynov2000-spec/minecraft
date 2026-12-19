@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-19·3318a64e">
-<meta name="app-version" content="2">
+<meta name="app-build" content="2026-12-20·b0acbc99">
+<meta name="app-version" content="3">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -119,8 +119,14 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none}
 .cross::before,.cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.8);border-radius:1px}
 .cross::before{left:10px;top:2px;width:2px;height:18px}.cross::after{top:10px;left:2px;height:2px;width:18px}
-.joy{position:absolute;left:0;top:0;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.5);pointer-events:none}
-.joy i{position:absolute;left:40px;top:40px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.pad{position:absolute;bottom:calc(var(--safe-b) + 84px);width:112px;height:112px;border-radius:50%;background:rgba(18,22,26,.2);border:2px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:rgba(255,255,255,.75);pointer-events:auto;touch-action:none;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+#joyL{left:calc(var(--safe-l) + 12px)}
+#joyR{right:calc(var(--safe-r) + 12px)}
+.pad svg{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);fill:currentColor;pointer-events:none}
+.pad i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s ease-out;pointer-events:none}
+.pad.on{border-color:#fff;background:rgba(18,22,26,.3)}
+.pad.on i{transition:none;background:#fff}
+.game.pads .walkpad{bottom:calc(var(--safe-b) + 208px)}
 .walkpad{position:absolute;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-b) + 86px);display:grid;grid-template-columns:auto auto;grid-template-areas:"fly up" ". down";gap:10px;align-items:end;pointer-events:none}
 .walkpad [data-act="fly"]{grid-area:fly}
 .walkpad #bUp{grid-area:up}
@@ -134,9 +140,17 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .bppanel .bt small{display:block;font-size:14px;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bppanel .gb{width:44px;height:44px;border-radius:13px;background:rgba(255,255,255,.14);box-shadow:none}
 .bppanel .gb.on{background:var(--glass-on)}
+.bppanel .gb.hl-soft{color:#bfe9ff}.bppanel .gb.hl-bright{color:#3fd3ff}.bppanel .gb.hl-yellow{color:#ffd23a}.bppanel .gb.hl-outline{color:#ffd23a;box-shadow:inset 0 0 0 2px #ffd23a}
+.ghsel button{display:flex;align-items:center;gap:8px}
+.gsw{width:18px;height:18px;border-radius:5px;flex:none;display:inline-block}
+.gsw-soft{background:rgba(180,228,255,.55);box-shadow:inset 0 0 0 1px rgba(120,170,200,.6)}
+.gsw-bright{background:#3fd3ff}
+.gsw-yellow{background:#ffd23a}
+.gsw-outline{background:transparent;box-shadow:inset 0 0 0 3px #f2b800}
 .bppanel .go{min-height:44px;padding:0 14px;border-radius:13px;border:0;background:#5DB047;color:#0D140B;font-weight:700;font-size:16px;white-space:nowrap}
 .bppanel .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin-top:6px;overflow:hidden}
 .bppanel .bar i{display:block;height:100%;background:#7FD35F;border-radius:2px}
+@media (max-width:520px){ .bppanel{flex-wrap:wrap;row-gap:8px;padding:10px} .bppanel .bt{flex:1 1 100%;padding-left:4px} .bppanel .bt+*{margin-left:auto} }
 .loading{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:linear-gradient(#6FA4E6,#BFD9F5);color:#fff;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.3)}
 .spin{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin 0.9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -155,6 +169,8 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
   .g-side,.g-left,.tipb{top:calc(var(--safe-t) + 62px)}
   .walkpad{bottom:calc(var(--safe-b) + 78px)}
   .bppanel{bottom:calc(var(--safe-b) + 76px)}
+  .pad{bottom:calc(var(--safe-b) + 76px);width:104px;height:104px}
+  .game.pads .walkpad{bottom:calc(var(--safe-b) + 78px);right:calc(var(--safe-r) + 130px)}
 }
 
 /* ---------- окна (снизу на телефоне, по центру на планшете) ---------- */
@@ -175,6 +191,7 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 @media (min-width:700px) and (min-height:560px){ .grab{display:none} }
 .sheet p{margin:6px 0 14px;color:var(--muted);font-size:17px}
 .sheet p b{color:var(--ink)}
+.sheet p.note{font-size:15px;margin-top:10px}
 .row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line);width:100%;background:transparent;border-left:0;border-right:0;border-top:0;text-align:left;font-size:18px}
 .row:last-child{border-bottom:0}
 .row .ico{color:var(--acc)}
@@ -251,6 +268,10 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 .srch{position:sticky;top:-8px;z-index:2;background:var(--card);padding:6px 0 8px;margin:0 0 4px}
 .srch input{min-height:46px;font-size:17px}
 .pnone{color:var(--muted)}
+.bsec{margin:0 0 14px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.bsec::-webkit-scrollbar{display:none}
+.bsec button{flex:none;white-space:nowrap}
+.bpc[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -285,7 +306,8 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 <section class="screen game" id="game" hidden>
   <canvas id="cv" aria-label="Мир"></canvas>
   <div class="cross" id="cross" hidden></div>
-  <div class="joy" id="joy" hidden><i></i></div>
+  <div class="pad" id="joyL" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 9.8 6h4.4zM12 20.5 9.8 18h4.4zM3.5 12 6 9.8v4.4zM20.5 12 18 9.8v4.4z"/></svg><i></i></div>
+  <div class="pad" id="joyR" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.5 9.2a7.2 7.2 0 0 1 13 0M18.5 14.8a7.2 7.2 0 0 1-13 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M19.6 6.4l-.6 3.6-3.4-1.2zM4.4 17.6l.6-3.6 3.4 1.2z"/></svg><i></i></div>
   <header class="g-top">
     <button type="button" class="gb" data-act="home" aria-label="К списку миров" title="К списку миров"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="seg" role="group" aria-label="Вид">
@@ -551,10 +573,87 @@ BLOCKS.push(
   { key: 'lily', name: 'Кувшинка', shape: 'lily', tex: 'lily', cat: 'nat', rm: 'cutout', opaque: false, solid: false, mat: 'grass', attach: 'floor', on: ['water'] },
 );
 
+// ---------- с версии 3: кухня, гостиная, ванная, улица и сад, замок, восток, сказка, море, транспорт (только дописывать!) ----------
+// model — предмет из коробочек «лицом к +z» (поворачивается к meta & FMASK): [x0, y0, z0, x1, y1, z1, плитки] в шестнадцатых;
+// плитки: 'имя' — все грани, { s: бока, f: лицо, t: верх, b: низ } (null — грани нет), { x: 'имя' } — растение крестом.
+// painting: full — во всю ячейку (знамя, штора), bare — без рамки по краю (круглые вещи с прозрачным фоном).
+const YARD = { cat: 'yard', rm: 'cutout', opaque: false, solid: false };
+const PIC = { shape: 'painting', attach: 'side', mat: 'wood', ...DECOR };
+BLOCKS.push(
+  // кухня и дом — кубы с лицевой стороной
+  { key: 'stove', name: 'Плита', cat: 'decor', tex: { top: 'stove_top', side: 'enamel', bottom: 'enamel', front: 'stove_front' }, orient: 'h', mat: 'metal' },
+  { key: 'counter', name: 'Кухонная тумба', cat: 'decor', tex: { top: 'counter_top', side: 'planks_birch', bottom: 'planks_birch', front: 'cabinet_front' }, orient: 'h', mat: 'wood' },
+  { key: 'sink', name: 'Мойка', cat: 'decor', tex: { top: 'sink_top', side: 'planks_birch', bottom: 'planks_birch', front: 'cabinet_front' }, orient: 'h', mat: 'wood' },
+  { key: 'fridge', name: 'Холодильник', cat: 'decor', tex: { top: 'enamel', side: 'enamel', bottom: 'enamel', front: 'fridge_front' }, orient: 'h', mat: 'metal' },
+  { key: 'fireplace', name: 'Камин', cat: 'decor', tex: { top: 'bricks', side: 'bricks', bottom: 'bricks', front: 'fireplace' }, orient: 'h', light: 13, mat: 'stone' },
+  { key: 'crate', name: 'Ящик', cat: 'decor', tex: 'crate', mat: 'wood' },
+  { key: 'wicker', name: 'Плетёная корзина', cat: 'yard', tex: 'wicker', mat: 'wood' },
+  { key: 'mushroom_cap', name: 'Шляпка гриба', cat: 'nat', tex: 'mushroom_cap', mat: 'wool' },
+  { key: 'mushroom_stem', name: 'Ножка гриба', cat: 'nat', tex: 'mushroom_stem', mat: 'wool' },
+  { key: 'hedge', name: 'Живая изгородь', cat: 'yard', tex: 'hedge', mat: 'grass' },
+  { key: 'paving', name: 'Брусчатка', cat: 'yard', tex: 'paving', mat: 'stone' },
+  { key: 'road', name: 'Асфальт', cat: 'yard', tex: 'road', mat: 'stone' },
+  // на стену
+  { key: 'clock', name: 'Часы', tex: 'clock', bare: true, ...PIC },
+  { key: 'mirror', name: 'Зеркало', tex: 'mirror', ...PIC, mat: 'glass' },
+  { key: 'painting_4', name: 'Картина: кот', tex: 'painting_4', ...PIC },
+  { key: 'curtain_red', name: 'Штора', tex: 'curtain_red', full: true, ...PIC, mat: 'wool' },
+  { key: 'banner_red', name: 'Знамя: красное', tex: 'banner_red', full: true, ...PIC, mat: 'wool' },
+  { key: 'banner_blue', name: 'Знамя: синее', tex: 'banner_blue', full: true, ...PIC, mat: 'wool' },
+  { key: 'sign_cafe', name: 'Вывеска: кафе', tex: 'sign_cafe', ...PIC, cat: 'yard' },
+  { key: 'sign_bread', name: 'Вывеска: пекарня', tex: 'sign_bread', ...PIC, cat: 'yard' },
+  { key: 'sign_flowers', name: 'Вывеска: цветы', tex: 'sign_flowers', ...PIC, cat: 'yard' },
+  { key: 'lifebuoy', name: 'Спасательный круг', tex: 'lifebuoy', bare: true, ...PIC, cat: 'yard' },
+  { key: 'anchor', name: 'Якорь', tex: 'anchor', bare: true, ...PIC, cat: 'yard', mat: 'metal' },
+  { key: 'wheel', name: 'Колесо', tex: 'wheel', bare: true, ...PIC, cat: 'yard' },
+  // на пол — плоские
+  { key: 'tatami', name: 'Татами', shape: 'carpet', tex: 'tatami', attach: 'floor', mat: 'wool', ...DECOR },
+  { key: 'rug', name: 'Ковёр с узором', shape: 'carpet', tex: 'rug', attach: 'floor', mat: 'wool', ...DECOR },
+  { key: 'rail', name: 'Рельсы', shape: 'carpet', tex: 'rail', attach: 'floor', mat: 'metal', ...YARD },
+  { key: 'shoji', name: 'Сёдзи', shape: 'pane', tex: 'shoji', mat: 'wood', ...DECOR, coll: true },
+  // мебель
+  { key: 'sofa_blue', name: 'Диван: синий', orient: 'h', coll: true, mat: 'wool', ...DECOR, model: [[0, 0, 0, 16, 4, 16, 'planks_dark'], [0, 4, 0, 16, 8, 16, 'wool_blue'], [0, 8, 0, 16, 16, 4, 'wool_blue']] },
+  { key: 'sofa_gray', name: 'Диван: серый', orient: 'h', coll: true, mat: 'wool', ...DECOR, model: [[0, 0, 0, 16, 4, 16, 'planks_dark'], [0, 4, 0, 16, 8, 16, 'wool_lightgray'], [0, 8, 0, 16, 16, 4, 'wool_lightgray']] },
+  { key: 'armchair', name: 'Кресло', orient: 'h', coll: true, mat: 'wool', ...DECOR, model: [[1, 0, 1, 15, 4, 15, 'planks_dark'], [1, 4, 1, 15, 8, 15, 'wool_red'], [1, 8, 1, 15, 16, 5, 'wool_red'], [1, 8, 5, 4, 12, 15, 'wool_red'], [12, 8, 5, 15, 12, 15, 'wool_red']] },
+  { key: 'tv', name: 'Телевизор', orient: 'h', attach: 'floor', mat: 'metal', ...DECOR, model: [[5, 0, 5, 11, 1, 11, 'tv_frame'], [7, 1, 7, 9, 3, 9, 'tv_frame'], [0, 3, 7, 16, 13, 9, { s: 'tv_frame', f: 'tv_screen' }]] },
+  { key: 'piano', name: 'Пианино', orient: 'h', coll: true, mat: 'wood', ...DECOR, model: [[0, 0, 1, 16, 16, 8, 'lacquer'], [0, 7, 8, 16, 9, 13, { s: 'lacquer', t: 'piano_keys' }], [1, 0, 10, 3, 7, 12, 'lacquer'], [13, 0, 10, 15, 7, 12, 'lacquer']] },
+  { key: 'clock_tall', name: 'Напольные часы', orient: 'h', coll: true, mat: 'wood', ...DECOR, model: [[3, 0, 4, 13, 16, 12, { s: 'planks_dark', f: 'clock_tall' }]] },
+  { key: 'shelf_books', name: 'Полка с книгами', attach: 'side', mat: 'wood', ...DECOR, model: [[0, 5, 0, 16, 6, 8, 'planks_dark'], [1, 6, 0, 15, 14, 6, { s: 'books', t: 'planks_oak' }]] },
+  { key: 'floorlamp', name: 'Торшер', cat: 'mech', attach: 'floor', light: 14, mat: 'metal', rm: 'cutout', opaque: false, solid: false, model: [[5, 0, 5, 11, 1, 11, 'darkiron'], [7.5, 1, 7.5, 8.5, 10, 8.5, 'darkiron'], [4, 10, 4, 12, 16, 12, 'lampshade']] },
+  { key: 'vase_blue', name: 'Ваза с букетом', attach: 'floor', mat: 'glass', ...DECOR, model: [[5, 0, 5, 11, 8, 11, { s: 'vase_blue', t: 'dirt' }], [{ x: 'bouquet' }, 3, 6, 3, 13, 16, 13]] },
+  { key: 'vase_white', name: 'Ваза с тюльпанами', attach: 'floor', mat: 'glass', ...DECOR, model: [[5, 0, 5, 11, 10, 11, { s: 'vase_white', t: 'dirt' }], [{ x: 'tulip' }, 4, 8, 4, 12, 16, 12]] },
+  { key: 'cake', name: 'Торт', attach: 'floor', mat: 'wool', ...DECOR, model: [[3, 0, 3, 13, 6, 13, { s: 'cake_side', t: 'cake_top', b: 'cake_side' }]] },
+  // ванная
+  { key: 'bathtub', name: 'Ванна', coll: true, mat: 'stone', ...DECOR, model: [[0, 0, 0, 16, 2, 16, 'porcelain'], [0, 2, 0, 16, 10, 2, 'porcelain'], [0, 2, 14, 16, 10, 16, 'porcelain'], [0, 2, 2, 2, 10, 14, 'porcelain'], [14, 2, 2, 16, 10, 14, 'porcelain'], [2, 2, 2, 14, 8, 14, { s: null, t: 'water', b: null }]] },
+  { key: 'basin', name: 'Умывальник', orient: 'h', coll: true, mat: 'stone', ...DECOR, model: [[6, 0, 6, 10, 9, 10, 'porcelain'], [2, 9, 3, 14, 13, 15, { s: 'porcelain', t: 'sink_top' }], [7, 13, 3, 9, 16, 6, 'iron']] },
+  // улица и сад
+  { key: 'bench', name: 'Скамейка', orient: 'h', coll: true, mat: 'wood', ...YARD, model: [[1, 0, 4, 3, 6, 12, 'darkiron'], [13, 0, 4, 15, 6, 12, 'darkiron'], [0, 6, 4, 16, 8, 13, 'planks_oak'], [0, 8, 3, 16, 15, 5, 'planks_oak']] },
+  { key: 'planter_red', name: 'Клумба: тюльпаны', coll: true, mat: 'wood', ...YARD, model: [[0, 0, 0, 16, 8, 16, { s: 'planks_spruce', t: 'dirt' }], [{ x: 'tulip' }, 1, 8, 1, 8, 15, 8], [{ x: 'tulip' }, 8, 8, 8, 15, 15, 15], [{ x: 'tulip' }, 8, 8, 1, 15, 14, 8], [{ x: 'tulip' }, 1, 8, 8, 8, 14, 15]] },
+  { key: 'planter_mix', name: 'Клумба: цветы', coll: true, mat: 'stone', ...YARD, model: [[0, 0, 0, 16, 8, 16, { s: 'bricks', t: 'dirt' }], [{ x: 'daisy' }, 1, 8, 1, 8, 15, 8], [{ x: 'cornflower' }, 8, 8, 8, 15, 15, 15], [{ x: 'peony' }, 8, 8, 1, 15, 14, 8], [{ x: 'flower_yellow' }, 1, 8, 8, 8, 14, 15]] },
+  { key: 'swing', name: 'Качели', attach: 'ceil', mat: 'wood', ...YARD, model: [[{ x: 'chain' }, 1, 6, 6, 3, 16, 10], [{ x: 'chain' }, 13, 6, 6, 15, 16, 10], [1, 5, 4, 15, 6.5, 12, 'planks_oak']] },
+  { key: 'grill', name: 'Мангал', light: 9, coll: true, mat: 'metal', ...YARD, model: [[2, 0, 2, 4, 8, 4, 'darkiron'], [12, 0, 2, 14, 8, 4, 'darkiron'], [2, 0, 12, 4, 8, 14, 'darkiron'], [12, 0, 12, 14, 8, 14, 'darkiron'], [1, 8, 1, 15, 13, 15, { s: 'darkiron', t: 'coals' }]] },
+  { key: 'umbrella_red', name: 'Зонт: красный', attach: 'floor', mat: 'wool', ...YARD, model: [[7.5, 0, 7.5, 8.5, 14, 8.5, 'iron'], [0, 14, 0, 16, 15, 16, 'awning_red'], [5, 15, 5, 11, 16, 11, 'awning_red']] },
+  { key: 'umbrella_blue', name: 'Зонт: синий', attach: 'floor', mat: 'wool', ...YARD, model: [[7.5, 0, 7.5, 8.5, 14, 8.5, 'iron'], [0, 14, 0, 16, 15, 16, 'awning_blue'], [5, 15, 5, 11, 16, 11, 'awning_blue']] },
+  { key: 'awning_red', name: 'Маркиза: красная', attach: 'side', mat: 'wool', ...YARD, model: [[0, 13, 0, 16, 15, 16, 'awning_red'], [0, 9, 14, 16, 13, 16, 'awning_red']] },
+  { key: 'awning_blue', name: 'Маркиза: синяя', attach: 'side', mat: 'wool', ...YARD, model: [[0, 13, 0, 16, 15, 16, 'awning_blue'], [0, 9, 14, 16, 13, 16, 'awning_blue']] },
+  { key: 'mailbox', name: 'Почтовый ящик', orient: 'h', attach: 'floor', mat: 'metal', ...YARD, model: [[7, 0, 7, 9, 8, 9, 'planks_dark'], [4, 8, 3, 12, 14, 13, 'mailbox']] },
+  { key: 'bin', name: 'Урна', attach: 'floor', coll: true, mat: 'metal', ...YARD, model: [[4, 0, 4, 12, 12, 12, { s: 'bin', t: 'darkiron' }]] },
+  { key: 'flag', name: 'Флаг', orient: 'h', attach: 'floor', mat: 'wool', ...YARD, model: [[7, 0, 7, 9, 16, 9, 'iron'], [9, 8, 7.5, 16, 15, 8.5, 'flag_cloth']] },
+  // замок и сказка
+  { key: 'anvil', name: 'Наковальня', orient: 'h', coll: true, mat: 'metal', ...DECOR, model: [[3, 0, 4, 13, 3, 12, 'darkiron'], [5, 3, 6, 11, 7, 10, 'darkiron'], [1, 7, 4, 15, 11, 12, 'darkiron']] },
+  { key: 'cauldron', name: 'Котёл', light: 7, coll: true, mat: 'metal', ...DECOR, model: [[2, 0, 2, 4, 2, 4, 'darkiron'], [12, 0, 2, 14, 2, 4, 'darkiron'], [2, 0, 12, 4, 2, 14, 'darkiron'], [12, 0, 12, 14, 2, 14, 'darkiron'], [1, 2, 1, 15, 12, 15, { s: 'darkiron', t: 'brew' }]] },
+  // восток
+  { key: 'paper_lantern', name: 'Бумажный фонарик', shape: 'lantern', lt: 'paper_lantern', attach: 'hang', light: 13, mat: 'wool', ...LAMP },
+  { key: 'bonsai', name: 'Бонсай', shape: 'pot', plant: 'bonsai', attach: 'floor', mat: 'stone', ...DECOR },
+  { key: 'toro', name: 'Каменный фонарь', attach: 'floor', light: 12, coll: true, mat: 'stone', ...LAMP, model: [[3, 0, 3, 13, 2, 13, 'toro'], [6, 2, 6, 10, 8, 10, 'toro'], [4, 8, 4, 12, 12, 12, { s: 'toro_light', t: 'toro' }], [2, 12, 2, 14, 14, 14, 'toro'], [6, 14, 6, 10, 16, 10, 'toro']] },
+);
+CATS.splice(5, 0, { id: 'yard', name: 'Улица, сад и праздник' });
+
 // значения по умолчанию
 const BL = BLOCKS.map((b, i) => {
   const d = Object.assign({ id: i, shape: 'cube', rm: 'solid', opaque: true, solid: true, filter: 0, light: 0, mat: 'stone' }, b);
   if (i === 0) { d.opaque = false; d.solid = false; }
+  if (d.model && !b.shape) d.shape = 'model'; // мебель и декор из коробочек (30-mesh.js, modelBoxes)
   if (d.base && !d.tex) d.tex = b.base; // формы берут текстуру своего материала (ниже заменится на объект)
   if (d.tex && typeof d.tex === 'string') d.tex = { top: d.tex, side: d.tex, bottom: d.tex };
   if (d.texOn && typeof d.texOn === 'string') d.texOn = { top: d.texOn, side: d.texOn, bottom: d.texOn };
@@ -1079,6 +1178,279 @@ Object.assign(TEX, {
   },
 });
 WOOL.forEach(([k], i) => { TEX['concrete_' + k] = (t, r) => { const C = hex(CONCRETE[i]); fill(t, (x, y) => [mulc(C, 0.97 + r() * 0.05)]); }; });
+// ---------- с версии 3: кухня, гостиная, сад, замок, восток, сказка, море, транспорт ----------
+// рамка и заливка: f(x, y) → цвет или null (прозрачно)
+function sign(t, r, pic) {
+  planks(t, r, '#a5733a', '#7a5228');
+  fill(t, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? [hex('#4a3016')] : null));
+  fill(t, (x, y) => { const c = x > 1 && x < 14 && y > 1 && y < 14 ? pic(x, y) : null; return c ? [c] : null; });
+}
+function cloth(t, r, base, emblem) {
+  const C = hex(base);
+  fill(t, (x, y) => {
+    if (y === 0) return [hex('#3a2a1a')];
+    const e = emblem && emblem(x, y);
+    if (e) return [e];
+    return [mulc(C, (x % 3 === 0 ? 0.93 : 1) * (0.95 + r() * 0.07))];
+  });
+}
+Object.assign(TEX, {
+  enamel(t, r) { metal(t, r, '#e6e9ea', '#ffffff', '#b9bfc2', 0); },
+  stove_top(t, r) {
+    TEX.enamel(t, r);
+    const D0 = hex('#2c2f33'), R = hex('#5a5f66');
+    for (const [cx, cy] of [[4.5, 4.5], [11, 4.5], [4.5, 11], [11, 11]]) fill(t, (x, y) => { const d = Math.hypot(x - cx, y - cy); return d < 3 ? [d > 2.2 ? R : D0] : null; });
+  },
+  stove_front(t, r) {
+    TEX.enamel(t, r);
+    const D0 = hex('#2c2f33'), G = hex('#5b4630'), K = hex('#c8ccd0');
+    fill(t, (x, y) => {
+      if (y === 2 && x % 4 === 2) return [D0];
+      if (y >= 5 && y <= 13 && x >= 2 && x <= 13) return [x === 2 || x === 13 || y === 5 || y === 13 ? D0 : y === 6 ? K : mixc(G, hex('#f0a040'), y > 10 ? 0.4 : 0.1)];
+      return null;
+    });
+  },
+  counter_top(t, r) { const A = hex('#dcd6cc'), n = vnoise(r, 4); fill(t, (x, y) => [mulc(r() < 0.06 ? hex('#a8a096') : A, 0.94 + n(x, y) * 0.08)]); },
+  cabinet_front(t, r) {
+    planks(t, r, '#d9c7a2', '#b39f78');
+    const F = hex('#8a7552'), K = hex('#5a5f66');
+    fill(t, (x, y) => {
+      if (y < 3) return [mulc(hex('#dcd6cc'), 0.95 + r() * 0.05)];
+      if (x === 0 || x === 15 || y === 15 || x === 7 || x === 8 || y === 3) return [F];
+      if ((x === 5 || x === 10) && y > 5 && y < 9) return [K];
+      return null;
+    });
+  },
+  sink_top(t, r) {
+    TEX.counter_top(t, r);
+    const S = hex('#c0c6cc'), D0 = hex('#8a9096');
+    fill(t, (x, y) => {
+      if (x >= 2 && x <= 13 && y >= 4 && y <= 13) return [x === 2 || y === 4 ? D0 : (x === 8 && y === 9) ? hex('#3a3f44') : mulc(S, 0.95 + r() * 0.06)];
+      if (x >= 7 && x <= 8 && y >= 1 && y <= 3) return [hex('#9aa0a6')];
+      return null;
+    });
+  },
+  fridge_front(t, r) {
+    metal(t, r, '#e8eef0', '#ffffff', '#b7c0c4', 0);
+    fill(t, (x, y) => (y === 5 ? [hex('#9aa4a8')] : (x === 13 && (y === 2 || y === 3 || (y >= 7 && y <= 11))) ? [hex('#8a9296')] : null));
+  },
+  crate(t, r) {
+    planks(t, r, '#b08850', '#7a5a30');
+    const F = hex('#6a4a24');
+    fill(t, (x, y) => (x < 2 || y < 2 || x > 13 || y > 13 || Math.abs(x - y) < 1.2 ? [mulc(F, 0.9 + r() * 0.2)] : null));
+  },
+  wicker(t, r) {
+    const A = hex('#c49a5a'), D0 = hex('#8a6430');
+    fill(t, (x, y) => { const w = ((x >> 1) + (y >> 2)) & 1; return [mulc((x + (y >> 2)) % 2 ? A : D0, (w ? 1.05 : 0.92) * (0.94 + r() * 0.1))]; });
+  },
+  mushroom_cap(t, r) {
+    const C = hex('#c8281c'), W0 = hex('#f6f0e6');
+    const sp = [[3, 3, 2], [11, 4, 2.3], [7, 10, 2.5], [13, 12, 1.6], [2, 12, 1.4]];
+    fill(t, (x, y) => [sp.some(([a, b, d]) => Math.hypot(x - a, y - b) < d) ? mulc(W0, 0.95 + r() * 0.05) : mulc(C, 0.92 + r() * 0.12)]);
+  },
+  mushroom_stem(t, r) { const A = hex('#e8dcc4'); fill(t, (x, y) => [mulc(A, (x % 5 === 0 ? 0.9 : 1) * (0.94 + r() * 0.08))]); },
+  hedge(t, r) {
+    const n = vnoise(r, 4), P = ['#2b5e22', '#356e29', '#447f32', '#548f3c'].map(hex);
+    fill(t, (x, y) => [mulc(P[Math.floor(clamp(n(x, y) * 0.6 + r() * 0.5, 0, 0.999) * 4)], 0.92 + r() * 0.12)]);
+  },
+  paving(t, r) {
+    const A = ['#9a948a', '#aaa498', '#8a857c'].map(hex), M = hex('#6c675f'), col = {};
+    fill(t, (x, y) => {
+      if (x % 8 === 0 || y % 8 === 0) return [mulc(M, 0.9 + r() * 0.15)];
+      const k = (x >> 3) + ':' + (y >> 3);
+      if (!col[k]) col[k] = A[Math.floor(r() * 3)];
+      return [mulc(col[k], 0.92 + r() * 0.12)];
+    });
+  },
+  road(t, r) { const A = hex('#3b3d40'); fill(t, (x, y) => [mulc(A, r() < 0.08 ? 1.35 : 0.9 + r() * 0.16)]); },
+  fireplace(t, r) {
+    bricksT(t, r, ['#8a3a26', '#9c4630', '#7a3220'], '#5a4a40');
+    fill(t, (x, y) => {
+      if (x < 3 || x > 12 || y < 5) return null;
+      if (y > 12 && (x + y) % 3 === 0) return [hex('#4a2a14')];
+      const f = clamp((15 - y) / 9 - Math.abs(x - 7.5) / 9 + r() * 0.25, 0, 1);
+      return [f > 0.55 ? mixc(hex('#ffb030'), hex('#fff2a0'), f - 0.5) : f > 0.25 ? hex('#e05a18') : hex('#1c1410')];
+    });
+  },
+  clock(t, r) {
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 7.6) return [[0, 0, 0], 0];
+      if (d > 6.4) return [mulc(hex('#7a5228'), 0.9 + r() * 0.2)];
+      if (d > 4.6 && (Math.round(Math.atan2(y - 7.5, x - 7.5) / (Math.PI / 6) * 100) % 100 === 0)) return [hex('#2a2a2a')];
+      if ((x === 7 || x === 8) && y >= 3 && y <= 8) return [hex('#2a2a2a')];
+      if (y === 8 && x >= 8 && x <= 11) return [hex('#2a2a2a')];
+      return [mulc(hex('#f4ecd8'), 0.97 + r() * 0.04)];
+    });
+  },
+  clock_tall(t, r) {
+    planks(t, r, '#6a4426', '#4a2e18');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 4.5);
+      if (d < 3.6) return [d > 2.9 ? hex('#d8b25a') : (x === 7 && y >= 2 && y <= 4) || (y === 4 && x >= 7 && x <= 9) ? hex('#222222') : hex('#f4ecd8')];
+      if (x >= 5 && x <= 10 && y >= 9 && y <= 14) return [x === 5 || x === 10 || y === 9 || y === 14 ? hex('#3a2414') : (x === 7 || x === 8) && y < 12 ? hex('#c8a050') : Math.hypot(x - 7.5, y - 12.5) < 1.4 ? hex('#d8b25a') : hex('#2a1a10')];
+      return null;
+    });
+  },
+  mirror(t, r) {
+    fill(t, (x, y) => {
+      if (x === 0 || y === 0 || x === 15 || y === 15) return [hex('#c8a050')];
+      const k = (x + y) % 9 < 2 && x > 2 && y > 2 ? 0.25 : 0;
+      return [mixc(mixc(hex('#a8c4d4'), hex('#e6f2f8'), y / 15), [255, 255, 255], k)];
+    });
+  },
+  sign_cafe(t, r) {
+    sign(t, r, (x, y) => {
+      if (y >= 7 && y <= 12 && x >= 3 && x <= 9) return y === 12 ? hex('#d8d0c0') : hex('#f4f0e8');
+      if ((x === 10 || x === 11) && y >= 8 && y <= 10 && !(x === 10 && y === 9)) return hex('#f4f0e8');
+      if (y === 13 && x >= 2 && x <= 11) return hex('#f4f0e8');
+      if ((x === 5 || x === 7) && y >= 3 && y <= 5 && (x + y) % 2 === 0) return hex('#e8e0d0');
+      return null;
+    });
+  },
+  sign_bread(t, r) {
+    sign(t, r, (x, y) => {
+      const d = Math.hypot((x - 7.5) / 5.5, (y - 8.5) / 3.4);
+      if (d < 1) return (x === 5 || x === 8 || x === 11) && y < 9 ? hex('#f4d49a') : mixc(hex('#e09a40'), hex('#b8682a'), d);
+      return null;
+    });
+  },
+  sign_flowers(t, r) {
+    sign(t, r, (x, y) => {
+      for (const [cx, cy, c] of [[5, 6, '#e8506a'], [10, 5, '#f6d43c'], [8, 9, '#ffffff']]) if (Math.hypot(x - cx, y - cy) < 1.9) return Math.hypot(x - cx, y - cy) < 0.8 ? hex('#f2c22a') : hex(c);
+      if (y >= 10 && (x === 5 || x === 10 || x === 8)) return hex('#3d7a26');
+      return null;
+    });
+  },
+  banner_red(t, r) { cloth(t, r, '#a8241e', (x, y) => (Math.abs(x - 7.5) + Math.abs(y - 8) < 4 ? hex('#e8c050') : y > 13 && (x + y) % 3 === 0 ? hex('#7a1814') : null)); },
+  banner_blue(t, r) { cloth(t, r, '#2a3a9a', (x, y) => ((x >= 6 && x <= 9 && y >= 3 && y <= 13) || (y >= 6 && y <= 8 && x >= 3 && x <= 12) ? hex('#f0f0f0') : null)); },
+  curtain_red(t, r) { const A = hex('#9c2a2a'); fill(t, (x, y) => [mulc(A, (y === 0 ? 0.6 : 0.82 + 0.18 * Math.abs(Math.sin(x * 0.8))) * (0.96 + r() * 0.06))]); },
+  lifebuoy(t, r) {
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 7.4 || d < 3.6) return [[0, 0, 0], 0];
+      const a = Math.atan2(y - 7.5, x - 7.5) + Math.PI;
+      return [mulc(Math.floor(a / (Math.PI / 2) + 0.5) % 2 ? hex('#f4f4f4') : hex('#e2401c'), d > 6.5 || d < 4.3 ? 0.85 : 1)];
+    });
+  },
+  anchor(t, r) {
+    const A = hex('#3c4148'), H = hex('#6a717a');
+    fill(t, (x, y) => {
+      const ring = Math.abs(Math.hypot(x - 7.5, y - 2.5) - 1.6) < 0.7;
+      const shaft = (x === 7 || x === 8) && y >= 3 && y <= 13;
+      const bar = y === 5 && x >= 4 && x <= 11;
+      const arc = y >= 9 && Math.abs(Math.hypot(x - 7.5, y - 7) - 6) < 0.9 && y <= 14;
+      const tip = (y === 9 || y === 10) && (x === 1 || x === 2 || x === 13 || x === 14);
+      return ring || shaft || bar || arc || tip ? [x < 8 ? H : A] : [[0, 0, 0], 0];
+    });
+  },
+  wheel(t, r) {
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5), a = Math.atan2(y - 7.5, x - 7.5);
+      if (d > 7.6) return [[0, 0, 0], 0];
+      if (d > 6.2) return [mulc(hex('#4a2e18'), 0.9 + r() * 0.2)];
+      if (d < 1.8) return [hex('#3a3f44')];
+      if (Math.abs(Math.sin(a * 4)) < 0.22) return [mulc(hex('#8a6038'), 0.95 + r() * 0.1)];
+      return [[0, 0, 0], 0];
+    });
+  },
+  painting_4(t, r) {
+    painting(t, r, (x, y) => {
+      if (y > 9) return (x + y) % 4 === 0 ? hex('#c0a070') : hex('#a07a4a');
+      const cat = Math.hypot((x - 8) / 3.5, (y - 8) / 2.6) < 1 || Math.hypot(x - 10, y - 5) < 2 || ((x === 9 || x === 11) && y === 2) || (x === 5 && y >= 6 && y <= 9);
+      if (cat) return (x === 10 && y === 5) ? hex('#7ad070') : hex('#f0a040');
+      return mixc(hex('#3a5a7a'), hex('#6a8aaa'), y / 10);
+    });
+  },
+  tatami(t, r) {
+    const A = hex('#b8b878'), L = hex('#cccc8c'), E = hex('#3a4a2a');
+    fill(t, (x, y) => [x === 0 || x === 15 ? E : mulc(y % 2 ? A : L, 0.95 + r() * 0.08)]);
+  },
+  rail(t, r) {
+    const S = hex('#6a4a2a'), M = hex('#8a9096');
+    fill(t, (x, y) => {
+      if (x === 3 || x === 12) return [mulc(M, 1.1)];
+      if (x === 4 || x === 11) return [mulc(M, 0.8)];
+      if (y % 4 < 2 && x >= 1 && x <= 14) return [mulc(S, 0.9 + r() * 0.2)];
+      return [[0, 0, 0], 0];
+    });
+  },
+  rug(t, r) {
+    fill(t, (x, y) => {
+      const e = Math.min(x, y, 15 - x, 15 - y);
+      if (e === 0) return [hex('#e8d8b0')];
+      if (e === 1) return [hex('#7a1a1a')];
+      if (Math.abs(x - 7.5) + Math.abs(y - 7.5) < 4) return [hex((x + y) % 2 ? '#e8c060' : '#2a4a7a')];
+      return [mulc(hex(e === 2 ? '#2a4a7a' : '#a8282a'), 0.94 + r() * 0.08)];
+    });
+  },
+  shoji(t, r) {
+    const F = hex('#6a4426'), P = hex('#f2ecd8');
+    fill(t, (x, y) => [x === 0 || x === 15 || y === 0 || y === 15 || x === 5 || x === 10 || y === 4 || y === 8 || y === 12 ? mulc(F, 0.9 + r() * 0.15) : mulc(P, 0.97 + r() * 0.04), (x === 0 || x === 15 || y === 0 || y === 15 || x === 5 || x === 10 || y % 4 === 0) ? 255 : 235]);
+  },
+  tv_screen(t, r) {
+    fill(t, (x, y) => {
+      if (x === 0 || y === 0 || x === 15 || y === 15) return [hex('#1a1c1f')];
+      const sky = mixc(hex('#3a6ab0'), hex('#8ac0e8'), y / 12);
+      if (y > 9) return [hex(x % 5 === 0 ? '#3a7a2a' : '#4c8a2a')];
+      if (Math.hypot(x - 11, y - 4) < 1.8) return [hex('#ffe070')];
+      return [mulc(sky, 0.96 + r() * 0.06)];
+    });
+  },
+  tv_frame(t, r) { const A = hex('#25282c'); fill(t, (x, y) => [mulc(A, 0.92 + r() * 0.14)]); },
+  porcelain(t, r) { const A = hex('#f2f4f4'); fill(t, (x, y) => [mulc(A, (y === 0 ? 1 : 0.94) + r() * 0.05)]); },
+  books(t, r) {
+    const C = ['#8a2a22', '#2a4a7a', '#3a6a2a', '#c8a040', '#5a2a6a', '#2a6a6a', '#7a4a2a'].map(hex);
+    let x = 0;
+    while (x < 16) {
+      const w = 1 + Math.floor(r() * 2), h = 9 + Math.floor(r() * 6), c = C[Math.floor(r() * C.length)];
+      for (let i = 0; i < w && x < 16; i++, x++) for (let y = 16 - h; y < 16; y++) put(t, x, y, mulc(c, (y === 16 - h + 2 || y === 13 ? 0.7 : 1) * (0.95 + r() * 0.06)));
+    }
+  },
+  vase_blue(t, r) { const A = hex('#2a5aa8'), W0 = hex('#f0f4f8'); fill(t, (x, y) => [((y === 4 || y === 10) || (y > 5 && y < 9 && (x + y) % 4 === 0)) ? W0 : mulc(A, (x < 3 ? 1.12 : 0.95) + r() * 0.05)]); },
+  vase_white(t, r) { const A = hex('#eee8dc'); fill(t, (x, y) => [mulc(y === 3 ? hex('#c8a050') : A, (x < 3 ? 1.04 : 0.93) + r() * 0.05)]); },
+  bouquet(t, r) {
+    const S = hex('#3d7a26');
+    for (const [x0, h] of [[4, 10], [7, 13], [10, 11], [12, 8], [6, 7]]) for (let i = 0; i < h; i++) put(t, x0 + (i > h - 3 ? 0 : 0), 15 - i, S);
+    for (const [cx, cy, c] of [[4, 5, '#ea5b8c'], [7, 2, '#f6d43c'], [10, 4, '#ffffff'], [12, 7, '#4a7fe0'], [6, 8, '#f2a6c8']]) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (Math.abs(dx) + Math.abs(dy) < 2) put(t, cx + dx, cy + dy, dx || dy ? hex(c) : hex('#f2c22a'));
+    }
+  },
+  awning_red(t, r) { fill(t, (x, y) => [mulc(hex((x >> 2) % 2 ? '#f4f0e8' : '#c8302a'), 0.94 + r() * 0.08)]); },
+  awning_blue(t, r) { fill(t, (x, y) => [mulc(hex((x >> 2) % 2 ? '#f4f0e8' : '#2a6ab0'), 0.94 + r() * 0.08)]); },
+  mailbox(t, r) { metal(t, r, '#c8302a', '#e85a4a', '#8a1a14', 0); fill(t, (x, y) => (y >= 5 && y <= 6 && x >= 3 && x <= 12 ? [hex('#2a1a1a')] : null)); },
+  darkiron(t, r) { metal(t, r, '#3c4046', '#5a6068', '#23262a', 0.02); },
+  brew(t, r) { const A = hex('#5ac83a'), H = hex('#b8f080'); fill(t, (x, y) => [r() < 0.1 ? H : mulc(A, 0.88 + 0.12 * Math.sin(x * 0.9 + y * 0.6))]); },
+  paper_lantern(t, r) {
+    const A = hex('#e0402a'), H = hex('#ffb070');
+    fill(t, (x, y) => [y < 2 || y > 13 ? hex('#2a2a2a') : mulc(mixc(A, H, clamp(1 - Math.abs(x - 7.5) / 8, 0, 1) * 0.6), y % 3 === 0 ? 0.85 : 1)]);
+  },
+  bonsai(t, r) {
+    const T0 = hex('#6a4426'), L = ['#2f6a24', '#4f9236', '#3f7f2c'].map(hex);
+    for (let i = 0; i < 9; i++) { put(t, 7 + (i > 4 ? 1 : 0) - (i > 7 ? 2 : 0), 15 - i, T0); put(t, 8 + (i > 4 ? 1 : 0) - (i > 7 ? 2 : 0), 15 - i, mulc(T0, 0.8)); }
+    for (const [cx, cy, rr] of [[5, 6, 3], [11, 5, 2.6], [8, 3, 2.4]]) fill(t, (x, y) => (Math.hypot((x - cx) / 1.3, y - cy) < rr * 0.75 ? [L[Math.floor(r() * 3)]] : null));
+  },
+  flag_cloth(t, r) { fill(t, (x, y) => [mulc(hex(y < 5 ? '#f4f4f4' : y < 11 ? '#2a6ab0' : '#c8302a'), 0.94 + r() * 0.08)]); },
+  lampshade(t, r) { const A = hex('#f2dca0'); fill(t, (x, y) => [mulc(A, (y % 4 === 0 ? 0.88 : 1) * (0.95 + r() * 0.06))]); },
+  piano_keys(t, r) {
+    fill(t, (x, y) => {
+      if (y < 6) return [hex('#18181a')];
+      if (y < 11 && [1, 3, 6, 8, 10, 13, 15].includes(x)) return [hex('#101012')];
+      return [x % 2 ? hex('#f0f0ee') : hex('#d8d8d4')];
+    });
+  },
+  lacquer(t, r) { const A = hex('#1c1c20'); fill(t, (x, y) => [mulc(A, (x + y) % 11 === 0 ? 2.4 : 0.92 + r() * 0.14)]); },
+  cake_side(t, r) { fill(t, (x, y) => [y < 3 ? hex('#fbf4ec') : y === 7 || y === 8 ? hex('#e05a7a') : mulc(hex('#c88a50'), 0.92 + r() * 0.1)]); },
+  cake_top(t, r) {
+    fill(t, (x, y) => [mulc(hex('#fbf4ec'), 0.96 + r() * 0.05)]);
+    for (const [x, y] of [[4, 4], [11, 5], [7, 8], [3, 11], [12, 11], [8, 13]]) put(t, x, y, hex('#d8283a'));
+  },
+  coals(t, r) { fill(t, (x, y) => [r() < 0.35 ? mixc(hex('#ff7a20'), hex('#ffd060'), r()) : mulc(hex('#2a2220'), 0.8 + r() * 0.4)]); },
+  toro(t, r) { const A = hex('#9a968c'), n = vnoise(r, 4); fill(t, (x, y) => [mulc(r() < 0.07 ? hex('#5f823a') : A, 0.88 + n(x, y) * 0.16)]); },
+  toro_light(t, r) { TEX.toro(t, r); fill(t, (x, y) => (x >= 4 && x <= 11 && y >= 4 && y <= 11 ? [mixc(hex('#ffcf6a'), hex('#fff3c0'), 1 - Math.hypot(x - 7.5, y - 7.5) / 5)] : null)); },
+  bin(t, r) { metal(t, r, '#5a7a5a', '#7a9a7a', '#3a5a3a', 0); fill(t, (x, y) => (x % 4 === 1 && y > 2 && y < 14 ? [hex('#3a5a3a')] : null)); },
+  stone_dark(t, r) { const A = hex('#5a5a5e'), n = vnoise(r, 4); fill(t, (x, y) => [mulc(A, 0.85 + n(x, y) * 0.2 + r() * 0.06)]); },
+});
 function bricksT(t, r, pal, mortar) {
   const P = pal.map(hex), M = hex(mortar), col = {};
   fill(t, (x, y) => {
@@ -1216,18 +1588,26 @@ const getAtlas = () => ATLAS || (ATLAS = buildAtlas());
 
 /* ===== js/15-world.js ===== */
 // ===================== Мир: блоки, генерация, упаковка =====================
-// Мир 96 × 64 × 96 (x, y — высота, z). Ячейка i = x + W·(z + D·y).
+// Мир W × 64 × D (x, y — высота, z): обычный 96 × 96 или большой 160 × 160 (выбирается при создании).
+// Ячейка i = x + W·(z + D·y). Размер открытого мира — общий для всего кода (setWorldSize).
 // В каждой ячейке: id — блок, meta — состояние (05-blocks.js), light — свет: небо (старшие 4 бита) и лампы (младшие 4).
-const W = 96, H = 64, D = 96, CS = 16;
-const NCX = W / CS, NCY = H / CS, NCZ = D / CS;
+const H = 64, CS = 16, NCY = H / CS;
+const WORLD_SIZES = [96, 160];
+let W = 96, D = 96, NCX = W / CS, NCZ = D / CS;
+function setWorldSize(n) {
+  n = WORLD_SIZES.includes(n) ? n : 96;
+  W = D = n; NCX = W / CS; NCZ = D / CS;
+  return n;
+}
 const SEA = 19;          // вода острова — до y = 19 включительно
 const FLAT_TOP = 19;     // трава плоского участка — y = 19
 const idx = (x, y, z) => x + W * (z + D * y);
 const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
 
-function makeWorld(type, seed) {
+function makeWorld(type, seed, size) {
+  const n = setWorldSize(size || 96);
   return {
-    type, seed: seed >>> 0,
+    type, seed: seed >>> 0, size: n,
     id: new Uint8Array(W * H * D),
     meta: new Uint8Array(W * H * D),
     light: new Uint8Array(W * H * D),
@@ -1300,22 +1680,79 @@ function genIsland(w) {
     }
     for (let y = h + 1; y <= SEA; y++) rawSet(w, x, y, z, B.water);
   }
-  // деревья, трава и цветы
-  // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить
-  const trees = [], forest = noise2(s + 13, 20);
-  const free = (x, z) => trees.every((t) => Math.abs(t[0] - x) + Math.abs(t[1] - z) > 5);
+  // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить.
+  // На склонах повыше — ели, в низинах — дубы и берёзы, кое-где — рощица сакур. Цветы — пятнами (шум «луг»).
+  const trees = [], forest = noise2(s + 13, 20), sak = noise2(s + 29, 26), meadow = noise2(s + 41, 9), kind = noise2(s + 53, 12);
+  const free = (x, z, d) => trees.every((t) => Math.abs(t[0] - x) + Math.abs(t[1] - z) > d);
+  const FLOWERS = [B.flower_red, B.flower_yellow, B.tulip, B.cornflower, B.daisy, B.peony];
+  const nearWater = (x, y, z) => [0, 1, 4, 5].some((f) => getId(w, x + DIRS[f][0], y, z + DIRS[f][2]) === B.water);
   for (let z = 3; z < D - 3; z++) for (let x = 3; x < W - 3; x++) {
-    const h = hmap[x + z * W];
-    if (getId(w, x, h, z) !== B.grass) continue;
+    const h = hmap[x + z * W], top = getId(w, x, h, z);
     const q = r();
-    const fq = forest(x, z) > 0.58 ? 0.03 : 0.0015;
-    if (q < fq && h < 33 && free(x, z)) { trees.push([x, z]); growTree(w, x, h + 1, z, r() < 0.35 ? 'birch' : 'oak', r); }
-    else if (q < 0.15) rawSet(w, x, h + 1, z, B.tallgrass);
-    else if (q < 0.165) rawSet(w, x, h + 1, z, r() < 0.5 ? B.flower_red : B.flower_yellow);
+    const shore = h >= SEA + 1 && h <= SEA + 2 && nearWater(x, SEA, z);
+    if (shore && (top === B.sand || top === B.grass) && q < 0.2) { rawSet(w, x, h + 1, z, B.reeds); continue; }
+    if (top !== B.grass) continue;
+    const fo = forest(x, z), sk = sak(x, z) > 0.64 && h < 28;
+    const fq = sk ? 0.02 : fo > 0.58 ? 0.03 : 0.0015;
+    if (q < fq && h < 36 && free(x, z, sk ? 6 : 5)) {
+      trees.push([x, z]);
+      const t = sk ? 'sakura' : h >= 27 ? (r() < 0.8 ? 'spruce' : 'oak') : (r() < 0.35 ? 'birch' : h >= 23 && r() < 0.3 ? 'spruce' : 'oak');
+      growTree(w, x, h + 1, z, t, r);
+      continue;
+    }
+    const m = meadow(x, z);
+    if (m > 0.7 && q < 0.3) { rawSet(w, x, h + 1, z, FLOWERS[Math.floor(kind(x, z) * 5.99)]); continue; }
+    if (q < 0.14) rawSet(w, x, h + 1, z, B.tallgrass);
+    else if (q < 0.155) rawSet(w, x, h + 1, z, FLOWERS[Math.floor(r() * FLOWERS.length)]);
+    else if (q < 0.163) rawSet(w, x, h + 1, z, fo > 0.5 ? B.bush : B.bush_flower);
+    else if (q < 0.166 && fo > 0.55) rawSet(w, x, h + 1, z, r() < 0.5 ? B.mushroom_red : B.mushroom_brown);
+    else if (q < 0.1675 && fo < 0.4) rawSet(w, x, h + 1, z, B.pumpkin);
+  }
+  // кувшинки — на мелкой воде у берега
+  for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) {
+    const h = hmap[x + z * W];
+    if (h >= SEA - 2 && h < SEA && getId(w, x, SEA + 1, z) === 0 && r() < 0.06) rawSet(w, x, SEA + 1, z, B.lily);
   }
 }
 function growTree(w, x, y, z, kind, r) {
-  const B = BID, log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : B.leaves_oak;
+  const B = BID;
+  const set = (X, Y, Z, id) => { if (inb(X, Y, Z) && getId(w, X, Y, Z) === 0) rawSet(w, X, Y, Z, id); };
+  if (kind === 'spruce') {
+    // ель — конусом: широкие ярусы снизу, острая макушка
+    const hgt = 7 + Math.floor(r() * 4), top = y + hgt;
+    for (let yy = y + 2; yy <= top; yy++) {
+      const k = top - yy, rad = k === 0 ? 0 : k < 2 ? 1 : (k % 2 ? 2 : 1) + (k > 5 ? 1 : 0);
+      for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+        if (Math.abs(dx) + Math.abs(dz) > rad + (rad > 1 ? 1 : 0)) continue;
+        set(x + dx, yy, z + dz, B.leaves_spruce);
+      }
+    }
+    set(x, top + 1, z, B.leaves_spruce);
+    for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, B.log_spruce);
+    rawSet(w, x, y - 1, z, B.dirt);
+    return;
+  }
+  if (kind === 'sakura') {
+    // сакура — невысокий ствол и широкая плоская крона
+    const hgt = 4 + Math.floor(r() * 2), top = y + hgt;
+    for (let yy = top - 1; yy <= top + 1; yy++) {
+      const rad = yy === top + 1 ? 2 : 3;
+      for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+        const d = Math.hypot(dx, dz);
+        if (d > rad + 0.3 || (d > rad - 0.7 && r() < 0.4)) continue;
+        set(x + dx, yy, z + dz, B.leaves_sakura);
+      }
+    }
+    for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, B.log_sakura);
+    rawSet(w, x, y - 1, z, B.dirt);
+    // опавшие лепестки — розовые ковры под кроной
+    for (let k = 0; k < 4; k++) {
+      const X = x + Math.floor(r() * 5) - 2, Z = z + Math.floor(r() * 5) - 2;
+      if (getId(w, X, y - 1, Z) === B.grass && getId(w, X, y, Z) === 0) rawSet(w, X, y, Z, B.carpet_pink);
+    }
+    return;
+  }
+  const log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : B.leaves_oak;
   const hgt = (kind === 'birch' ? 5 : 4) + Math.floor(r() * 3);
   const top = y + hgt;
   for (let yy = top - 3; yy <= top; yy++) {
@@ -1323,16 +1760,15 @@ function growTree(w, x, y, z, kind, r) {
     for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
       if (Math.abs(dx) === rad && Math.abs(dz) === rad && (yy === top || r() < 0.5)) continue;
       if (yy === top && rad === 1 && dx !== 0 && dz !== 0) continue;
-      const X = x + dx, Z = z + dz;
-      if (inb(X, yy, Z) && getId(w, X, yy, Z) === 0) rawSet(w, X, yy, Z, lv);
+      set(x + dx, yy, z + dz, lv);
     }
   }
   for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, log);
   rawSet(w, x, y - 1, z, B.dirt);
 }
 
-function genWorld(type, seed) {
-  const w = makeWorld(type, seed);
+function genWorld(type, seed, size) {
+  const w = makeWorld(type, seed, size);
   if (type === 'flat') genFlat(w); else genIsland(w);
   return w;
 }
@@ -1383,12 +1819,12 @@ function packWorld(w) {
   out.set(a, 8); out.set(b, 8 + a.length);
   return out;
 }
-function unpackWorld(bytes, type, seed) {
+function unpackWorld(bytes, type, seed, size) {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   if (bytes.length < 8 || bytes[0] !== 83 || bytes[1] !== 72 || bytes[2] !== 84 || bytes[3] !== 49) throw new Error('это не мир «Шахты»');
   const la = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
   if (8 + la > bytes.length) throw new Error('обрыв данных');
-  const w = makeWorld(type, seed);
+  const w = makeWorld(type, seed, size);
   w.id = rleDecode(bytes.subarray(8, 8 + la), W * H * D);
   w.meta = rleDecode(bytes.subarray(8 + la), W * H * D);
   for (let i = 0; i < w.id.length; i++) if (w.id[i] >= NBLOCKS) { w.id[i] = 0; w.meta[i] = 0; } // неизвестный блок (из будущей версии) — воздух
@@ -1849,8 +2285,8 @@ function shapeBoxes2(w, x, y, z, id, meta) {
     }
     case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: one('ladder') }];
     case 'painting': {
-      const a = meta & FMASK, pic = TILE[b.tex.side];
-      return [{ b: orientBox([1, 0, 1, 15, 1, 15], a), tile: (g) => (g === a ? pic : T.planks_dark), skip: a ^ 1 }];
+      const a = meta & FMASK, pic = TILE[b.tex.side], e = b.full ? 0 : 1;
+      return [{ b: orientBox([e, 0, e, 16 - e, 1, 16 - e], a), tile: (g) => (g === a ? pic : b.bare ? -1 : b.full ? pic : T.planks_dark), skip: a ^ 1 }];
     }
     case 'carpet': return [B([0, 0, 0, 16, 1, 16])];
     case 'table': {
@@ -1882,6 +2318,9 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       return out;
     }
     case 'lantern': {
+      if (b.lt) return (meta & FMASK) === 3
+        ? [{ b: [4, 2, 4, 12, 11, 12], tile: one(b.lt) }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }]
+        : [{ b: [4, 0, 4, 12, 9, 12], tile: one(b.lt) }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
       if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one('lantern') }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
       return [{ b: [5, 0, 5, 11, 8, 11], tile: one('lantern') }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
     }
@@ -1907,8 +2346,23 @@ function shapeBoxes2(w, x, y, z, id, meta) {
     ];
     case 'bush': return [B([1, 0, 1, 15, 14, 15])];
     case 'lily': return [{ b: [0, -1.8, 0, 16, -1.6, 16], tile: (g) => (g === 2 || g === 3 ? T.lily : -1) }];
-    default: return [];
+    default: return b.model ? modelBoxes(b, f) : [];
   }
+}
+// предмет версии 3 из описания model (05-blocks.js): коробки «лицом к +z» поворачиваются к f
+function modelBoxes(b, f) {
+  if (!b._mt) b._mt = b.model.map((m) => {
+    if (typeof m[0] === 'object') return { cross: m.slice(1), name: m[0].x };
+    const sp = m[6], o = typeof sp === 'string' ? { s: sp, f: sp, t: sp, b: sp } : Object.assign({}, sp);
+    for (const k of ['f', 't', 'b']) if (!(k in o)) o[k] = o.s;
+    return { box: m.slice(0, 6), o };
+  });
+  return b._mt.map((m) => {
+    if (m.cross) return { cross: rotBox(m.cross, f), tile: one(m.name) };
+    const n = (k) => (m.o[k] ? TILE[m.o[k]] : -1);
+    const ts = n('s'), tf = n('f'), tt = n('t'), tb = n('b');
+    return { b: rotBox(m.box, f), tile: (g) => (g === 2 ? tt : g === 3 ? tb : g === f ? tf : ts) };
+  });
 }
 // твёрдые коробочки для ходьбы (в шестнадцатых): у забора и ограды — во всю высоту, открытая калитка — проходима
 function collShape(w, x, y, z, id, meta) {
@@ -2196,6 +2650,20 @@ function bpMake(fn) {
           if (x !== a0 && x !== a1 && z !== b0 && z !== b1) continue;
           S.st(x, yy, z, mat, x === a0 ? 1 : x === a1 ? 0 : z === b0 ? 5 : 4);
         }
+      }
+    },
+    // стены коробкой: кольцо x0…x1 × z0…z1 на высотах y0…y1, углы — corner (если задан)
+    walls(x0, z0, x1, z1, y0, y1, key, corner) {
+      for (let y = y0; y <= y1; y++) { S.ring(x0, z0, x1, z1, y, key); if (corner) for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) S.set(x, y, z, corner); }
+    },
+    // деревце: ствол высотой h от (x, y, z), крона — шар радиуса r (oak, birch, spruce — конусом, sakura — шире)
+    tree(x, y, z, kind, h, r) {
+      const log = 'log_' + kind, lv = 'leaves_' + kind;
+      for (let k = 0; k < h; k++) S.set(x, y + k, z, log);
+      const top = y + h, R = r || 2;
+      for (let yy = top - 2; yy <= top + (kind === 'spruce' ? 3 : 1); yy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+        const rr = kind === 'spruce' ? Math.max(0.6, R - (yy - top + 2) * 0.6) : R + 0.4 - Math.abs(yy - top + 0.5) * (kind === 'sakura' ? 0.7 : 0.55);
+        if (Math.hypot(dx, dz) <= rr && !S.get(x + dx, yy, z + dz)) S.set(x + dx, yy, z + dz, lv);
       }
     },
     // забор по кольцу (с калиткой: [x, z, ключ, грань])
@@ -2608,8 +3076,835 @@ const BLUEPRINTS = [
     for (let k = 0; k < 4; k++) for (const z of [1, 2]) { for (let y = 0; y < 3 - k; y++) S.set(-1 - k, y, z, 'planks_spruce'); S.st(-1 - k, 3 - k, z, 'planks_spruce', 1); }
   } },
 ];
+// разделы справочника
+const BP_SECS = [
+  { id: 'home', name: 'Дома' }, { id: 'town', name: 'Город' }, { id: 'nature', name: 'Природа и море' }, { id: 'castle', name: 'Замки' },
+  { id: 'fairy', name: 'Сказка и Восток' }, { id: 'mech', name: 'Механизмы' }, { id: 'sets', name: 'Наборы' },
+];
+const BP_SEC_V2 = { house: 'home', cabin: 'home', twostory: 'home', bridge: 'town', fountain: 'town', market: 'town', plaza: 'town', well: 'town',
+  lighthouse: 'nature', windmill: 'nature', ship: 'nature', gazebo: 'nature', garden: 'nature', veggies: 'nature', pier: 'nature',
+  tower: 'castle', pyramid: 'castle', castle: 'castle', temple: 'castle', fortwall: 'castle', bigtree: 'fairy', teahouse: 'fairy', autodoor: 'mech', lamps: 'mech' };
+for (const b of BLUEPRINTS) b.sec = BP_SEC_V2[b.id];
 const BP = {};
-for (const b of BLUEPRINTS) { b.cells = bpMake(b.make); b.size = bpSize(b.cells); BP[b.id] = b; }
+function bpIndex() { for (const b of BLUEPRINTS) if (!BP[b.id]) { b.cells = bpMake(b.make); b.size = bpSize(b.cells); BP[b.id] = b; } }
+bpIndex();
+
+/* ===== js/41-bp3.js ===== */
+// ===================== Заготовки версии 3 =====================
+// Те же правила, что в 40-bp.js: перёд — сторона −z (z = 0), дверь смотрит наружу (5); растения — на своей траве;
+// мелочь «на пол» (ваза, телевизор, торт) — на столе, тумбе или целом блоке заготовки; висящий свет — под своим потолком.
+// sec — раздел справочника (BP_SECS), set: true — маленький набор.
+const FLW = ['tulip', 'daisy', 'cornflower', 'peony', 'flower_red', 'flower_yellow'];
+BLUEPRINTS.push(
+  // ---------- Наборы ----------
+  { id: 'set_bench', sec: 'sets', name: 'Скамейка с фонарём', note: 'Скамейка, фонарь, урна и клумбы на брусчатке', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 2, 'paving');
+    S.set(2, 1, 1, 'bench', 5); S.set(3, 1, 1, 'bench', 5); S.set(4, 1, 1, 'bench', 5);
+    S.set(1, 1, 1, 'streetlamp'); S.set(5, 1, 1, 'bin');
+    S.set(0, 1, 1, 'planter_red'); S.set(6, 1, 1, 'planter_mix');
+  } },
+  { id: 'set_kitchen', sec: 'sets', name: 'Кухонный уголок', note: 'Плита, мойка, тумбы, холодильник, стол на двоих', make: (S) => {
+    S.box(0, 0, 0, 5, 0, 4, 'marble_tiles');
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 5; x++) S.set(x, y, 4, 'planks_birch');
+    S.set(0, 1, 3, 'fridge', 5); S.set(0, 2, 3, 'fridge', 5);
+    S.set(1, 1, 3, 'counter', 5); S.set(2, 1, 3, 'sink', 5); S.set(3, 1, 3, 'stove', 5); S.set(4, 1, 3, 'counter', 5); S.set(5, 1, 3, 'counter', 5);
+    S.set(5, 2, 3, 'vase_white'); S.set(1, 2, 3, 'cake');
+    S.set(2, 3, 3, 'clock', 5); S.set(4, 3, 3, 'shelf_books', 5);
+    S.set(3, 1, 1, 'table'); S.set(3, 2, 1, 'candles'); S.set(2, 1, 1, 'chair', 0); S.set(4, 1, 1, 'chair', 1);
+  } },
+  { id: 'set_living', sec: 'sets', name: 'Гостиная', note: 'Диваны, кресло, телевизор, торшер и ковёр', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 5, 'planks_oak');
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 6; x++) S.set(x, y, 5, 'planks_oak');
+    for (let z = 1; z <= 3; z++) for (let x = 2; x <= 4; x++) S.set(x, 1, z, 'rug');
+    S.set(2, 1, 4, 'sofa_blue', 5); S.set(3, 1, 4, 'sofa_blue', 5); S.set(4, 1, 4, 'sofa_blue', 5);
+    S.set(6, 1, 2, 'armchair', 1); S.set(6, 1, 4, 'floorlamp');
+    S.set(3, 1, 0, 'table'); S.set(3, 2, 0, 'tv', 4);
+    S.set(0, 1, 4, 'bookshelf'); S.set(0, 2, 4, 'bookshelf'); S.set(0, 1, 3, 'pot_fern');
+    S.set(3, 3, 4, 'painting_4', 5); S.set(5, 3, 4, 'clock', 5);
+  } },
+  { id: 'set_bath', sec: 'sets', name: 'Ванная', note: 'Ванна, умывальник с зеркалом, плитка и коврик', make: (S) => {
+    S.box(0, 0, 0, 4, 0, 3, 'marble_tiles');
+    for (let y = 1; y <= 3; y++) { for (let x = 0; x <= 4; x++) S.set(x, y, 3, 'quartz'); for (let z = 0; z <= 2; z++) S.set(0, y, z, 'quartz'); }
+    S.set(1, 1, 1, 'bathtub'); S.set(1, 1, 2, 'bathtub');
+    S.set(3, 1, 2, 'basin', 5); S.set(3, 2, 2, 'mirror', 5);
+    S.set(2, 1, 1, 'carpet_lightblue'); S.set(4, 1, 0, 'barrel'); S.set(4, 2, 0, 'candles'); S.set(4, 1, 2, 'pot_fern');
+  } },
+  { id: 'set_bedroom', sec: 'sets', name: 'Спальня', note: 'Кровать, шкаф, тумбочка со свечами, полка и картина', make: (S) => {
+    S.box(0, 0, 0, 5, 0, 4, 'planks_dark');
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 5; x++) S.set(x, y, 4, 'planks_spruce');
+    S.bed(2, 1, 2, 'bed_blue', 5); S.bed(3, 1, 2, 'bed_blue', 5);
+    S.set(1, 1, 3, 'table'); S.set(1, 2, 3, 'candles'); S.set(4, 1, 3, 'table'); S.set(4, 2, 3, 'vase_blue');
+    S.set(5, 1, 3, 'wardrobe', 5); S.set(5, 2, 3, 'wardrobe', 5);
+    S.set(2, 3, 3, 'painting_1', 5); S.set(3, 3, 3, 'shelf_books', 5);
+    for (let x = 1; x <= 4; x++) S.set(x, 1, 0, 'carpet_lightblue');
+  } },
+  { id: 'set_flowerbed', sec: 'sets', name: 'Клумба', note: 'Круглая клумба: цветы кольцами и куст в середине', make: (S) => {
+    S.disk(3, 3, 3.3, 0, 'grass');
+    S.ring(1, 1, 5, 5, 0, 'grass');
+    S.set(3, 1, 3, 'bush_flower');
+    let n = 0;
+    for (let z = 0; z <= 6; z++) for (let x = 0; x <= 6; x++) {
+      const q = S.get(x, 0, z); if (!q || (x === 3 && z === 3)) continue;
+      const d = Math.hypot(x - 3, z - 3);
+      S.set(x, 1, z, d < 1.6 ? 'peony' : d < 2.6 ? FLW[n++ % 2 ? 0 : 4] : FLW[1 + (n++ % 2) * 4 % 6]);
+    }
+    for (const [x, z] of [[-1, 3], [7, 3]]) S.set(x, 0, z, 'planter_mix');
+  } },
+  { id: 'set_bbq', sec: 'sets', name: 'Мангал во дворе', note: 'Мангал, стол под зонтом, скамейки и фонарь', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 4, 'paving');
+    S.set(1, 1, 3, 'grill');
+    S.set(4, 1, 2, 'table'); S.set(4, 2, 2, 'umbrella_red');
+    S.set(4, 1, 1, 'bench', 4); S.set(4, 1, 3, 'bench', 5); S.set(5, 1, 1, 'bench', 4); S.set(5, 1, 3, 'bench', 5);
+    S.set(0, 1, 0, 'fence_oak'); S.set(0, 2, 0, 'lantern', 2);
+    S.set(6, 1, 4, 'barrel'); S.set(0, 1, 4, 'crate');
+  } },
+  { id: 'set_cafetable', sec: 'sets', name: 'Столик кафе', note: 'Два столика с зонтами и стульями, клумба', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 2, 'paving');
+    for (const [x, u] of [[1, 'umbrella_blue'], [5, 'umbrella_red']]) {
+      S.set(x, 1, 1, 'table'); S.set(x, 2, 1, u); S.set(x - 1, 1, 1, 'chair', 0); S.set(x + 1, 1, 1, 'chair', 1);
+    }
+    S.set(3, 1, 2, 'planter_red'); S.set(3, 1, 0, 'streetlamp');
+  } },
+  { id: 'set_swing', sec: 'sets', name: 'Качели', note: 'Две качели на бревенчатой раме над песком', make: (S) => {
+    S.box(0, 0, 0, 4, 0, 2, 'sand');
+    for (const x of [0, 4]) for (let y = 1; y <= 4; y++) S.set(x, y, 1, 'log_oak');
+    for (let x = 0; x <= 4; x++) S.set(x, 5, 1, 'log_oak');
+    S.set(1, 4, 1, 'swing'); S.set(3, 4, 1, 'swing');
+  } },
+  { id: 'set_mailbox', sec: 'sets', name: 'Калитка с почтовым ящиком', note: 'Забор, калитка, почтовый ящик и цветы', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 1, 'grass');
+    for (let x = 0; x <= 8; x++) if (x !== 4) S.set(x, 1, 1, 'fence_oak');
+    S.set(4, 1, 1, 'gate_oak', 5);
+    S.set(3, 2, 1, 'lantern', 2); S.set(5, 2, 1, 'lantern', 2);
+    S.set(6, 1, 0, 'mailbox', 5);
+    S.set(1, 1, 0, 'tulip'); S.set(2, 1, 0, 'daisy'); S.set(7, 1, 0, 'peony'); S.set(8, 1, 0, 'cornflower');
+    S.set(4, 0, 0, 'gravel'); S.set(4, 0, 1, 'gravel');
+  } },
+  { id: 'set_woodpile', sec: 'sets', name: 'Поленница', note: 'Дрова под навесом, ящики, бочки и сено', make: (S) => {
+    S.box(0, 0, 0, 5, 0, 2, 'gravel');
+    for (let x = 0; x <= 5; x++) for (let y = 1; y <= 2; y++) S.set(x, y, 2, 'log_oak');
+    for (const x of [0, 5]) S.set(x, 3, 2, 'log_oak');
+    for (let x = 0; x <= 5; x++) { S.sl(x, 4, 2, 'planks_spruce'); S.sl(x, 4, 1, 'planks_spruce'); }
+    for (const x of [0, 5]) { S.set(x, 1, 1, 'fence_spruce'); S.set(x, 2, 1, 'fence_spruce'); S.set(x, 3, 1, 'fence_spruce'); }
+    S.set(1, 1, 0, 'crate'); S.set(1, 2, 0, 'crate'); S.set(2, 1, 0, 'barrel'); S.set(4, 1, 0, 'hay');
+  } },
+  { id: 'set_road', sec: 'sets', name: 'Кусок улицы', note: 'Асфальт, тротуары, фонари, скамейка и урны', make: (S) => {
+    for (let x = 0; x <= 10; x++) { for (let z = 2; z <= 4; z++) S.set(x, 0, z, 'road'); S.set(x, 0, 0, 'paving'); S.set(x, 0, 1, 'paving'); S.set(x, 0, 5, 'paving'); S.set(x, 0, 6, 'paving'); }
+    for (let x = 0; x <= 10; x += 2) S.set(x, 0, 3, 'concrete_white');
+    for (const x of [0, 5, 10]) { S.set(x, 1, 1, 'streetlamp'); S.set(x, 1, 5, 'streetlamp'); }
+    S.set(2, 1, 0, 'bench', 4); S.set(3, 1, 0, 'bench', 4); S.set(7, 1, 6, 'bench', 5); S.set(8, 1, 6, 'bench', 5);
+    S.set(4, 1, 0, 'bin'); S.set(6, 1, 6, 'bin');
+  } },
+  { id: 'set_fireplace', sec: 'sets', name: 'Камин с креслами', note: 'Камин с трубой, два кресла, ковёр и часы', make: (S) => {
+    S.box(0, 0, 0, 4, 0, 4, 'planks_dark');
+    for (let y = 1; y <= 4; y++) for (let x = 0; x <= 4; x++) S.set(x, y, 4, 'bricks');
+    S.set(2, 1, 3, 'fireplace', 5); S.set(1, 1, 3, 'bricks'); S.set(3, 1, 3, 'bricks');
+    S.sl(1, 2, 3, 'bricks', true); S.sl(2, 2, 3, 'bricks', true); S.sl(3, 2, 3, 'bricks', true);
+    S.set(1, 3, 3, 'candles'); S.set(3, 3, 3, 'vase_blue'); S.set(2, 3, 3, 'clock', 5);
+    for (let y = 5; y <= 6; y++) S.set(2, y, 4, 'bricks');
+    S.set(1, 1, 1, 'armchair', 4); S.set(3, 1, 1, 'armchair', 4);
+    S.set(2, 1, 1, 'rug'); S.set(2, 1, 2, 'rug');
+  } },
+  { id: 'set_music', sec: 'sets', name: 'Музыкальный уголок', note: 'Пианино, стул, торшер, ваза и картина', make: (S) => {
+    S.box(0, 0, 0, 4, 0, 3, 'planks_birch');
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 4; x++) S.set(x, y, 3, 'planks_birch');
+    S.set(1, 1, 2, 'piano', 5); S.set(2, 1, 2, 'piano', 5); S.set(1, 1, 0, 'chair', 4);
+    S.set(4, 1, 2, 'floorlamp'); S.set(0, 1, 2, 'table'); S.set(0, 2, 2, 'vase_blue');
+    S.set(2, 3, 2, 'painting_3', 5); S.set(3, 1, 1, 'rug'); S.set(3, 1, 0, 'rug');
+  } },
+  { id: 'set_camp', sec: 'sets', name: 'Привал', note: 'Палатка, котелок на огне, брёвна-сиденья и фонарь', make: (S) => {
+    S.box(0, 0, 0, 7, 0, 5, 'grass');
+    for (let z = 2; z <= 5; z++) { S.set(1, 1, z, 'wool_green'); S.set(4, 1, z, 'wool_green'); S.set(2, 2, z, 'wool_green'); S.set(3, 2, z, 'wool_green'); }
+    for (let z = 3; z <= 5; z++) { S.set(2, 1, z, 'carpet_brown'); S.set(3, 1, z, 'carpet_brown'); }
+    S.set(6, 0, 1, 'cobble'); S.set(6, 1, 1, 'cauldron');
+    S.set(5, 1, 0, 'log_spruce'); S.set(7, 1, 2, 'log_spruce');
+    S.set(0, 1, 0, 'fence_spruce'); S.set(0, 2, 0, 'lantern', 2);
+    S.set(7, 1, 5, 'mushroom_red'); S.set(6, 1, 5, 'tallgrass'); S.set(0, 1, 5, 'bush');
+  } },
+  { id: 'set_stall', sec: 'sets', name: 'Лоток с фруктами', note: 'Прилавок под полосатой крышей, ящики и тыквы', make: (S) => {
+    S.box(0, 0, 0, 4, 0, 2, 'paving');
+    for (const [x, z] of [[0, 0], [4, 0], [0, 2], [4, 2]]) for (let y = 1; y <= 3; y++) S.set(x, y, z, 'fence_dark');
+    for (let z = 0; z <= 2; z++) for (let x = 0; x <= 4; x++) S.set(x, 4, z, x % 2 ? 'wool_white' : 'wool_red');
+    S.set(1, 1, 0, 'counter', 5); S.set(2, 1, 0, 'counter', 5); S.set(3, 1, 0, 'counter', 5);
+    S.set(1, 2, 0, 'pumpkin'); S.set(3, 2, 0, 'vase_white'); S.set(2, 2, 0, 'cake');
+    S.set(1, 1, 2, 'crate'); S.set(3, 1, 2, 'crate'); S.set(2, 1, 2, 'barrel');
+    S.set(2, 3, 1, 'lantern', 3);
+  } },
+  { id: 'set_flags', sec: 'sets', name: 'Флаги у входа', note: 'Три флага на высоких флагштоках и клумбы', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 1, 'marble_tiles');
+    for (const x of [1, 3, 5]) { for (let y = 1; y <= 3; y++) S.set(x, y, 1, 'fence_dark'); S.set(x, 4, 1, 'flag', 0); }
+    S.set(0, 1, 1, 'planter_mix'); S.set(2, 1, 1, 'planter_red'); S.set(4, 1, 1, 'planter_red'); S.set(6, 1, 1, 'planter_mix');
+  } },
+  { id: 'set_signpost', sec: 'sets', name: 'Столб с вывесками', note: 'Столб с тремя вывесками и фонарём', make: (S) => {
+    S.set(1, 0, 1, 'cobble');
+    for (let y = 1; y <= 4; y++) S.set(1, y, 1, 'log_spruce');
+    S.set(1, 2, 0, 'sign_cafe', 5); S.set(0, 3, 1, 'sign_bread', 1); S.set(2, 3, 1, 'sign_flowers', 0);
+    S.set(1, 5, 1, 'lantern', 2);
+    S.set(0, 0, 0, 'grass'); S.set(0, 1, 0, 'daisy'); S.set(2, 0, 2, 'grass'); S.set(2, 1, 2, 'tulip');
+  } },
+  { id: 'set_zen', sec: 'sets', name: 'Восточная дорожка', note: 'Гравий, каменные фонари, бонсай и сакура', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 4, 'grass');
+    for (let x = 0; x <= 8; x++) S.set(x, 0, 2, 'gravel');
+    for (const x of [1, 4, 7]) S.sl(x, 1, 2, 'smoothstone');
+    for (const x of [0, 4, 8]) { S.set(x, 0, 0, 'cobble'); S.set(x, 1, 0, 'toro'); }
+    S.set(2, 0, 4, 'cobble'); S.set(2, 1, 4, 'bonsai'); S.set(6, 0, 4, 'cobble'); S.set(6, 1, 4, 'bonsai');
+    S.tree(8, 1, 4, 'sakura', 3, 2);
+    S.set(1, 1, 4, 'reeds'); S.set(3, 1, 0, 'peony');
+  } },
+  { id: 'set_cart', sec: 'sets', name: 'Вагонетка', note: 'Рельсы на шпалах и тележка с колёсами', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 2, 'gravel');
+    for (let x = 0; x <= 10; x++) S.set(x, 1, 1, 'rail');
+    S.del(4, 1, 1); S.del(5, 1, 1);
+    S.box(4, 1, 1, 5, 1, 1, 'planks_dark'); S.box(4, 2, 1, 5, 2, 1, 'crate');
+    for (const x of [4, 5]) { S.set(x, 1, 0, 'wheel', 5); S.set(x, 1, 2, 'wheel', 4); }
+    S.set(10, 1, 0, 'fence_oak'); S.set(10, 2, 0, 'lantern', 2);
+  } },
+
+  // ---------- Дома ----------
+  { id: 'cottage', sec: 'home', name: 'Коттедж с верандой', note: 'Дом с верандой, камином, кухней и спальней', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 8, 'cobble');
+    S.walls(0, 3, 10, 8, 1, 4, 'planks_birch', 'log_oak');
+    for (const y of [2, 3]) { for (const x of [2, 8]) { S.set(x, y, 3, 'pane', 5); S.set(x, y, 8, 'pane', 4); } S.set(0, y, 5, 'pane', 1); S.set(10, y, 6, 'pane', 0); }
+    S.door(5, 1, 3, 5);
+    // веранда
+    for (let x = 0; x <= 10; x++) for (let z = 0; z <= 2; z++) S.set(x, 0, z, 'planks_oak');
+    for (const x of [0, 4, 6, 10]) for (let y = 1; y <= 4; y++) S.set(x, y, 0, 'fence_oak');
+    for (let x = 1; x <= 9; x++) if (x !== 5) S.set(x, 1, 0, x === 4 || x === 6 ? 'fence_oak' : 'fence_oak');
+    S.del(5, 1, 0);
+    for (let x = -1; x <= 11; x++) for (let z = 0; z <= 2; z++) S.sl(x, 5, z, 'roof', true);
+    S.gable(0, 10, 3, 8, 5, 'roof', 'planks_birch', 0);
+    S.set(1, 1, 1, 'armchair', 4); S.set(2, 1, 1, 'table'); S.set(2, 2, 1, 'vase_white'); S.set(9, 1, 1, 'swing');
+    S.del(9, 1, 1); S.set(8, 1, 1, 'pot_flower', 0); S.set(3, 4, 1, 'lantern', 3); S.set(7, 4, 1, 'lantern', 3);
+    // внутри: кухня слева, гостиная справа
+    S.set(1, 1, 7, 'counter', 5); S.set(2, 1, 7, 'stove', 5); S.set(3, 1, 7, 'sink', 5); S.set(1, 1, 6, 'fridge', 0); S.set(1, 2, 6, 'fridge', 0);
+    S.set(3, 1, 5, 'table'); S.set(3, 2, 5, 'candles'); S.set(4, 1, 5, 'chair', 1);
+    S.set(8, 1, 7, 'fireplace', 5); for (let y = 2; y <= 7; y++) S.set(8, y, 8, 'bricks'); S.set(8, 2, 7, 'bricks');
+    S.set(7, 1, 5, 'sofa_gray', 4); S.set(8, 1, 5, 'sofa_gray', 4); S.set(9, 1, 5, 'armchair', 4);
+    S.set(8, 1, 6, 'rug'); S.set(7, 1, 6, 'rug');
+    S.bed(9, 1, 7, 'bed_red', 1); S.del(9, 1, 7); S.del(8, 1, 7); S.set(8, 1, 7, 'fireplace', 5);
+    S.set(9, 1, 4, 'bookshelf'); S.set(9, 2, 4, 'bookshelf'); S.set(5, 3, 7, 'painting_2', 5);
+    S.set(5, 4, 6, 'chandelier');
+    S.box(1, 5, 4, 9, 5, 7, 'planks_birch');
+  } },
+  { id: 'modern', sec: 'home', name: 'Современный дом', note: 'Бетон и стекло, плоская крыша с террасой, гостиная с телевизором', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 7, 'smoothstone');
+    S.walls(0, 0, 10, 7, 1, 3, 'concrete_white');
+    for (let y = 1; y <= 3; y++) { for (let x = 2; x <= 8; x++) S.set(x, y, 0, 'glass'); for (let z = 2; z <= 5; z++) S.set(10, y, z, 'glass'); }
+    S.del(2, 1, 0); S.del(2, 2, 0); S.door(2, 1, 0, 5);
+    S.box(0, 4, 0, 10, 4, 7, 'concrete_gray');
+    S.walls(0, 0, 5, 7, 5, 7, 'concrete_white');
+    for (let y = 5; y <= 6; y++) for (let x = 1; x <= 4; x++) S.set(x, y, 0, 'glass');
+    S.box(0, 8, 0, 5, 8, 7, 'concrete_gray');
+    for (let x = 6; x <= 10; x++) { S.set(x, 5, 0, 'pane', 5); S.set(x, 5, 7, 'pane', 4); }
+    for (let z = 1; z <= 6; z++) S.set(10, 5, z, 'pane', 0);
+    S.set(8, 5, 3, 'table'); S.set(8, 6, 3, 'umbrella_blue'); S.set(7, 5, 3, 'chair', 0); S.set(9, 5, 3, 'chair', 1);
+    S.set(6, 5, 6, 'planter_mix'); S.set(9, 5, 6, 'planter_red');
+    // внутри первого этажа
+    S.set(4, 1, 6, 'sofa_gray', 5); S.set(5, 1, 6, 'sofa_gray', 5); S.set(6, 1, 6, 'sofa_gray', 5);
+    S.set(5, 1, 2, 'table'); S.set(5, 2, 2, 'tv', 4);
+    for (let z = 3; z <= 5; z++) for (let x = 4; x <= 6; x++) S.set(x, 1, z, 'carpet_gray');
+    S.set(8, 1, 6, 'floorlamp'); S.set(1, 1, 6, 'fridge', 4); S.set(1, 1, 5, 'counter', 0); S.set(1, 1, 4, 'stove', 0); S.set(1, 1, 3, 'sink', 0);
+    S.set(1, 3, 2, 'clock', 0); S.set(9, 1, 1, 'pot_cactus');
+    S.set(3, 3, 6, 'chandelier'); S.del(3, 3, 6); S.set(7, 3, 4, 'glow'); S.del(7, 3, 4);
+    // лестница на крышу снаружи
+    for (let y = 1; y <= 4; y++) S.set(0, y, 3, 'concrete_white');
+    for (let y = 1; y <= 4; y++) S.set(-1, y, 3, 'ladder', 1);
+    S.set(-1, 0, 3, 'smoothstone');
+  } },
+  { id: 'barn', sec: 'home', name: 'Амбар', note: 'Красный амбар: сеновал, ворота, бочки и загон', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 10, 'planks_dark');
+    S.walls(0, 0, 8, 10, 1, 5, 'terra_red', 'planks_birch');
+    for (let y = 1; y <= 5; y++) S.set(4, y, 0, 'planks_birch');
+    for (const x of [3, 5]) { S.del(x, 1, 0); S.del(x, 2, 0); S.door(x, 1, 0, 5); }
+    S.del(4, 1, 0); S.del(4, 2, 0); S.set(4, 1, 0, 'air'); S.del(4, 1, 0);
+    S.gable(0, 8, 0, 10, 6, 'planks_dark', 'terra_red');
+    S.set(4, 9, 0, 'pane', 5);
+    S.box(1, 4, 6, 7, 4, 9, 'planks_oak');
+    for (let x = 1; x <= 7; x++) for (const z of [8, 9]) S.set(x, 5, z, 'hay');
+    S.del(7, 5, 9); for (let y = 1; y <= 4; y++) S.set(7, y, 9, 'ladder', 5);
+    S.set(1, 1, 9, 'hay'); S.set(2, 1, 9, 'hay'); S.set(1, 2, 9, 'hay'); S.set(1, 3, 9, 'hay'); S.set(7, 1, 1, 'barrel'); S.set(7, 1, 2, 'barrel'); S.set(1, 1, 1, 'crate');
+    S.set(2, 3, 1, 'lantern', 2); S.del(2, 3, 1); S.set(4, 3, 5, 'chandelier'); S.del(4, 3, 5);
+    S.set(2, 4, -1, 'torch', 5); S.set(6, 4, -1, 'torch', 5);
+    // загон
+    S.box(9, 0, 2, 14, 0, 8, 'grass');
+    S.fence(9, 2, 14, 8, 1, 'fence_oak', [14, 5, 'gate_oak', 0]);
+    S.set(12, 1, 4, 'hay'); S.set(12, 1, 6, 'tallgrass'); S.set(11, 1, 3, 'pumpkin');
+  } },
+  { id: 'izba', sec: 'home', name: 'Изба', note: 'Бревенчатая изба с резным крыльцом, печью и лавками', make: (S) => {
+    S.box(0, 0, 0, 7, 0, 6, 'cobble');
+    for (let y = 1; y <= 4; y++) { S.ring(0, 0, 7, 6, y, 'log_spruce'); }
+    for (const y of [2, 3]) { S.set(2, y, 0, 'pane', 5); S.set(5, y, 0, 'pane', 5); S.set(0, y, 3, 'pane', 1); S.set(7, y, 3, 'pane', 0); }
+    S.del(3, 1, 6); S.del(3, 2, 6); S.door(3, 1, 6, 4);
+    S.gable(0, 7, 0, 6, 5, 'planks_dark', 'planks_spruce');
+    for (let z = 1; z <= 5; z++) { S.set(0, 5, z, 'log_spruce'); S.set(7, 5, z, 'log_spruce'); }
+    S.set(3, 8, 0, 'pane', 5); S.set(4, 8, 0, 'pane', 5);
+    // наличники
+    for (const x of [2, 5]) { S.st(x, 4, -1, 'planks_dark', 5, true); S.sl(x, 1, -1, 'planks_dark', true); }
+    // крыльцо сзади
+    S.box(2, 0, 7, 4, 0, 8, 'planks_spruce'); for (const x of [2, 4]) for (let y = 1; y <= 3; y++) S.set(x, y, 8, 'fence_spruce');
+    for (let x = 2; x <= 4; x++) S.sl(x, 4, 8, 'planks_dark'); for (let x = 2; x <= 4; x++) S.sl(x, 4, 7, 'planks_dark');
+    S.st(3, 0, 9, 'planks_spruce', 4);
+    // печь
+    S.set(5, 1, 5, 'fireplace', 5); S.set(6, 1, 5, 'cobble'); S.set(5, 2, 5, 'cobble'); S.set(6, 2, 5, 'cobble'); for (let y = 3; y <= 9; y++) S.set(5, y, 6, 'bricks');
+    S.set(1, 1, 1, 'bench', 0); S.set(1, 1, 2, 'bench', 0); S.set(2, 1, 2, 'table'); S.set(2, 2, 2, 'cake');
+    S.set(6, 1, 1, 'chest', 1); S.bed(5, 1, 3, 'bed_red', 1); S.del(5, 1, 3); S.del(6, 1, 3); S.bed(6, 1, 2, 'bed_red', 1);
+    S.del(6, 1, 1); S.set(6, 1, 1, 'barrel');
+    S.set(1, 3, 5, 'painting_1', 5); S.set(3, 4, 3, 'lantern', 3);
+    S.box(1, 5, 1, 6, 5, 5, 'planks_spruce');
+  } },
+  { id: 'villa', sec: 'home', name: 'Вилла у моря', note: 'Белая вилла с бассейном, зонтами и террасой', make: (S) => {
+    S.box(0, 0, 0, 14, 0, 12, 'sandstone');
+    // бассейн
+    S.box(1, 0, 1, 6, 0, 4, 'water'); S.set(1, 1, 0, 'lifebuoy', 5); S.del(1, 1, 0);
+    S.set(8, 1, 2, 'umbrella_blue'); S.set(8, 0, 2, 'sandstone'); S.set(10, 1, 2, 'umbrella_red');
+    S.set(8, 1, 1, 'chair', 5); S.set(10, 1, 1, 'chair', 5);
+    // дом
+    S.walls(2, 6, 12, 12, 1, 4, 'quartz', 'column_marble');
+    for (let y = 1; y <= 3; y++) for (let x = 4; x <= 10; x++) if (x % 2 === 0) S.set(x, y, 6, 'glass');
+    S.del(7, 1, 6); S.del(7, 2, 6); S.door(7, 1, 6, 5);
+    S.box(2, 5, 6, 12, 5, 12, 'quartz');
+    S.hip(1, 5, 13, 13, 6, 'roof');
+    S.set(4, 1, 11, 'sofa_blue', 5); S.set(5, 1, 11, 'sofa_blue', 5); S.set(3, 1, 9, 'armchair', 0);
+    S.set(5, 1, 9, 'table'); S.set(5, 2, 9, 'vase_blue');
+    S.set(10, 1, 11, 'counter', 5); S.set(11, 1, 11, 'stove', 5); S.set(11, 1, 10, 'fridge', 1); S.set(11, 2, 10, 'fridge', 1);
+    S.bed(9, 1, 8, 'bed_blue', 4); S.set(7, 4, 9, 'chandelier');
+    S.set(3, 3, 11, 'painting_2', 5); S.set(7, 1, 11, 'pot_fern');
+    for (const x of [2, 12]) { S.set(x, 1, 5, 'pot_flower'); }
+  } },
+  { id: 'townhouse', sec: 'home', name: 'Городской дом', note: 'Узкий кирпичный дом в три этажа с балконом', make: (S) => {
+    S.box(0, 0, 0, 5, 0, 6, 'stonebricks');
+    for (let y = 1; y <= 12; y++) S.ring(0, 0, 5, 6, y, 'darkbricks');
+    for (const y of [4, 8]) S.box(1, y, 1, 4, y, 5, 'planks_oak');
+    S.door(2, 1, 0, 5); S.st(2, 0, -1, 'stonebricks', 5);
+    for (const y of [2, 3, 6, 7, 10, 11]) { S.set(4, y, 0, 'pane', 5); S.set(1, y, 6, 'pane', 4); S.set(2, y, 6, 'pane', 4); }
+    S.set(1, 2, 0, 'pane', 5); S.set(1, 3, 0, 'pane', 5);
+    S.box(0, 13, 0, 5, 13, 6, 'stonebricks');
+    for (let x = 0; x <= 5; x++) { S.set(x, 14, 0, 'wall_bricks'); S.set(x, 14, 6, 'wall_bricks'); }
+    // балкон
+    S.del(2, 9, 0); S.del(2, 10, 0); S.door(2, 9, 0, 5);
+    for (let x = 1; x <= 4; x++) { S.sl(x, 8, -1, 'stonebricks', true); S.set(x, 9, -1, 'bars'); }
+    S.set(1, 10, -1, 'air'); S.del(1, 10, -1);
+    S.set(2, 3, -1, 'awning_blue', 5); S.set(3, 3, -1, 'awning_blue', 5);
+    // лестницы
+    for (let y = 1; y <= 12; y++) { S.del(4, y, 5); S.set(4, y, 5, 'ladder', 5); }
+    for (const y of [4, 8]) S.del(4, y, 5);
+    S.set(4, 4, 5, 'ladder', 5); S.set(4, 8, 5, 'ladder', 5);
+    // этажи
+    S.set(1, 1, 5, 'counter', 5); S.set(2, 1, 5, 'stove', 5); S.set(1, 1, 3, 'table'); S.set(2, 1, 3, 'chair', 1);
+    S.set(1, 5, 5, 'sofa_blue', 5); S.set(2, 5, 5, 'sofa_blue', 5); S.set(1, 5, 1, 'table'); S.set(1, 6, 1, 'tv', 4);
+    S.bed(2, 9, 4, 'bed_red', 5); S.set(1, 9, 5, 'wardrobe', 5);
+    S.set(2, 3, 3, 'chandelier'); S.set(2, 7, 3, 'chandelier'); S.set(2, 12, 3, 'chandelier');
+    S.set(4, 0, -1, 'stonebricks'); S.set(4, 1, -1, 'mailbox', 5);
+  } },
+  { id: 'beachhouse', sec: 'home', name: 'Домик на сваях', note: 'Бунгало над водой: сваи, мостки, гамак-качели', make: (S) => {
+    for (const x of [0, 3, 6]) for (const z of [0, 3, 6]) for (let y = 0; y <= 2; y++) S.set(x, y, z, 'log_spruce');
+    S.box(0, 3, 0, 6, 3, 6, 'planks_spruce');
+    S.walls(1, 1, 5, 5, 4, 6, 'planks_birch', 'log_spruce');
+    S.set(1, 5, 3, 'pane', 1); S.set(5, 5, 3, 'pane', 0); S.set(3, 5, 5, 'pane', 4);
+    S.door(3, 4, 1, 5);
+    S.box(1, 7, 1, 5, 7, 5, 'planks_spruce');
+    for (let k = 0; k <= 3; k++) S.ring(k, k, 6 - k, 6 - k, 7 + k, 'hay');
+    for (let x = 0; x <= 6; x++) { if (x !== 3) S.set(x, 4, 0, 'fence_spruce'); }
+    S.set(0, 5, 0, 'lantern', 2); S.set(6, 5, 0, 'lantern', 2);
+    S.bed(2, 4, 3, 'bed_blue', 4); S.set(4, 4, 4, 'table'); S.set(4, 5, 4, 'candles'); S.set(4, 6, 2, 'lifebuoy', 4);
+    // мостки к берегу
+    for (let z = -1; z >= -5; z--) { S.set(3, 3, z, 'planks_spruce'); if (z % 2) S.set(2, 0, z, 'log_spruce'), S.set(2, 1, z, 'log_spruce'), S.set(2, 2, z, 'log_spruce'); }
+    S.set(4, 4, -3, 'fence_spruce'); S.set(4, 5, -3, 'lantern', 2);
+  } },
+
+  // ---------- Город ----------
+  { id: 'bakery', sec: 'town', name: 'Пекарня', note: 'Пекарня с вывеской, маркизой, прилавком и тортами', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'paving');
+    S.walls(0, 0, 8, 6, 1, 4, 'terra_yellow', 'stonebricks');
+    for (let y = 1; y <= 2; y++) for (const x of [1, 2, 6, 7]) S.set(x, y, 0, 'glass');
+    S.door(4, 1, 0, 5);
+    for (let x = 1; x <= 7; x++) S.set(x, 3, -1, 'awning_red', 5);
+    S.set(4, 4, -1, 'sign_bread', 5);
+    S.box(0, 5, 0, 8, 5, 6, 'planks_dark'); S.gable(0, 8, 0, 6, 6, 'roof', 'terra_yellow');
+    for (let x = 1; x <= 7; x++) if (x !== 4) S.set(x, 1, 3, 'counter', 5);
+    S.set(1, 2, 3, 'cake'); S.set(3, 2, 3, 'cake'); S.set(5, 2, 3, 'cake'); S.set(7, 2, 3, 'vase_white');
+    S.set(1, 1, 5, 'fireplace', 5); S.set(2, 1, 5, 'crate'); S.set(7, 1, 5, 'barrel'); S.set(6, 1, 5, 'hay');
+    S.set(4, 4, 3, 'chandelier'); S.set(2, 1, 1, 'chair', 4);
+    S.set(0, 1, -1, 'bench', 5); S.set(8, 1, -1, 'planter_red');
+  } },
+  { id: 'cafe', sec: 'town', name: 'Кафе с террасой', note: 'Кафе: стойка, столики внутри и под зонтами на улице', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 10, 'paving');
+    S.walls(0, 4, 10, 10, 1, 4, 'bricks');
+    for (let y = 1; y <= 3; y++) for (const x of [1, 2, 3, 7, 8, 9]) S.set(x, y, 4, 'glass');
+    S.door(5, 1, 4, 5);
+    for (let x = 1; x <= 9; x++) S.set(x, 4, 3, 'awning_blue', 5);
+    S.set(5, 3, 3, 'sign_cafe', 5); S.del(5, 3, 3); S.set(4, 4, 3, 'sign_cafe', 5); S.del(4, 4, 3); S.set(5, 4, 3, 'awning_blue', 5);
+    S.box(0, 5, 4, 10, 5, 10, 'smoothstone'); for (let x = 0; x <= 10; x++) { S.set(x, 6, 4, 'wall_bricks'); S.set(x, 6, 10, 'wall_bricks'); }
+    for (const x of [2, 8]) { S.set(x, 1, 1, 'table'); S.set(x, 2, 1, x === 2 ? 'umbrella_red' : 'umbrella_blue'); S.set(x - 1, 1, 1, 'chair', 0); S.set(x + 1, 1, 1, 'chair', 1); }
+    S.set(5, 1, 0, 'planter_mix'); S.set(0, 1, 0, 'streetlamp'); S.set(10, 1, 0, 'streetlamp');
+    for (let x = 1; x <= 5; x++) S.set(x, 1, 9, 'counter', 5);
+    S.set(1, 2, 9, 'cake'); S.set(4, 2, 9, 'vase_blue'); S.set(6, 1, 9, 'fridge', 5); S.set(7, 1, 9, 'stove', 5); S.set(8, 1, 9, 'sink', 5);
+    for (const x of [2, 7]) { S.set(x, 1, 6, 'table'); S.set(x, 2, 6, 'candles'); S.set(x - 1, 1, 6, 'chair', 0); S.set(x + 1, 1, 6, 'chair', 1); }
+    S.set(5, 4, 7, 'chandelier'); S.set(9, 3, 9, 'clock', 5); S.set(1, 3, 9, 'painting_4', 5);
+  } },
+  { id: 'flowershop', sec: 'town', name: 'Цветочная лавка', note: 'Лавка с витриной, вёдрами цветов и клумбами у входа', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 5, 'marble_tiles');
+    S.walls(0, 0, 6, 5, 1, 4, 'concrete_white', 'concrete_green');
+    for (let y = 1; y <= 2; y++) for (const x of [1, 2, 4, 5]) S.set(x, y, 0, 'glass');
+    S.door(3, 1, 0, 5);
+    for (let x = 0; x <= 6; x++) S.set(x, 3, -1, 'awning_red', 5); S.set(3, 4, -1, 'sign_flowers', 5);
+    S.box(0, 5, 0, 6, 5, 5, 'concrete_green');
+    for (let x = 1; x <= 5; x++) { S.set(x, 1, 4, 'planter_mix'); }
+    S.set(1, 1, 1, 'vase_blue'); S.set(5, 1, 1, 'vase_white'); S.del(1, 1, 1); S.del(5, 1, 1); S.set(1, 1, 1, 'crate'); S.set(1, 2, 1, 'vase_blue');
+    S.set(5, 1, 1, 'crate'); S.set(5, 2, 1, 'vase_white'); S.set(5, 1, 2, 'pot_flower'); S.set(1, 1, 2, 'pot_fern');
+    S.set(3, 2, 4, 'bonsai'); S.del(3, 2, 4); S.set(3, 4, 2, 'chandelier');
+    S.set(0, 1, -1, 'planter_red'); S.set(6, 1, -1, 'planter_red'); S.set(1, 1, -1, 'bush_flower'); S.del(1, 1, -1);
+  } },
+  { id: 'townhall', sec: 'town', name: 'Ратуша с часами', note: 'Ратуша с башней, часами, колоннами и флагом', make: (S) => {
+    S.box(0, 0, 0, 12, 0, 8, 'marble_tiles');
+    S.walls(0, 2, 12, 8, 1, 5, 'stonebricks', 'quartz');
+    for (const x of [1, 3, 9, 11]) for (let y = 1; y <= 4; y++) S.set(x, y, 0, 'column_marble');
+    for (let x = 0; x <= 12; x++) for (let z = 0; z <= 1; z++) S.set(x, 5, z, 'quartz');
+    for (const y of [2, 3]) for (const x of [2, 4, 8, 10]) S.set(x, y, 2, 'pane', 5);
+    S.door(6, 1, 2, 5); S.door(5, 1, 2, 5); S.del(5, 1, 2); S.del(5, 2, 2); S.door(5, 1, 2, 5);
+    S.door(7, 1, 2, 5);
+    S.box(0, 6, 2, 12, 6, 8, 'stonebricks'); S.gable(0, 12, 2, 8, 7, 'roof', 'stonebricks', 0);
+    // башня с часами
+    for (let y = 6; y <= 14; y++) S.ring(5, 3, 7, 5, y, 'stonebricks');
+    S.set(6, 12, 2, 'clock', 5); S.set(8, 12, 4, 'clock', 0); S.set(4, 12, 4, 'clock', 1); S.set(6, 12, 6, 'clock', 4);
+    S.hip(5, 3, 7, 5, 15, 'darkbricks'); S.set(6, 17, 4, 'fence_dark'); S.set(6, 18, 4, 'flag', 0);
+    for (const x of [2, 10]) S.set(x, 4, 1, 'banner_red', 5);
+    S.del(2, 4, 1); S.del(10, 4, 1); S.set(2, 4, 1, 'lantern', 3); S.set(10, 4, 1, 'lantern', 3);
+    for (const x of [0, 12]) S.set(x, 1, 0, 'streetlamp');
+    S.set(6, 5, 5, 'chandelier'); S.set(6, 1, 7, 'table'); S.set(6, 2, 7, 'candles'); S.set(6, 1, 6, 'chair', 5);
+    S.set(2, 1, 7, 'bookshelf'); S.set(10, 1, 7, 'bookshelf'); S.set(2, 2, 7, 'bookshelf'); S.set(10, 2, 7, 'bookshelf');
+    S.set(3, 3, 7, 'banner_blue', 5); S.set(9, 3, 7, 'banner_blue', 5);
+  } },
+  { id: 'library', sec: 'town', name: 'Библиотека', note: 'Зал с книжными шкафами в два этажа, галереей и читальными столами', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 8, 'planks_dark');
+    S.walls(0, 0, 10, 8, 1, 7, 'stonebricks');
+    for (const y of [2, 3, 5, 6]) for (const x of [2, 5, 8]) S.set(x, y, 0, 'pane', 5);
+    S.del(5, 2, 0); S.set(5, 3, 0, 'stonebricks'); S.door(5, 1, 0, 5); S.st(5, 0, -1, 'stonebricks', 5);
+    S.box(0, 8, 0, 10, 8, 8, 'stonebricks'); S.gable(0, 10, 0, 8, 9, 'darkbricks', 'stonebricks', 0);
+    for (let y = 1; y <= 3; y++) for (let x = 1; x <= 9; x++) S.set(x, y, 7, 'bookshelf');
+    for (let y = 1; y <= 3; y++) for (let z = 2; z <= 6; z++) { S.set(1, y, z, 'bookshelf'); S.set(9, y, z, 'bookshelf'); }
+    // галерея
+    for (let x = 1; x <= 9; x++) for (const z of [5, 6]) S.set(x, 4, z, 'planks_dark');
+    for (let x = 2; x <= 9; x++) S.set(x, 5, 4, 'fence_dark');
+    for (let y = 5; y <= 7; y++) for (let x = 2; x <= 8; x++) S.set(x, y, 7, 'bookshelf');
+    for (let y = 1; y <= 4; y++) { S.del(2, y, 4); S.set(2, y, 4, 'ladder', 0); S.set(1, y, 4, 'stonebricks'); }
+    S.del(2, 4, 4); S.set(2, 4, 4, 'ladder', 0);
+    for (const x of [4, 7]) { S.set(x, 1, 2, 'table'); S.set(x, 2, 2, 'candles'); S.set(x, 1, 1, 'chair', 4); S.set(x, 1, 3, 'chair', 5); }
+    S.set(5, 7, 3, 'chandelier'); S.set(5, 3, 1, 'clock', 4); S.set(3, 1, 5, 'rug'); S.set(4, 1, 5, 'rug'); S.set(5, 1, 5, 'rug');
+    S.set(5, 6, 6, 'floorlamp'); S.del(5, 6, 6); S.set(6, 5, 5, 'floorlamp');
+  } },
+  { id: 'station', sec: 'town', name: 'Вокзал', note: 'Платформа под навесом, рельсы, часы, скамейки и вагон', make: (S) => {
+    S.box(0, 0, 0, 14, 0, 8, 'gravel');
+    S.box(0, 1, 4, 14, 1, 8, 'paving');
+    for (let x = 0; x <= 14; x++) S.set(x, 1, 1, 'rail');
+    for (const x of [1, 7, 13]) for (let y = 2; y <= 5; y++) S.set(x, y, 5, 'column_stone');
+    for (let x = 0; x <= 14; x++) for (let z = 3; z <= 6; z++) S.sl(x, 6, z, 'roof', true);
+    S.set(7, 5, 4, 'clock', 5); S.del(7, 5, 4); S.set(7, 5, 4, 'lantern', 3); S.set(4, 5, 4, 'lantern', 3); S.set(10, 5, 4, 'lantern', 3);
+    for (const x of [3, 4, 10, 11]) S.set(x, 2, 7, 'bench', 5);
+    S.set(2, 2, 4, 'bin'); S.set(12, 2, 4, 'bin');
+    // здание вокзала
+    S.walls(4, 7, 10, 10, 2, 5, 'bricks', 'stonebricks'); S.del(7, 2, 7); S.del(7, 3, 7); S.door(7, 2, 7, 5);
+    S.set(5, 4, 7, 'pane', 5); S.set(9, 4, 7, 'pane', 5); S.box(4, 6, 7, 10, 6, 10, 'stonebricks');
+    S.set(7, 7, 7, 'clock', 5); S.set(7, 7, 8, 'stonebricks');
+    // вагон
+    S.box(2, 2, 0, 8, 4, 2, 'concrete_red'); S.box(2, 5, 0, 8, 5, 2, 'concrete_gray');
+    for (const x of [3, 5, 7]) { S.set(x, 3, 0, 'glass'); S.set(x, 3, 2, 'glass'); }
+    for (const x of [3, 7]) { S.set(x, 2, -1, 'wheel', 5); S.set(x, 2, 3, 'wheel', 4); }
+    for (let x = 2; x <= 8; x++) S.del(x, 1, 1);
+  } },
+  { id: 'busstop', sec: 'town', name: 'Остановка', note: 'Стеклянный павильон со скамейкой и фонарём у дороги', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 1, 'road'); S.box(0, 0, 2, 6, 0, 4, 'paving');
+    for (let x = 1; x <= 5; x++) for (let y = 1; y <= 3; y++) S.set(x, y, 4, 'pane', 4);
+    for (const x of [1, 5]) for (let y = 1; y <= 3; y++) S.set(x, y, 3, 'pane', 1);
+    for (let x = 1; x <= 5; x++) for (const z of [3, 4]) S.sl(x, 4, z, 'smoothstone', true);
+    for (const x of [2, 3, 4]) S.set(x, 1, 3, 'bench', 5);
+    S.set(0, 1, 2, 'streetlamp'); S.set(6, 1, 2, 'bin'); S.set(6, 1, 4, 'flag', 5);
+    S.set(3, 3, 3, 'lantern', 3);
+  } },
+  { id: 'playground', sec: 'town', name: 'Детская площадка', note: 'Качели, горка, песочница и скамейки за забором', make: (S) => {
+    S.box(0, 0, 0, 12, 0, 10, 'grass');
+    S.box(1, 0, 1, 11, 0, 9, 'sand');
+    S.fence(0, 0, 12, 10, 1, 'fence_oak', [6, 0, 'gate_oak', 5]);
+    // качели
+    for (const x of [2, 6]) for (let y = 1; y <= 4; y++) S.set(x, y, 7, 'log_oak');
+    for (let x = 2; x <= 6; x++) S.set(x, 5, 7, 'log_oak');
+    S.set(3, 4, 7, 'swing'); S.set(5, 4, 7, 'swing');
+    // горка
+    S.box(9, 1, 7, 10, 3, 7, 'concrete_yellow');
+    for (let y = 1; y <= 3; y++) S.set(10, y, 8, 'ladder', 4);
+    for (let k = 0; k < 3; k++) { S.st(9, 3 - k, 6 - k, 'quartz', 5); for (let y = 1; y < 3 - k; y++) S.set(9, y, 6 - k, 'concrete_yellow'); }
+    // песочница
+    S.ring(2, 2, 5, 4, 1, 'slab_planks_oak');
+    for (const [x, z] of [[2, 2], [5, 2], [2, 4], [5, 4]]) S.sl(x, 1, z, 'planks_oak');
+    S.set(3, 1, 3, 'pumpkin');
+    for (const z of [2, 3]) S.set(11, 1, z, 'bench', 1);
+    S.set(1, 1, 1, 'streetlamp'); S.set(11, 1, 9, 'bush_flower'); S.del(11, 1, 9); S.set(11, 1, 1, 'bin');
+  } },
+  { id: 'garage', sec: 'town', name: 'Гараж с машинкой', note: 'Гараж, машинка с колёсами, верстак и бочки', make: (S) => {
+    S.box(0, 0, 0, 7, 0, 8, 'smoothstone');
+    S.walls(0, 0, 7, 8, 1, 4, 'concrete_lightgray');
+    for (let x = 1; x <= 6; x++) for (let y = 1; y <= 3; y++) S.del(x, y, 0);
+    S.box(0, 5, 0, 7, 5, 8, 'concrete_gray');
+    // машинка
+    S.box(2, 1, 2, 5, 1, 6, 'concrete_blue'); S.box(2, 2, 3, 5, 2, 5, 'glass');
+    S.set(2, 2, 3, 'concrete_blue'); S.set(5, 2, 3, 'concrete_blue'); S.set(2, 2, 5, 'concrete_blue'); S.set(5, 2, 5, 'concrete_blue');
+    S.box(3, 3, 3, 4, 3, 5, 'concrete_blue');
+    for (const z of [3, 5]) { S.set(1, 1, z, 'wheel', 1); S.set(6, 1, z, 'wheel', 0); }
+    for (const x of [3, 4]) S.set(x, 1, 1, 'lamp');
+    S.set(1, 1, 7, 'anvil', 5); S.set(2, 1, 7, 'crate'); S.set(6, 1, 7, 'barrel'); S.set(6, 2, 7, 'barrel');
+    S.set(4, 4, 7, 'lantern', 3); S.set(3, 4, 4, 'chandelier'); S.del(3, 4, 4);
+  } },
+
+  // ---------- Природа и море ----------
+  { id: 'greenhouse', sec: 'nature', name: 'Теплица', note: 'Стеклянная теплица с грядками, бочками и фонарём', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'cobble');
+    S.walls(0, 0, 8, 6, 1, 3, 'glass', 'planks_birch');
+    S.del(4, 1, 0); S.del(4, 2, 0); S.door(4, 1, 0, 5);
+    S.gable(0, 8, 0, 6, 4, 'planks_birch', 'glass', 0);
+    for (let z = 1; z <= 5; z++) for (let x = 1; x <= 7; x++) { if (x === 4) S.set(x, 0, z, 'gravel'); else S.set(x, 0, z, 'dirt'); }
+    for (let z = 2; z <= 5; z++) for (const x of [1, 2, 6, 7]) S.set(x, 1, z, z % 2 ? FLW[(x + z) % 6] : 'pumpkin');
+    S.set(1, 1, 1, 'barrel'); S.set(7, 1, 1, 'pot_cactus'); S.del(7, 1, 1); S.set(7, 1, 1, 'crate'); S.set(7, 2, 1, 'pot_cactus');
+    S.set(4, 3, 3, 'lantern', 3); S.del(4, 3, 3);
+  } },
+  { id: 'pondpark', sec: 'nature', name: 'Парк с мостиком', note: 'Пруд с горбатым мостиком, ивами, скамейками и фонарями', make: (S) => {
+    S.box(0, 0, 0, 14, 0, 12, 'grass');
+    for (let z = 2; z <= 10; z++) for (let x = 2; x <= 12; x++) { const d = Math.hypot((x - 7) / 5.3, (z - 6) / 4.2); if (d <= 1) S.set(x, 0, z, 'water'); }
+    // мостик
+    for (let x = 1; x <= 13; x++) { const h = x < 4 || x > 10 ? 0 : x < 6 || x > 8 ? 1 : 2; S.set(x, 1 + h - 1, 6, x < 4 || x > 10 ? 'planks_oak' : 'planks_oak'); }
+    for (let x = 4; x <= 10; x++) { const h = x < 6 || x > 8 ? 1 : 2; for (let y = 1; y < h + 1; y++) if (!S.get(x, y, 6)) S.set(x, y, 6, 'planks_oak'); }
+    for (const z of [5, 7]) for (let x = 3; x <= 11; x++) { const h = x < 4 || x > 10 ? 1 : x < 6 || x > 8 ? 2 : 3; S.set(x, h, z, 'fence_oak'); for (let y = 1; y < h; y++) S.set(x, y, z, 'planks_oak'); }
+    for (const [x, z] of [[5, 3], [9, 9], [4, 8]]) S.set(x, 1, z, 'lily');
+    for (const [x, z] of [[2, 4], [12, 8], [3, 9]]) S.set(x, 1, z, 'reeds');
+    S.tree(1, 1, 1, 'oak', 3, 2); S.tree(13, 1, 11, 'birch', 4, 2); S.tree(13, 1, 1, 'sakura', 3, 2);
+    S.set(6, 1, 0, 'bench', 4); S.set(7, 1, 0, 'bench', 4); S.set(7, 1, 12, 'bench', 5); S.set(8, 1, 12, 'bench', 5);
+    S.set(5, 1, 0, 'streetlamp'); S.set(9, 1, 12, 'streetlamp'); S.set(0, 1, 11, 'streetlamp');
+    S.set(10, 1, 0, 'tulip'); S.set(11, 1, 0, 'daisy'); S.set(1, 1, 12, 'peony'); S.set(4, 1, 12, 'bush_flower');
+  } },
+  { id: 'beach', sec: 'nature', name: 'Пляж', note: 'Песок, зонтики, шезлонги, спасательная вышка и мостки', make: (S) => {
+    S.box(0, 0, 0, 14, 0, 6, 'sand'); S.box(0, 0, 7, 14, 0, 9, 'water');
+    for (const x of [2, 7, 12]) { S.set(x, 1, 3, 'umbrella_red'); S.set(x - 1, 1, 3, 'chair', 4); S.set(x + 1, 1, 3, 'chair', 4); }
+    S.set(7, 1, 3, 'umbrella_blue');
+    // вышка
+    for (const [x, z] of [[4, 5], [5, 5], [4, 6], [5, 6]]) for (let y = 1; y <= 3; y++) S.set(x, y, z, 'log_spruce');
+    S.box(4, 4, 5, 5, 4, 6, 'planks_spruce'); S.set(4, 5, 5, 'chair', 4); S.set(5, 5, 6, 'flag', 0);
+    for (let y = 1; y <= 3; y++) S.set(4, y, 4, 'ladder', 5);
+    S.set(6, 1, 5, 'crate'); S.set(6, 1, 4, 'lifebuoy', 5);
+    // мостки в воду
+    for (let z = 7; z <= 9; z++) S.sl(10, 1, z, 'planks_spruce', false), S.set(10, 0, z, 'log_spruce');
+    S.set(1, 1, 0, 'bush'); S.set(13, 1, 0, 'reeds'); S.set(0, 1, 5, 'reeds');
+    S.set(9, 1, 1, 'bin');
+  } },
+  { id: 'boathouse', sec: 'nature', name: 'Лодочный сарай', note: 'Сарай над водой с лодкой, якорем и спасательным кругом', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 8, 'water');
+    for (const x of [0, 8]) for (let z = 0; z <= 8; z++) S.set(x, 0, z, 'planks_spruce');
+    for (let x = 0; x <= 8; x++) S.set(x, 0, 8, 'planks_spruce');
+    for (const x of [0, 8]) for (let y = 1; y <= 4; y++) for (let z = 1; z <= 8; z++) S.set(x, y, z, 'planks_spruce');
+    for (let x = 1; x <= 7; x++) for (let y = 1; y <= 4; y++) S.set(x, y, 8, 'planks_spruce');
+    for (const x of [0, 8]) for (let y = 1; y <= 4; y++) S.set(x, y, 0, 'log_spruce');
+    S.gable(0, 8, 0, 8, 5, 'planks_dark', 'planks_spruce');
+    S.set(2, 2, 7, 'anchor', 5); S.set(6, 2, 7, 'lifebuoy', 5);
+    // лодка на воде
+    S.box(3, 0, 2, 5, 0, 6, 'planks_oak'); S.set(4, 1, 2, 'planks_oak'); S.set(3, 1, 4, 'planks_oak'); S.set(5, 1, 4, 'planks_oak'); S.sl(4, 1, 4, 'planks_oak');
+    S.set(3, 1, 3, 'fence_oak'); S.set(5, 1, 3, 'fence_oak'); S.set(3, 1, 5, 'fence_oak'); S.set(5, 1, 5, 'fence_oak'); S.set(4, 1, 6, 'planks_oak');
+  } },
+  { id: 'sailboat', sec: 'nature', name: 'Лодка под парусом', note: 'Небольшая лодка: мачта, парус, флаг и фонарь', make: (S) => {
+    S.box(2, 0, 1, 6, 0, 2, 'planks_dark');
+    S.ring(1, 0, 7, 3, 1, 'planks_dark'); S.box(2, 1, 1, 6, 1, 2, 'planks_birch');
+    S.set(8, 1, 1, 'planks_dark'); S.set(8, 1, 2, 'planks_dark'); S.st(9, 2, 1, 'planks_dark', 0); S.st(9, 2, 2, 'planks_dark', 0);
+    S.set(8, 2, 1, 'planks_dark'); S.set(8, 2, 2, 'planks_dark');
+    S.set(0, 1, 1, 'planks_dark'); S.set(0, 1, 2, 'planks_dark');
+    for (let y = 2; y <= 9; y++) S.set(4, y, 2, 'log_oak');
+    for (let y = 3; y <= 8; y++) for (let x = 5; x <= 4 + Math.min(4, 9 - y); x++) S.set(x, y, 2, 'wool_white');
+    S.set(4, 10, 2, 'flag', 0); S.set(2, 2, 1, 'lantern', 2); S.set(6, 2, 1, 'crate');
+    S.set(2, 2, 0, 'lifebuoy', 5); S.del(2, 2, 0); S.set(1, 2, 0, 'lifebuoy', 5); S.del(1, 2, 0);
+  } },
+  { id: 'orchard', sec: 'nature', name: 'Фруктовый сад', note: 'Ряды деревьев, ульи-ящики, тропинка и скамейка', make: (S) => {
+    S.box(0, 0, 0, 14, 0, 12, 'grass');
+    for (let z = 0; z <= 12; z++) S.set(7, 0, z, 'gravel');
+    for (const x of [2, 12]) for (const z of [2, 6, 10]) S.tree(x, 1, z, (x + z) % 4 ? 'oak' : 'sakura', 3, 2);
+    for (const z of [4, 8]) { S.set(9, 1, z, 'crate'); S.set(5, 1, z, 'crate'); }
+    S.set(8, 1, 6, 'bench', 1); S.set(6, 1, 6, 'bench', 0);
+    S.set(7, 1, 0, 'lantern', 2); S.set(7, 0, 0, 'cobble');
+    for (const [x, z, f] of [[0, 0, 'tulip'], [14, 0, 'daisy'], [0, 12, 'peony'], [14, 12, 'cornflower'], [5, 1, 'pumpkin'], [9, 11, 'pumpkin']]) S.set(x, 1, z, f);
+    S.set(6, 1, 11, 'wicker'); S.set(8, 1, 1, 'wicker');
+  } },
+  { id: 'fishhut', sec: 'nature', name: 'Рыбацкий домик', note: 'Домик на берегу, мостки, лодка и бочки с рыбой', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 5, 'sand'); S.box(0, 0, 6, 8, 0, 9, 'water');
+    S.walls(1, 0, 5, 4, 1, 3, 'planks_spruce', 'log_spruce');
+    S.door(3, 1, 0, 5); S.set(1, 2, 2, 'pane', 1); S.set(5, 2, 2, 'pane', 0);
+    S.gable(1, 5, 0, 4, 4, 'planks_dark', 'planks_spruce');
+    S.set(2, 1, 3, 'barrel'); S.set(4, 1, 3, 'crate'); S.set(4, 2, 3, 'lantern', 2); S.set(2, 1, 1, 'chest', 0);
+    S.set(3, 3, 4, 'anchor', 5); S.del(3, 3, 4);
+    S.set(3, 3, -1, 'lifebuoy', 5); S.del(3, 3, -1); S.set(2, 3, -1, 'lifebuoy', 5);
+    for (let z = 6; z <= 9; z++) { S.set(7, 0, z, 'log_spruce'); S.set(7, 1, z, 'planks_spruce'); }
+    S.set(7, 0, 5, 'sand'); S.set(7, 1, 5, 'planks_spruce'); S.set(8, 2, 9, 'fence_spruce'); S.del(8, 2, 9); S.set(7, 2, 9, 'fence_spruce'); S.set(7, 3, 9, 'lantern', 2);
+    S.box(3, 0, 7, 4, 0, 8, 'planks_oak'); S.set(3, 1, 7, 'planks_oak'); S.set(4, 1, 8, 'planks_oak');
+    S.set(0, 1, 5, 'reeds'); S.set(6, 1, 5, 'reeds'); S.set(0, 1, 0, 'barrel');
+  } },
+
+  // ---------- Замки ----------
+  { id: 'keep', sec: 'castle', name: 'Донжон', note: 'Квадратная башня со знамёнами, залом и зубцами', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 8, 'cobble');
+    for (let y = 1; y <= 14; y++) S.walls(0, 0, 8, 8, y, y, 'stonebricks', 'cobble');
+    for (const y of [5, 10]) S.box(1, y, 1, 7, y, 7, 'planks_dark');
+    S.door(4, 1, 0, 5); S.st(4, 0, -1, 'cobble', 5);
+    for (const y of [3, 7, 8, 12]) { S.set(4, y, 8, 'bars'); S.set(0, y, 4, 'bars'); S.set(8, y, 4, 'bars'); }
+    S.set(2, 7, 0, 'bars'); S.set(6, 7, 0, 'bars');
+    for (const x of [2, 6]) { S.set(x, 3, -1, 'banner_red', 5); S.set(x, 4, -1, 'banner_red', 5); }
+    S.box(-1, 15, -1, 9, 15, 9, 'stonebricks');
+    for (let x = -1; x <= 9; x++) for (let z = -1; z <= 9; z++) if ((x === -1 || x === 9 || z === -1 || z === 9) && (x + z) % 2 === 0) S.set(x, 16, z, 'stonebricks');
+    S.set(4, 16, 4, 'fence_dark'); S.set(4, 17, 4, 'fence_dark'); S.set(4, 18, 4, 'flag', 0);
+    for (let y = 1; y <= 14; y++) { S.del(7, y, 7); S.set(7, y, 7, 'ladder', 5); }
+    for (const y of [5, 10]) { S.del(7, y, 7); S.set(7, y, 7, 'ladder', 5); }
+    S.del(7, 15, 7); S.set(7, 15, 7, 'trapdoor', 0);
+    S.set(4, 4, 4, 'chandelier'); S.set(4, 9, 4, 'chandelier'); S.set(4, 14, 4, 'chandelier');
+    S.set(2, 1, 6, 'table'); S.set(2, 2, 6, 'candles'); S.set(1, 1, 6, 'chair', 0); S.set(3, 1, 6, 'chair', 1); S.set(6, 1, 1, 'chest', 4); S.set(1, 1, 1, 'barrel');
+    S.set(2, 3, 7, 'banner_blue', 5); S.set(6, 3, 7, 'banner_blue', 5); S.bed(2, 6, 6, 'bed_red', 4); S.set(6, 6, 2, 'anvil', 1); S.set(4, 11, 6, 'cauldron');
+  } },
+  { id: 'gatehouse', sec: 'castle', name: 'Надвратная башня', note: 'Две башни, арка с воротами по рычагу, решётки и факелы', mech: true, make: (S) => {
+    for (const x0 of [0, 8]) { for (let y = 0; y <= 9; y++) S.box(x0, y, 0, x0 + 4, y, 4, 'stonebricks'); for (let x = x0; x <= x0 + 4; x++) for (let z = 0; z <= 4; z++) if ((x === x0 || x === x0 + 4 || z === 0 || z === 4) && (x + z) % 2 === 0) S.set(x, 10, z, 'stonebricks'); }
+    for (let y = 5; y <= 8; y++) S.box(5, y, 0, 7, y, 4, 'stonebricks');
+    for (let z = 0; z <= 4; z++) { S.st(5, 4, z, 'stonebricks', 0, true); S.st(7, 4, z, 'stonebricks', 1, true); }
+    for (let x = 5; x <= 7; x++) if (x % 2 === 1) S.set(x, 9, 0, 'stonebricks');
+    for (const x of [5, 6, 7]) { S.door(x, 0, 2, 5); }
+    S.del(6, 0, 2); S.del(6, 1, 2); S.door(6, 0, 2, 5);
+    for (const x of [5, 6, 7]) S.set(x, 2, 2, 'stonebricks'), S.set(x, 3, 2, 'stonebricks');
+    S.set(4, 0, -1, 'cobble'); S.set(4, 1, -1, 'lever', 2);
+    for (const [x, z] of [[5, -1], [5, 0], [5, 1], [6, 1], [7, 1]]) S.set(x, 0, z, 'wire');
+    for (const x of [2, 10]) { S.set(x, 5, -1, 'banner_red', 5); S.set(x, 6, -1, 'banner_red', 5); S.set(x, 7, 0, 'bars'); }
+    for (const x of [4, 8]) S.set(x, 3, -1, 'torch', 5);
+    for (const x0 of [0, 8]) S.set(x0 + 2, 10, 2, 'lantern', 2);
+  } },
+  { id: 'chapel', sec: 'castle', name: 'Часовня', note: 'Каменная часовня с колокольней, витражом и скамьями', make: (S) => {
+    S.box(0, 0, 0, 6, 0, 12, 'stonebricks');
+    S.walls(0, 0, 6, 12, 1, 5, 'stonebricks', 'mossy_stonebricks');
+    for (const z of [3, 6, 9]) for (const y of [2, 3, 4]) { S.set(0, y, z, 'pane', 1); S.set(6, y, z, 'pane', 0); }
+    for (let y = 2; y <= 4; y++) S.set(3, y, 12, 'glass');
+    S.door(3, 1, 0, 5); S.st(3, 0, -1, 'stonebricks', 5);
+    S.gable(0, 6, 0, 12, 6, 'darkbricks', 'stonebricks');
+    // колокольня над входом
+    for (let y = 6; y <= 11; y++) S.ring(2, 0, 4, 2, y, 'stonebricks');
+    for (const y of [9, 10]) { S.del(3, y, 0); S.del(3, y, 2); S.del(2, y, 1); S.del(4, y, 1); }
+    S.set(3, 10, 1, 'lantern', 3); S.del(3, 10, 1); S.set(3, 11, 1, 'gold'); S.set(3, 10, 1, 'lantern', 3);
+    S.hip(2, 0, 4, 2, 12, 'darkbricks'); S.set(3, 13, 1, 'gold');
+    for (let z = 3; z <= 8; z++) if (z % 2) { S.set(2, 1, z, 'bench', 4); S.set(4, 1, z, 'bench', 4); }
+    S.set(3, 1, 11, 'table'); S.set(3, 2, 11, 'candles'); S.set(2, 1, 11, 'candles'); S.set(4, 1, 11, 'candles');
+    S.set(1, 3, 11, 'banner_blue', 5); S.set(5, 3, 11, 'banner_blue', 5);
+    S.box(1, 6, 3, 5, 6, 11, 'planks_dark'); S.set(3, 5, 6, 'chandelier');
+  } },
+  { id: 'smithy', sec: 'castle', name: 'Кузница', note: 'Мастерская под навесом: горн, наковальня, котёл и бочки', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'cobble');
+    S.walls(0, 3, 8, 6, 1, 3, 'cobble');
+    for (let x = 1; x <= 7; x++) for (let y = 1; y <= 3; y++) S.del(x, y, 3);
+    for (const [x, z] of [[0, 0], [8, 0]]) for (let y = 1; y <= 3; y++) S.set(x, y, z, 'log_oak');
+    S.box(0, 4, 0, 8, 4, 6, 'planks_dark');
+    S.gable(0, 8, 0, 6, 5, 'darkbricks', 'cobble');
+    S.set(6, 1, 5, 'fireplace', 5); S.set(7, 1, 5, 'cobble'); S.set(5, 1, 5, 'cobble'); for (let y = 2; y <= 8; y++) S.set(6, y, 6, 'bricks'); S.set(6, 2, 5, 'cobble');
+    S.set(4, 1, 2, 'anvil', 5); S.set(2, 1, 2, 'cauldron'); S.set(1, 1, 5, 'barrel'); S.set(2, 1, 5, 'crate'); S.set(1, 1, 4, 'chest', 0);
+    S.set(3, 3, 5, 'shelf_books', 5); S.del(3, 3, 5); S.set(4, 3, 2, 'lantern', 3); S.del(4, 3, 2); S.set(4, 3, 1, 'lantern', 3);
+    S.set(7, 1, 1, 'hay'); S.set(8, 1, -1, 'wheel', 5); S.del(8, 1, -1);
+  } },
+  { id: 'tavern', sec: 'castle', name: 'Таверна', note: 'Двухэтажная таверна: стойка, столы, камин, комнаты наверху', make: (S) => {
+    S.box(0, 0, 0, 10, 0, 8, 'cobble');
+    S.walls(0, 0, 10, 8, 1, 4, 'cobble', 'log_oak');
+    S.walls(0, 0, 10, 8, 5, 8, 'planks_birch', 'log_oak');
+    S.box(1, 5, 1, 9, 5, 7, 'planks_oak');
+    for (const y of [2, 3, 6, 7]) for (const x of [2, 8]) { S.set(x, y, 0, 'pane', 5); S.set(x, y, 8, 'pane', 4); }
+    S.door(5, 1, 0, 5); S.set(5, 3, -1, 'sign_bread', 5); S.del(5, 3, -1); S.set(4, 4, -1, 'banner_red', 5); S.set(6, 4, -1, 'banner_red', 5);
+    S.box(0, 9, 0, 10, 9, 8, 'planks_dark'); S.gable(0, 10, 0, 8, 10, 'roof', 'planks_birch');
+    for (let x = 1; x <= 4; x++) S.set(x, 1, 6, 'counter', 5); S.set(1, 2, 6, 'barrel'); S.set(2, 1, 7, 'barrel'); S.set(3, 1, 7, 'barrel');
+    S.set(9, 1, 7, 'fireplace', 1); S.del(9, 1, 7); S.set(5, 1, 7, 'fireplace', 5); for (let y = 2; y <= 12; y++) S.set(5, y, 8, 'bricks'); S.set(5, 2, 7, 'bricks');
+    for (const [x, z] of [[3, 3], [7, 3], [8, 6]]) { S.set(x, 1, z, 'table'); S.set(x, 2, z, 'candles'); S.set(x - 1, 1, z, 'chair', 0); S.set(x + 1, 1, z, 'chair', 1); }
+    for (let y = 1; y <= 5; y++) S.set(9, y, 1, 'ladder', 1);
+    S.bed(2, 6, 7, 'bed_red', 5); S.bed(4, 6, 7, 'bed_blue', 5); S.set(7, 6, 7, 'wardrobe', 5); S.set(7, 6, 3, 'chest', 4);
+    S.set(5, 4, 4, 'chandelier'); S.set(5, 8, 4, 'chandelier'); S.set(1, 3, 3, 'painting_4', 0);
+  } },
+  { id: 'cornertower', sec: 'castle', name: 'Угловая башня', note: 'Круглая башня с конической крышей, бойницами и знаменем', make: (S) => {
+    const c = 4;
+    S.disk(c, c, 4.3, 0, 'cobble');
+    for (let y = 1; y <= 12; y++) S.disk(c, c, 4.3, y, y % 4 === 0 ? 'mossy_stonebricks' : 'stonebricks', 3.2);
+    for (const y of [3, 7, 10]) { S.set(c, y, 0, 'bars'); S.set(0, y, c, 'bars'); S.set(8, y, c, 'bars'); S.set(c, y, 8, 'bars'); }
+    S.del(c, 1, 0); S.del(c, 2, 0); S.door(c, 1, 0, 5);
+    S.disk(c, c, 4.3, 6, 'planks_dark'); S.del(c + 2, 6, c + 2);
+    for (let k = 0; k <= 4; k++) S.disk(c, c, 5.3 - k * 1.1, 13 + k, k % 2 ? 'roof' : 'roof', Math.max(-1, 4.2 - k * 1.1));
+    S.set(c, 18, c, 'gold');
+    for (let y = 1; y <= 6; y++) { S.del(c + 2, y, c + 2); S.set(c + 2, y, c + 2, 'ladder', 5); S.set(c + 2, y, c + 3, 'stonebricks'); }
+    S.set(c - 1, 5, c, 'chandelier'); S.del(c - 1, 5, c); S.set(c, 5, c, 'chandelier');
+    S.set(c - 2, 1, c, 'barrel'); S.set(c, 1, c + 2, 'chest', 5); S.set(c - 2, 7, c - 1, 'anvil', 0); S.set(c, 9, 7, 'banner_red', 5); S.del(c, 9, 7);
+    S.set(c, 4, -1, 'banner_blue', 5);
+  } },
+
+  // ---------- Сказка и Восток ----------
+  { id: 'treehouse', sec: 'fairy', name: 'Домик на дереве', note: 'Домик в кроне большого дуба, лестница и качели', make: (S) => {
+    const c = 5;
+    S.disk(c + 0.5, c + 0.5, 4, 0, 'grass');
+    for (let y = 1; y <= 13; y++) S.box(c, y, c, c + 1, y, c + 1, 'log_oak');
+    S.box(c - 3, 7, c - 3, c + 4, 7, c + 4, 'planks_oak');
+    S.walls(c - 2, c - 2, c + 3, c + 3, 8, 10, 'planks_birch', 'log_oak');
+    for (let y = 8; y <= 10; y++) S.box(c, y, c, c + 1, y, c + 1, 'log_oak');
+    S.set(c - 2, 9, c, 'pane', 1); S.set(c + 3, 9, c + 1, 'pane', 0); S.set(c + 1, 9, c + 3, 'pane', 4);
+    S.door(c - 1, 8, c - 2, 5);
+    for (let x = c - 3; x <= c + 4; x++) for (const z of [c - 3, c + 4]) S.set(x, 8, z, 'fence_oak');
+    for (let z = c - 2; z <= c + 3; z++) for (const x of [c - 3, c + 4]) S.set(x, 8, z, 'fence_oak');
+    S.del(c - 1, 8, c - 3); S.del(c + 2, 8, c - 3);
+    S.gable(c - 2, c + 3, c - 2, c + 3, 11, 'planks_dark', 'planks_birch');
+    for (let y = 1; y <= 7; y++) S.set(c + 2, y, c, 'ladder', 0);
+    S.box(c - 1, 11, c - 1, c + 2, 11, c + 2, 'planks_birch'); S.box(c, 11, c, c + 1, 11, c + 1, 'log_oak');
+    for (let y = 12; y <= 17; y++) for (let z = c - 5; z <= c + 6; z++) for (let x = c - 5; x <= c + 6; x++) {
+      const d = Math.hypot((x - c - 0.5) / 5, (y - 14) / 3.2, (z - c - 0.5) / 5);
+      if (d <= 1 && !S.get(x, y, z) && !(d > 0.85 && hash3(x, y, z, 31) < 0.4)) S.set(x, y, z, 'leaves_oak');
+    }
+    // ветка с качелями
+    for (let x = c + 2; x <= c + 6; x++) S.set(x, 6, c, 'log_oak');
+    S.set(c + 5, 5, c, 'swing');
+    S.set(c - 1, 8, c + 1, 'table'); S.set(c - 1, 9, c + 1, 'candles'); S.set(c + 2, 8, c + 2, 'chest', 1); S.set(c - 1, 8, c + 2, 'carpet_yellow');
+    S.set(c + 2, 10, c - 1, 'lantern', 3);
+    S.set(c - 3, 1, c, 'mushroom_red'); S.set(c + 3, 1, c + 3, 'daisy'); S.set(c - 2, 1, c + 3, 'tulip');
+  } },
+  { id: 'mushroom', sec: 'fairy', name: 'Грибной домик', note: 'Домик-гриб: красная шляпка в крапинку, круглое окно и дверка', make: (S) => {
+    const c = 4;
+    S.disk(c, c, 5.4, 0, 'grass');
+    for (let y = 1; y <= 5; y++) S.disk(c, c, 2.6, y, 'mushroom_stem', 1.5);
+    S.del(c, 1, c - 2); S.del(c, 2, c - 2); S.door(c, 1, c - 2, 5);
+    S.set(c - 2, 3, c, 'pane', 1); S.set(c + 2, 3, c, 'pane', 0); S.set(c, 3, c + 2, 'pane', 4);
+    for (let k = 0; k <= 3; k++) S.disk(c, c, 4.6 - k * 1.2, 6 + k, 'mushroom_cap', k ? -1 : 2.6);
+    S.disk(c, c, 2.6, 6, 'mushroom_stem');
+    S.set(c, 1, c + 1, 'carpet_red'); S.set(c - 1, 1, c, 'barrel'); S.set(c + 1, 1, c + 1, 'cake'); S.del(c + 1, 1, c + 1);
+    S.set(c, 5, c, 'lantern', 3);
+    S.set(c - 1, 1, c - 3, 'lantern', 2); S.set(c - 1, 0, c - 3, 'cobble');
+    for (const [x, z] of [[1, 2], [7, 3], [2, 7], [6, 7], [0, 4]]) S.set(x, 1, z, z % 2 ? 'mushroom_red' : 'mushroom_brown');
+    S.set(8, 1, 5, 'peony'); S.set(1, 1, 6, 'daisy');
+  } },
+  { id: 'witchhut', sec: 'fairy', name: 'Избушка на сваях', note: 'Избушка на высоких сваях в болоте: котёл, свечи, тыквы', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 7, 'water');
+    for (const [x, z] of [[1, 1], [7, 1], [1, 6], [7, 6]]) for (let y = 0; y <= 3; y++) S.set(x, y, z, 'log_spruce');
+    S.box(1, 4, 1, 7, 4, 6, 'planks_dark');
+    S.walls(2, 2, 6, 6, 5, 7, 'planks_spruce', 'log_spruce');
+    S.door(4, 5, 2, 5); S.set(2, 6, 4, 'pane', 1); S.set(6, 6, 4, 'pane', 0);
+    S.gable(2, 6, 2, 6, 8, 'planks_dark', 'planks_spruce');
+    for (let x = 1; x <= 7; x++) S.set(x, 5, 1, 'fence_spruce'); S.del(4, 5, 1);
+    for (let y = 0; y <= 3; y++) S.set(4, y, 1, 'log_spruce');
+    S.set(4, 0, 0, 'mossy_cobble'); for (let y = 1; y <= 4; y++) S.set(4, y, 0, 'ladder', 5);
+    S.set(4, 5, 4, 'cauldron'); S.set(3, 5, 5, 'table'); S.set(3, 6, 5, 'candles'); S.set(5, 5, 5, 'shelf_books', 5); S.del(5, 5, 5); S.set(5, 6, 5, 'shelf_books', 5);
+    S.set(2, 5, 1, 'jack', 5); S.set(6, 5, 1, 'pumpkin'); S.set(5, 5, 3, 'table'); S.set(5, 6, 3, 'lantern', 2);
+    for (const [x, z] of [[0, 3], [8, 4], [3, 7]]) S.set(x, 1, z, 'lily');
+    S.set(0, 0, 0, 'mossy_cobble'); S.set(0, 1, 0, 'mushroom_brown'); S.set(8, 0, 7, 'mossy_cobble'); S.set(8, 1, 7, 'mushroom_red');
+  } },
+  { id: 'pagoda', sec: 'fairy', name: 'Пагода', note: 'Трёхъярусная пагода с загнутыми крышами и бумажными фонариками', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 8, 'stonebricks');
+    for (let t = 0; t < 3; t++) {
+      const a = 1 + t, b = 7 - t, y0 = 1 + t * 4;
+      for (let y = y0; y <= y0 + 2; y++) { S.ring(a, a, b, b, y, 'planks_sakura'); for (const [x, z] of [[a, a], [b, a], [a, b], [b, b]]) S.set(x, y, z, 'log_sakura'); }
+      for (let x = a + 1; x < b; x++) { S.set(x, y0 + 1, a, 'shoji', 5); S.set(x, y0 + 1, b, 'shoji', 4); }
+      for (let z = a + 1; z < b; z++) { S.set(a, y0 + 1, z, 'shoji', 1); S.set(b, y0 + 1, z, 'shoji', 0); }
+      S.box(a, y0 + 3, a, b, y0 + 3, b, 'planks_dark');
+      for (let x = a; x <= b; x++) { S.st(x, y0 + 3, a - 1, 'roof', 5); S.st(x, y0 + 3, b + 1, 'roof', 4); }
+      for (let z = a; z <= b; z++) { S.st(a - 1, y0 + 3, z, 'roof', 1); S.st(b + 1, y0 + 3, z, 'roof', 0); }
+      for (const [x, z] of [[a - 1, a - 1], [b + 1, a - 1], [a - 1, b + 1], [b + 1, b + 1]]) S.sl(x, y0 + 3, z, 'roof', true);
+      for (const [x, z] of [[a, a - 1], [b, b + 1]]) S.set(x, y0 + 2, z, 'paper_lantern', 3);
+    }
+    S.set(4, 13, 4, 'planks_dark'); S.set(4, 14, 4, 'gold'); S.set(4, 15, 4, 'fence_dark');
+    S.del(4, 2, 1); S.del(4, 1, 1); S.door(4, 1, 1, 5);
+    S.set(4, 1, 6, 'tatami'); S.set(3, 1, 5, 'tatami'); S.set(5, 1, 5, 'tatami'); S.set(4, 1, 5, 'bonsai'); S.del(4, 1, 5); S.set(4, 1, 5, 'tatami');
+    for (const x of [0, 8]) S.set(x, 1, 0, 'toro');
+  } },
+  { id: 'moonbridge', sec: 'fairy', name: 'Горбатый мостик', note: 'Красный мостик-полумесяц над ручьём, фонари и сакуры', make: (S) => {
+    S.box(0, 0, 0, 12, 0, 6, 'grass'); for (let x = 0; x <= 12; x++) for (const z of [2, 3, 4]) S.set(x, 0, z, 'water');
+    const H = [0, 1, 2, 3, 3, 3, 2, 1, 0];
+    for (let i = 0; i < 9; i++) for (const x of [2 + i]) {
+      for (let z = 1; z <= 5; z++) {
+        if (H[i] === 0) S.set(x, 1, z, 'planks_sakura');
+        else { S.sl(x, H[i] + 1, z, 'planks_sakura', i > 2 && i < 6); if (i < 3) S.st(x, H[i] + 1, z, 'planks_sakura', 1); else if (i > 5) S.st(x, H[i] + 1, z, 'planks_sakura', 0); }
+      }
+    }
+    for (let i = 0; i < 9; i++) { const x = 2 + i; for (let y = 1; y <= H[i]; y++) for (const z of [1, 5]) S.set(x, y, z, 'concrete_red'); }
+    for (let i = 0; i < 9; i++) for (const z of [1, 5]) S.set(2 + i, H[i] + 2, z, 'fence_dark');
+    for (let i = 1; i < 8; i++) for (let y = 1; y <= H[i]; y++) for (let z = 2; z <= 4; z++) if (y < H[i]) S.set(2 + i, y, z, 'concrete_red');
+    for (const z of [2, 3, 4]) for (let i = 1; i < 8; i++) if (H[i] > 0) S.set(2 + i, 1, z, 'water'), S.del(2 + i, 1, z);
+    S.set(0, 1, 1, 'toro'); S.set(12, 1, 5, 'toro');
+    S.tree(0, 1, 5, 'sakura', 3, 2); S.tree(12, 1, 1, 'sakura', 3, 2);
+    S.set(1, 1, 3, 'reeds'); S.del(1, 1, 3); S.set(1, 0, 3, 'grass'); S.set(1, 1, 3, 'reeds'); S.set(11, 0, 3, 'grass'); S.set(11, 1, 3, 'reeds');
+    S.set(6, 1, 3, 'lily');
+  } },
+  { id: 'torii', sec: 'fairy', name: 'Ворота-тории', note: 'Красные ворота, каменные фонари и дорожка из гравия', make: (S) => {
+    S.box(0, 0, 0, 8, 0, 6, 'grass'); for (let z = 0; z <= 6; z++) for (let x = 3; x <= 5; x++) S.set(x, 0, z, 'gravel');
+    for (const x of [1, 7]) { for (let y = 1; y <= 5; y++) S.set(x, y, 3, 'concrete_red'); S.set(x, 0, 3, 'cobble'); }
+    for (let x = 0; x <= 8; x++) S.set(x, 5, 3, 'concrete_red');
+    for (let x = -1; x <= 9; x++) S.set(x, 6, 3, 'concrete_black');
+    S.st(-1, 6, 3, 'darkbricks', 1, true); S.st(9, 6, 3, 'darkbricks', 0, true); S.del(-1, 6, 3); S.del(9, 6, 3);
+    S.set(4, 4, 3, 'concrete_red'); S.set(2, 4, 3, 'paper_lantern', 3); S.set(6, 4, 3, 'paper_lantern', 3);
+    for (const z of [0, 6]) { S.set(2, 1, z, 'toro'); S.set(6, 1, z, 'toro'); }
+    S.set(0, 1, 0, 'peony'); S.set(8, 1, 6, 'bush_flower'); S.set(0, 1, 6, 'bonsai'); S.del(0, 1, 6); S.set(8, 1, 0, 'reeds'); S.del(8, 1, 0); S.set(8, 1, 0, 'peony');
+  } },
+  { id: 'balloon', sec: 'fairy', name: 'Воздушный шар', note: 'Полосатый шар над плетёной корзиной на причальной площадке', make: (S) => {
+    const c = 4;
+    S.box(0, 0, 0, 8, 0, 8, 'planks_spruce');
+    S.box(c - 1, 1, c - 1, c + 1, 1, c + 1, 'wicker'); S.set(c, 1, c, 'carpet_brown'); S.del(c, 1, c);
+    for (const [x, z] of [[c - 1, c - 1], [c + 1, c - 1], [c - 1, c + 1], [c + 1, c + 1]]) for (let y = 2; y <= 4; y++) S.set(x, y, z, 'fence_dark');
+    S.set(c, 2, c, 'grill');
+    for (let y = 5; y <= 13; y++) {
+      const r = y < 7 ? 1.6 + (y - 5) * 0.9 : 3.6 - Math.max(0, y - 10) * 0.8;
+      S.disk(c, c, Math.max(1, r), y, ['wool_red', 'wool_yellow', 'wool_blue', 'wool_yellow'][Math.floor((y - 5) / 2) % 4], r > 2 ? r - 1 : -1);
+    }
+    S.disk(c, c, 2.4, 14, 'wool_red');
+    for (const [x, z] of [[0, 0], [8, 8]]) { S.set(x, 1, z, 'fence_dark'); S.set(x, 2, z, 'lantern', 2); }
+    S.set(8, 1, 0, 'crate'); S.set(0, 1, 8, 'flag', 0);
+  } },
+  { id: 'wagon', sec: 'fairy', name: 'Фургон', note: 'Деревянный фургон с тентом, колёсами, бочками и фонарём', make: (S) => {
+    S.box(0, 1, 0, 6, 1, 2, 'planks_dark');
+    for (const x of [1, 5]) { S.set(x, 1, -1, 'wheel', 5); S.set(x, 1, 3, 'wheel', 4); }
+    for (const x of [0, 6]) for (const z of [0, 2]) S.set(x, 0, z, 'fence_dark');
+    for (let x = 0; x <= 6; x++) { S.set(x, 2, 0, 'planks_oak'); S.set(x, 2, 2, 'planks_oak'); }
+    for (let x = 0; x <= 6; x++) { S.set(x, 3, 0, 'wool_white'); S.set(x, 3, 2, 'wool_white'); S.set(x, 4, 1, 'wool_white'); S.set(x, 4, 0, 'wool_white'); S.set(x, 4, 2, 'wool_white'); }
+    S.set(1, 2, 1, 'barrel'); S.set(2, 2, 1, 'crate'); S.set(3, 2, 1, 'hay');
+    for (let k = 1; k <= 3; k++) S.set(-k, 1, 1, 'fence_dark');
+    S.set(-3, 0, 1, 'fence_dark');
+    S.set(7, 2, 1, 'lantern', 3); S.set(7, 3, 1, 'planks_dark'); S.set(6, 3, 1, 'planks_dark');
+  } },
+
+  // ---------- Механизмы ----------
+  { id: 'lightroom', sec: 'mech', name: 'Свет по кнопке', note: 'Комната: кнопка у двери зажигает лампы вдоль стен', mech: true, make: (S) => {
+    S.box(0, 0, 0, 6, 0, 6, 'planks_oak');
+    S.walls(0, 0, 6, 6, 1, 3, 'concrete_white');
+    S.door(3, 1, 0, 5); S.set(1, 2, 1, 'button', 4);
+    S.box(0, 4, 0, 6, 4, 6, 'concrete_white');
+    for (let x = 1; x <= 5; x++) S.set(x, 1, 5, 'wire'); for (let z = 1; z <= 5; z++) S.set(1, 1, z, 'wire');
+    for (const [x, z] of [[1, 6], [3, 6], [5, 6], [0, 3]]) S.set(x, 1, z, 'lamp');
+    S.set(4, 1, 3, 'sofa_gray', 4); S.set(5, 1, 3, 'sofa_gray', 4); S.set(4, 1, 2, 'rug');
+  } },
+  { id: 'plategate', sec: 'mech', name: 'Ворота с плитами', note: 'Двойная дверь открывается сама, когда на плите стоят', mech: true, make: (S) => {
+    for (let y = 0; y <= 3; y++) S.box(0, y, 2, 8, y, 2, 'stonebricks');
+    for (let x = 3; x <= 5; x++) S.set(x, 4, 2, 'stonebricks');
+    for (const x of [3, 5]) { S.del(x, 0, 2); S.del(x, 1, 2); S.door(x, 0, 2, 5); }
+    S.del(4, 0, 2); S.del(4, 1, 2); S.set(4, 1, 2, 'stonebricks'); S.set(4, 0, 2, 'stonebricks');
+    for (const x of [3, 5]) { S.set(x, 0, 1, 'plate'); S.set(x, 0, 3, 'plate'); }
+    for (const x of [1, 7]) { S.set(x, 2, 1, 'torch', 5); S.set(x, 2, 3, 'torch', 4); }
+    S.box(0, 4, 2, 2, 4, 2, 'wall_stonebricks'); S.box(6, 4, 2, 8, 4, 2, 'wall_stonebricks');
+  } },
+  { id: 'garland', sec: 'mech', name: 'Гирлянда по рычагу', note: 'Забор с лампами вдоль сада: рычаг зажигает все сразу', mech: true, make: (S) => {
+    S.box(0, 0, 0, 12, 0, 3, 'grass');
+    for (let x = 0; x <= 12; x++) S.set(x, 0, 1, 'smoothstone');
+    S.set(0, 1, 1, 'lever', 2);
+    for (let x = 1; x <= 12; x++) S.set(x, 1, 1, 'wire');
+    for (let x = 1; x <= 12; x++) S.set(x, 1, 0, x % 3 === 0 ? 'lamp' : 'fence_oak');
+    for (let x = 1; x <= 12; x++) if (x % 3 === 0) S.set(x, 2, 0, 'fence_oak');
+    for (let x = 1; x <= 12; x++) S.set(x, 1, 2, x % 2 ? FLW[x % 6] : 'tallgrass');
+    S.set(12, 1, 3, 'bench', 4); S.del(12, 1, 3); S.set(0, 1, 3, 'bush_flower');
+  } },
+  { id: 'cellar', sec: 'mech', name: 'Погреб по рычагу', note: 'Рычаг открывает люк и зажигает лампу в погребе с бочками', mech: true, make: (S) => {
+    S.box(0, 0, 0, 6, 0, 6, 'cobble');
+    S.box(1, 0, 1, 5, 0, 5, 'planks_spruce');
+    S.walls(0, 0, 6, 6, 1, 2, 'stonebricks');
+    S.box(1, 1, 1, 5, 2, 5, 'barrel'); S.box(2, 1, 2, 4, 2, 4, 'air');
+    for (let x = 2; x <= 4; x++) for (let z = 2; z <= 4; z++) { S.del(x, 1, z); S.del(x, 2, z); }
+    S.set(2, 2, 3, 'lamp');
+    S.box(0, 3, 0, 6, 3, 6, 'planks_dark');
+    S.set(3, 3, 3, 'trapdoor', 5);
+    S.set(2, 4, 3, 'lever', 2);
+    S.set(5, 4, 5, 'barrel'); S.set(1, 4, 5, 'crate'); S.set(1, 4, 1, 'lantern', 2);
+  } },
+);
+bpIndex();
 
 /* ===== js/45-edit.js ===== */
 // ===================== Правка мира: поставить, сломать, нажать, отменить =====================
@@ -3037,7 +4332,7 @@ void main(){
 
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
-  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true,
+  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'soft'),
   prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
@@ -3086,9 +4381,18 @@ function glSetup() {
   R.chunks = [];
   for (let k = 0; k < NCX * NCY * NCZ; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
   R.planeBuf = gl.createBuffer(); R.floorBuf = gl.createBuffer(); R.selBuf = gl.createBuffer();
-  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer();
+  R.ghostBuf = gl.createBuffer(); R.ghostWrongBuf = gl.createBuffer(); R.ghostDim = gl.createBuffer(); R.prevBuf = gl.createBuffer(); R.ghostEdgeBuf = gl.createBuffer(); R.ghostEdgeN = 0;
   R.planeFor = null;
   R.ok = true;
+}
+// число кусков зависит от размера мира: при смене размера — новые буферы
+function glWorldSize() {
+  const n = NCX * NCY * NCZ, gl = R.gl;
+  if (R.chunks.length === n) return;
+  for (const c of R.chunks) { if (c.op) gl.deleteBuffer(c.op); if (c.bl) gl.deleteBuffer(c.bl); }
+  R.chunks = [];
+  for (let k = 0; k < n; k++) R.chunks.push({ op: null, opN: 0, bl: null, blN: 0 });
+  R.planeFor = null;
 }
 function glResize() {
   if (!R.cv) return;
@@ -3149,12 +4453,17 @@ function ghostCell(out, x, y, z, id, meta, L, inf) {
 }
 // «призрак» заготовки: ячейки как коробочки во весь свет
 function ghostMesh() {
-  const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf();
+  const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf(), edges = [];
+  const outline = R.ghostStyle === 'outline';
   for (const [i, [id, meta, isCur]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
     const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
     ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
+    if (outline && out === cur) edges.push(selData([x, y, z, x + 1, y + 1, z + 1], 0.035));
   }
+  let n = 0; for (const e of edges) n += e.length;
+  const ed = new Float32Array(n); n = 0; for (const e of edges) { ed.set(e, n); n += e.length; }
+  upload(R.ghostEdgeBuf, ed); R.ghostEdgeN = ed.length / 3;
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
@@ -3199,6 +4508,14 @@ function boxVisible(pl, x0, y0, z0, x1, y1, z1) {
   return true;
 }
 
+// как подсвечивать заготовку (выбор в панели заготовки, хранится в sht:ghost): [прозрачность, оттенок] для «потом»,
+// [прозрачность, пульс, оттенок] для «сейчас»
+const GHOST_STYLE = {
+  soft: { name: 'Мягкая', dim: [0.16, [0.75, 0.9, 1, 0.35]], cur: [0.42, 0.18, [0.7, 0.95, 1, 0.22]] },
+  bright: { name: 'Яркая', dim: [0.26, [0.35, 0.8, 1, 0.5]], cur: [0.62, 0.28, [0.1, 0.8, 1, 0.62]] },
+  yellow: { name: 'Жёлтая', dim: [0.24, [1, 0.9, 0.4, 0.45]], cur: [0.6, 0.28, [1, 0.82, 0.05, 0.62]] },
+  outline: { name: 'Контур', dim: [0.2, [0.75, 0.9, 1, 0.35]], cur: [0.45, 0.15, [1, 0.92, 0.5, 0.25]] },
+};
 const SKY = {
   day: { top: [0.33, 0.56, 0.95], hor: [0.76, 0.86, 0.98] },
   night: { top: [0.012, 0.02, 0.06], hor: [0.05, 0.075, 0.15] },
@@ -3252,7 +4569,7 @@ function glFrame(cam, opt) {
   // дно океана и океан
   const pp = R.pp;
   const seaY = G.w.type === 'flat' ? FLAT_TOP + 0.55 : SEA + 0.875;
-  if (R.planeFor !== G.w.type) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type; }
+  if (R.planeFor !== G.w.type + W) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type + W; }
   gl.useProgram(pp.p);
   gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform3fv(pp.u.uCam, cam.pos); gl.uniform3fv(pp.u.uFog, fog); gl.uniform2fv(pp.u.uFogR, fogR); gl.uniform1f(pp.u.uTime, opt.time);
   const dl = 0.25 + 0.75 * day;
@@ -3282,11 +4599,23 @@ function glFrame(cam, opt) {
     gl.enable(gl.CULL_FACE);
     const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
     gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
-    if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, 0.16); gl.uniform4f(pb.u.uTint, 0.75, 0.9, 1, 0.35); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
-    if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, 0.42 + 0.18 * pulse); gl.uniform4f(pb.u.uTint, 0.7, 0.95, 1, 0.22); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
+    const gs = GHOST_STYLE[R.ghostStyle] || GHOST_STYLE.soft;
+    if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4fv(pb.u.uTint, gs.dim[1]); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
+    if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4fv(pb.u.uTint, gs.cur[2]); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
     if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();
+    // «Контур»: яркие рёбра ячеек, которые можно ставить сейчас; сквозь стены — бледнее
+    if (R.ghostStyle === 'outline' && R.ghostEdgeN && R.ghostN) {
+      gl.useProgram(pp.p);
+      gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform1f(pp.u.uWave, 0); gl.uniform2f(pp.u.uFogR, 1e5, 2e5);
+      gl.bindBuffer(gl.ARRAY_BUFFER, R.ghostEdgeBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.disable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.85, 0.1, 0.3 + 0.2 * pulse); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
+      gl.enable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.9, 0.15, 1); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
+      gl.disableVertexAttribArray(pp.a.aPos);
+      gl.useProgram(pb.p);
+      gl.uniform2fv(pb.u.uFogR, fogR);
+    }
   }
   // предпросмотр под пальцем
   if (R.prev || R.prevN) {
@@ -3344,14 +4673,14 @@ const ST = {
   tool: 'place', slot: 0, hotbar: DEFAULT_HOTBAR.map((k) => BID[k]),
   night: false, dayMix: 1, sound: true,
   need: true, sel: null, selUntil: 0, time: 0, last: 0,
-  keys: new Set(), joy: null, jump: false, up: false, down: false,
+  keys: new Set(), pad: { L: null, R: null }, jump: false, up: false, down: false,
   pointers: new Map(), multi: false, locked: false, running: false,
   hover: null, spaceAt: 0,
   rot: 0,          // поворот ↻ для блоков, которые «смотрят» на игрока
   lastTap: null,   // прошлое касание (для двойного)
   prevTop: 0.72,   // наклон камеры до «вида сверху»
 };
-const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 150 };
+const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 230 };
 
 function camNow() {
   if (CAM.mode === 'orbit') {
@@ -3403,7 +4732,7 @@ function setMode(m) {
     if (document.pointerLockElement) document.exitPointerLock();
   }
   CAM.mode = m;
-  ST.joy = null;
+  padReset();
   need();
   if (typeof uiMode === 'function') uiMode();
   if (typeof saveSoon === 'function') saveSoon(true);
@@ -3602,7 +4931,7 @@ function inputInit(cv) {
   });
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', (e) => { ST.keys.delete(e.code); });
-  window.addEventListener('blur', () => { ST.keys.clear(); ST.joy = null; });
+  window.addEventListener('blur', () => { ST.keys.clear(); padReset(); });
   // iOS: не приближать страницу жестами
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 }
@@ -3616,12 +4945,6 @@ function onDown(e) {
   }
   try { cv.setPointerCapture(e.pointerId); } catch (er) { /* не страшно */ }
   const x = e.clientX, y = e.clientY;
-  // джойстик в прогулке: левая нижняя часть экрана
-  if (CAM.mode === 'walk' && e.pointerType !== 'mouse' && !ST.joy && x < cv.clientWidth * 0.45 && y > cv.clientHeight * 0.3) {
-    ST.joy = { id: e.pointerId, x0: x, y0: y, x, y };
-    joyShow();
-    return;
-  }
   const p = { x, y, sx: x, sy: y, t0: now(), moved: false, button: e.button, type: e.pointerType, used: false };
   ST.pointers.set(e.pointerId, p);
   if (ST.pointers.size > 1) { ST.multi = true; for (const q of ST.pointers.values()) clearTimeout(q.long); ST.press = null; updatePreview(); }
@@ -3633,7 +4956,6 @@ function onDown(e) {
   if (ST.pointers.size === 1 && e.pointerType !== 'mouse') { ST.press = { sx: x, sy: y, sec: false }; updatePreview(); }
 }
 function onMove(e) {
-  if (ST.joy && ST.joy.id === e.pointerId) { ST.joy.x = e.clientX; ST.joy.y = e.clientY; joyShow(); return; }
   const p = ST.pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -3667,7 +4989,6 @@ function onMove(e) {
   need();
 }
 function onUp(e) {
-  if (ST.joy && ST.joy.id === e.pointerId) { ST.joy = null; joyShow(); return; }
   const p = ST.pointers.get(e.pointerId);
   if (!p) return;
   clearTimeout(p.long);
@@ -3754,25 +5075,64 @@ function setNight(n) { ST.night = n; need(); if (typeof uiMode === 'function') u
 function doUndo() { if (undo()) { sfx('tick'); need(); } else toast('Отменять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 function doRedo() { if (redo()) { sfx('tick'); need(); } else toast('Повторять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 
-// джойстик
-function joyShow() {
-  const el = document.getElementById('joy');
+// ---------- два джойстика (сенсорный экран) ----------
+// Левый: в прогулке — идти, в макете — сдвигать мир. Правый: в прогулке — смотреть, в макете — вращать и наклонять.
+// Основание стоит на месте (над нижней панелью), ручка ходит в круге радиуса PAD_R; отпустили — ручка в центре.
+const PAD_R = 34;
+function padReset() { ST.pad.L = null; ST.pad.R = null; padShow('L'); padShow('R'); }
+function padShow(k) {
+  const el = document.getElementById('joy' + k);
   if (!el) return;
-  if (!ST.joy) { el.hidden = true; return; }
-  const j = ST.joy, R0 = 52;
-  let dx = j.x - j.x0, dy = j.y - j.y0;
-  const l = Math.hypot(dx, dy);
-  if (l > R0) { dx *= R0 / l; dy *= R0 / l; }
-  el.hidden = false;
-  el.style.transform = `translate(${j.x0 - 64}px, ${j.y0 - 64}px)`;
-  el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+  const p = ST.pad[k];
+  el.classList.toggle('on', !!p);
+  el.firstElementChild.style.transform = p ? `translate(${p.jx * PAD_R}px, ${p.jy * PAD_R}px)` : '';
+}
+function padSet(k, e) {
+  const p = ST.pad[k], r = p.el.getBoundingClientRect();
+  let dx = (e.clientX - (r.left + r.width / 2)) / PAD_R, dy = (e.clientY - (r.top + r.height / 2)) / PAD_R;
+  const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+  p.jx = dx; p.jy = dy;
+  padShow(k); need();
+}
+function padBind(k) {
+  const el = document.getElementById('joy' + k);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch (er) { /* не страшно */ }
+    ST.pad[k] = { id: e.pointerId, el, jx: 0, jy: 0 };
+    padSet(k, e);
+    if (typeof tip === 'function') tip('pads');
+  });
+  el.addEventListener('pointermove', (e) => { if (ST.pad[k] && ST.pad[k].id === e.pointerId) padSet(k, e); });
+  const up = (e) => { if (ST.pad[k] && ST.pad[k].id === e.pointerId) { ST.pad[k] = null; padShow(k); if (typeof saveSoon === 'function') saveSoon(); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+// сила отклонения с «мёртвой зоной» в середине и мягким началом
+function padAxis(v) { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * Math.pow((a - 0.12) / 0.88, 1.4); }
+// правый джойстик и левый в макете: применить за кадр dt; true — камера сдвинулась
+function padStep(dt) {
+  const L = ST.pad.L, Rp = ST.pad.R;
+  let moved = false;
+  if (Rp) {
+    const x = padAxis(Rp.jx), y = padAxis(Rp.jy);
+    if (x || y) {
+      if (CAM.mode === 'walk') { CAM.wyaw -= x * dt * 2.4; CAM.wpitch = clamp(CAM.wpitch - y * dt * 1.7, -1.55, 1.55); }
+      else { CAM.yaw -= x * dt * 2.0; CAM.pitch = clamp(CAM.pitch + y * dt * 1.2, ORBIT.pmin, ORBIT.pmax); }
+      moved = true;
+    }
+  }
+  if (L && CAM.mode === 'orbit') {
+    const x = padAxis(L.jx), y = padAxis(L.jy);
+    if (x || y) { pan(-x * dt * 620, -y * dt * 620); moved = true; }
+  }
+  return moved;
 }
 function walkInput() {
   let jx = 0, jy = 0;
-  if (ST.joy) {
-    const R0 = 52;
-    jx = clamp((ST.joy.x - ST.joy.x0) / R0, -1, 1); jy = clamp((ST.joy.y - ST.joy.y0) / R0, -1, 1);
-    const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; }
+  if (ST.pad.L) {
+    jx = ST.pad.L.jx; jy = ST.pad.L.jy;
+    const l = Math.hypot(jx, jy);
     if (l < 0.12) { jx = 0; jy = 0; }
   }
   const k = ST.keys;
@@ -3821,6 +5181,7 @@ function frame(t) {
     for (const i of platesUnder(G.w, p)) pressFor(i, 350);
     if (p.onGround && inp.moving && !p.fly) { ST.stepT = (ST.stepT || 0) + dt; if (ST.stepT > 0.42) { ST.stepT = 0; const under = getId(G.w, Math.floor(p.x), Math.floor(p.y - 0.1), Math.floor(p.z)); if (under) sfx('step', BL[under].mat); } }
   } else if (orbitKeys(dt)) draw = true;
+  if (padStep(dt)) draw = true;
   if (camStep()) draw = true;
   if (tickTimers(now())) draw = true;
   const target = ST.night ? 0 : 1;
@@ -4001,7 +5362,7 @@ function viewState() {
 function applyView(v) {
   const w = G.w;
   if (!v) {
-    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist(w.type === 'flat' ? 56 : 80);
+    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist((w.type === 'flat' ? 56 : 80) * W / 96);
     ST.hotbar = DEFAULT_HOTBAR.map((k) => BID[k]); ST.slot = 0; ST.tool = 'place'; ST.night = false;
     G.bp = null; G.ghost.clear();
     return;
@@ -4027,7 +5388,7 @@ function applyView(v) {
 // расстояние камеры, чтобы мир целиком помещался и стоя, и боком
 function fitDist(d) {
   const asp = window.innerWidth / Math.max(1, window.innerHeight);
-  return clamp(d / Math.min(1, asp * 1.15), ORBIT.dmin, 130);
+  return clamp(d / Math.min(1, asp * 1.15), ORBIT.dmin, 130 * W / 96);
 }
 // сохранить сейчас (блоки и вид). Повторный вызов во время записи — ещё одна запись после неё.
 function saveNow(thumb) {
@@ -4072,13 +5433,13 @@ function makeThumb() {
 }
 
 // ---------- создать, открыть, закрыть ----------
-async function createWorld(name, type) {
+async function createWorld(name, type, dim) {
   const seed = (Math.random() * 4294967295) >>> 0;
   const id = newId();
-  const w = genWorld(type, seed);
+  const w = genWorld(type, seed, dim);
   await dbPut(id, packWorld(w));
   const l = worlds();
-  l.unshift({ id, name, type, seed, created: Date.now(), updated: Date.now(), view: null });
+  l.unshift({ id, name, type, seed, dim: w.size, created: Date.now(), updated: Date.now(), view: null });
   setWorlds(l);
   return { id, w };
 }
@@ -4087,7 +5448,7 @@ async function loadWorld(id) {
   if (!info) throw new Error('мир не найден');
   const bytes = await dbGet(id);
   if (!bytes) throw new Error('блоки мира не найдены на устройстве');
-  return unpackWorld(bytes, info.type, info.seed);
+  return unpackWorld(bytes, info.type, info.seed, info.dim || 96);
 }
 async function deleteWorld(id) {
   setWorlds(worlds().filter((x) => x.id !== id));
@@ -4095,9 +5456,9 @@ async function deleteWorld(id) {
 }
 
 // ---------- файл мира ----------
-// {format: 'shahta-world', v: 1, name, type, seed, size: [W, H, D], saved, data: base64(packWorld)}
+// {format: 'shahta-world', v: 1, name, type, seed, size: [W, H, D] (96 или 160 по x и z), saved, data: base64(packWorld)}
 function worldFile(info, bytes) {
-  return JSON.stringify({ format: 'shahta-world', v: 1, name: info.name, type: info.type, seed: info.seed, size: [W, H, D], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
+  return JSON.stringify({ format: 'shahta-world', v: 1, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
 }
 // имя файла — латиницей: кириллицу в имени скачиваемого файла понимают не все браузеры
 const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -4130,14 +5491,15 @@ async function readWorldFile(file) {
   try { j = JSON.parse(await file.text()); } catch (e) { throw new Error('это не файл мира «Шахты»'); }
   if (!j || j.format !== 'shahta-world') throw new Error('это не файл мира «Шахты»');
   if (j.v > 1) throw new Error('файл из более новой версии — обновите приложение');
-  if (!Array.isArray(j.size) || j.size[0] !== W || j.size[1] !== H || j.size[2] !== D) throw new Error('другой размер мира');
+  if (!Array.isArray(j.size) || !WORLD_SIZES.includes(j.size[0]) || j.size[1] !== H || j.size[2] !== j.size[0]) throw new Error('мир другого размера — обновите приложение');
   let bytes;
   try { bytes = b64dec(j.data); } catch (e) { throw new Error('файл повреждён'); }
   const type = j.type === 'flat' ? 'flat' : 'island';
-  const w = unpackWorld(bytes, type, j.seed >>> 0);
+  let w;
+  try { w = unpackWorld(bytes, type, j.seed >>> 0, j.size[0]); } finally { if (G.w) setWorldSize(G.w.size); } // открытый мир не трогаем
   let blocks = 0;
   for (let i = 0; i < w.id.length; i++) if (w.id[i] > 1) blocks++;
-  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, bytes: packWorld(w), w, blocks, view: j.view || null, saved: j.saved };
+  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, dim: w.size, bytes: packWorld(w), w, blocks, view: j.view || null, saved: j.saved };
 }
 async function importWorld(r) {
   const id = newId();
@@ -4146,7 +5508,7 @@ async function importWorld(r) {
   let name = r.name, k = 2;
   while (names.has(name)) name = r.name + ' (' + k++ + ')';
   const l = worlds();
-  l.unshift({ id, name, type: r.type, seed: r.seed, created: Date.now(), updated: Date.now(), view: r.view });
+  l.unshift({ id, name, type: r.type, seed: r.seed, dim: r.dim || 96, created: Date.now(), updated: Date.now(), view: r.view });
   setWorlds(l);
   return id;
 }
@@ -4262,7 +5624,7 @@ function bpIcon(bid) {
   const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
   const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
   const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
-  if (!ICON_W) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
+  if (!ICON_W || ICON_W.id.length !== W * H * D) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
   const sw = ICON_W, O = 2;
   for (const [x, y, z, id, meta] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = id; sw.meta[i] = meta; }
   for (const [x, y, z, id, meta] of list) {
@@ -4294,9 +5656,11 @@ const ICO = {
   rot: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>',
   prev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
   next: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  glow: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5 16 9.8v4.4L12 16.5 8 14.2V9.8z"/><path d="M12 2.5v2.5M12 19v2.5M3.8 7.2 6 8.4M18 15.6l2.2 1.2M3.8 16.8 6 15.6M18 8.4l2.2-1.2"/></svg>',
   layers: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 8.5 12 13 3 8.5z"/><path d="M3 12.5 12 17l9-4.5M3 16.5 12 21l9-4.5"/></svg>',
   moon: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
   sound: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  joy: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="14" r="4.5"/><circle cx="17" cy="14" r="4.5"/><circle cx="7" cy="14" r="1.6"/><circle cx="17" cy="14" r="1.6"/><path d="M7 6v3.5M17 6v3.5"/></svg>',
   jump: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h4l3-7 3 7h4"/><path d="M12 3v4"/></svg>',
   file: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
   pen: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/></svg>',
@@ -4316,7 +5680,7 @@ function openSheet(kind, html, wide) {
   sh.hidden = false; $('#veil').hidden = false;
   sh.scrollTop = 0;
   UI.sheet = kind; UI.kind = kind;
-  ST.keys.clear(); ST.joy = null; joyShow();
+  ST.keys.clear(); padReset();
   if (document.pointerLockElement) document.exitPointerLock();
   const inp = sh.querySelector('input[autofocus]');
   if (inp && !coarse()) setTimeout(() => inp.focus(), 50);
@@ -4355,7 +5719,7 @@ function renderHome() {
   }
   el.innerHTML = l.map((w) => '<div class="wcard">'
     + '<div class="th">' + (w.thumb ? '<img src="' + w.thumb + '" alt="">' : '<img class="ph" src="' + blockIcon(w.type === 'flat' ? BID.grass : BID.sand) + '" alt="">') + '</div>'
-    + '<div class="wi"><div class="wn">' + esc(w.name) + '</div><div class="wm">' + TYPE_NAME[w.type] + ' · ' + fmtDate(w.updated || w.created) + '</div></div>'
+    + '<div class="wi"><div class="wn">' + esc(w.name) + '</div><div class="wm">' + TYPE_NAME[w.type] + (w.dim === 160 ? ', большой' : '') + ' · ' + fmtDate(w.updated || w.created) + '</div></div>'
     + '<button type="button" class="open" data-act="open" data-id="' + esc(w.id) + '" aria-label="Открыть мир ' + esc(w.name) + '"></button>'
     + '<button type="button" class="more" data-act="wmenu" data-id="' + esc(w.id) + '" aria-label="Действия с миром ' + esc(w.name) + '">' + ICO.dots + '</button>'
     + '</div>').join('');
@@ -4394,6 +5758,7 @@ async function openWorld(id) {
   relightAll(w);
   G.w = w; G.undo.length = 0; G.redo.length = 0; G.timers.clear(); G.bp = null; G.ghost.clear();
   G.dirty.clear();
+  glWorldSize();
   for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k);
   R.ghostDirty = true;
   SV.id = id;
@@ -4460,7 +5825,12 @@ function uiMode() {
   if (SCREEN !== 'game') return;
   for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.v === CAM.mode);
   const walk = CAM.mode === 'walk';
-  $('#walkpad').hidden = !walk || !(coarse() || ST.touched);
+  const touch = coarse() || ST.touched;
+  $('#walkpad').hidden = !walk || !touch;
+  const pads = touch && (walk || ST.joyOrbit !== false);
+  $('#joyL').hidden = $('#joyR').hidden = !pads;
+  $('#game').classList.toggle('pads', pads);
+  if (!pads && (ST.pad.L || ST.pad.R)) padReset();
   $('#cross').hidden = !(walk && ST.locked);
   const fly = walk && CAM.p.fly;
   $('#bDown').hidden = !fly;
@@ -4475,7 +5845,18 @@ function uiMode() {
 // панель заготовки
 function uiBp() {
   uiBp0();
+  fixPads();
   fixWalkpad();
+}
+// панель заготовки не должна закрывать джойстики (на телефоне стоя она во всю ширину) — тогда она встаёт над ними
+function fixPads() {
+  const bp = $('#bppanel');
+  bp.style.bottom = '';
+  if (bp.hidden) return;
+  const b = bp.getBoundingClientRect();
+  let top = Infinity;
+  for (const k of ['#joyL', '#joyR']) { const el = $(k); if (el.hidden) continue; const a = el.getBoundingClientRect(); if (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom) top = Math.min(top, a.top); }
+  if (top < Infinity) bp.style.bottom = Math.ceil(window.innerHeight - top + 10) + 'px';
 }
 function uiBp0() {
   const el = $('#bppanel'), b = G.bp;
@@ -4500,7 +5881,16 @@ function uiBp0() {
     + '<button type="button" class="gb" data-act="bpdown" aria-label="Слой ниже" title="Слой ниже"' + (b.layer ? '' : ' disabled') + '>' + ICO.next + '</button>'
     + '<button type="button" class="gb" data-act="bpup" aria-label="Слой выше" title="Слой выше"' + (b.layer < L - 1 ? '' : ' disabled') + '>' + ICO.prev + '</button>'
     + '<button type="button" class="gb' + (b.all ? ' on' : '') + '" data-act="bpall" aria-label="Показать все слои" title="Все слои">' + ICO.layers + '</button>'
+    + '<button type="button" class="gb hl hl-' + R.ghostStyle + '" data-act="bphl" aria-label="Подсветка: ' + GHOST_STYLE[R.ghostStyle].name + '" title="Подсветка">' + ICO.glow + '</button>'
     + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+}
+function setGhostStyle(k) {
+  if (!GHOST_STYLE[k]) return;
+  R.ghostStyle = k; store.set('ghost', k); R.ghostDirty = true; need();
+}
+// выбор подсветки (в справочнике и в меню): четыре кнопки с образцом цвета
+function ghostPicker() {
+  return '<div class="cat">Подсветка заготовки</div><div class="opts ghsel">' + Object.entries(GHOST_STYLE).map(([k, v]) => '<button type="button" data-act="ghost" data-v="' + k + '" class="' + (R.ghostStyle === k ? 'on' : '') + '"><i class="gsw gsw-' + k + '"></i>' + v.name + '</button>').join('') + '</div>';
 }
 G.onBp = () => { R.ghostDirty = true; need(); uiBp(); };
 let lastLeft = -1, lastLayer = -1;
@@ -4550,10 +5940,36 @@ function showPalette() {
 }
 function showBook() {
   const n = (d) => d.cells.length;
-  let h = head('Справочник заготовок');
+  const sec = UI.bookSec || 'all';
+  let h = head('Справочник · ' + BLUEPRINTS.length);
   h += '<p>Выберите постройку: она появится полупрозрачной подсказкой. Стройте по слоям снизу вверх — касание подсказки ставит нужный блок.</p>';
-  h += '<div class="bps">' + BLUEPRINTS.map((d) => '<button type="button" class="bpc" data-act="bp" data-id="' + d.id + '"><div class="bi"><img src="' + bpIcon(d.id) + '" alt=""></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + n(d) + ' блоков · ' + d.size[1] + ' слоёв</small>' + (d.mech ? '<span class="tag">Механизм</span>' : '') + '</div></button>').join('') + '</div>';
+  h += '<label class="fld srch"><input id="bpQ" type="search" placeholder="Найти: дом, мост, кухня…" autocomplete="off" enterkeyhint="search"></label>';
+  h += '<div class="opts bsec">' + [{ id: 'all', name: 'Все' }].concat(BP_SECS).map((c) => '<button type="button" data-act="bsec" data-s="' + c.id + '" class="' + (c.id === sec ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div>';
+  h += '<div class="bps">' + BLUEPRINTS.map((d) => {
+    const sn = (BP_SECS.find((c) => c.id === d.sec) || {}).name || '';
+    return '<button type="button" class="bpc" data-act="bp" data-id="' + d.id + '" data-sec="' + d.sec + '" data-n="' + esc(norm(d.name + ' ' + d.note + ' ' + sn)) + '"' + (sec !== 'all' && d.sec !== sec ? ' hidden' : '') + '><div class="bi"><img alt="" data-bp="' + d.id + '"' + (ICON.cache.has('bp:' + d.id) ? ' src="' + bpIcon(d.id) + '"' : '') + '></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + n(d) + ' блоков · ' + d.size[1] + ' слоёв</small>' + (d.mech ? '<span class="tag">Механизм</span>' : '') + '</div></button>';
+  }).join('') + '</div>';
+  h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово или раздел «Все».</p>';
+  h += '<div style="margin-top:18px">' + ghostPicker() + '</div>';
   openSheet('book', h, true);
+  $('#bpQ').addEventListener('input', bookFilter);
+  bookIcons();
+}
+// картинки заготовок рисуются, когда карточка показалась на экране (все сразу — заметная пауза на телефоне)
+function bookIcons() {
+  const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src])')];
+  const draw = (im) => { if (!im.getAttribute('src')) im.src = bpIcon(im.dataset.bp); };
+  if (!window.IntersectionObserver) { imgs.forEach(draw); return; }
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
+  imgs.forEach((im) => io.observe(im));
+}
+// фильтр справочника: раздел и слово вместе
+function bookFilter() {
+  const q = $('#bpQ'); if (!q) return;
+  const t = norm(q.value.trim()), sec = UI.bookSec || 'all';
+  let any = false;
+  for (const b of document.querySelectorAll('#sheet .bpc')) { const ok = (sec === 'all' || b.dataset.sec === sec) && (!t || b.dataset.n.includes(t)); b.hidden = !ok; if (ok) any = true; }
+  document.querySelector('#sheet .pnone').hidden = any;
 }
 function swRow(act, ico, label, on, note) {
   return '<button type="button" class="row" data-act="' + act + '" role="switch" aria-checked="' + !!on + '">' + ico + '<span>' + label + (note ? '<br><small>' + note + '</small>' : '') + '</span><i class="sw' + (on ? ' on' : '') + '"></i></button>';
@@ -4564,6 +5980,7 @@ function showMenu() {
   h += swRow('night', ICO.moon, 'Ночь', ST.night, 'Ночью светятся лампы, факелы и окна');
   h += swRow('sound', ICO.sound, 'Звук', AU.on);
   h += swRow('autojump', ICO.jump, 'Автопрыжок', ST.autoJump !== false, 'В прогулке сам запрыгивает на ступеньку');
+  if (coarse() || ST.touched) h += swRow('joyorb', ICO.joy, 'Джойстики в макете', ST.joyOrbit !== false, 'Левый — сдвигать мир, правый — вращать и наклонять');
   h += '<button type="button" class="row" data-act="export">' + ICO.file + '<span>Сохранить мир в файл</span></button>';
   h += '<button type="button" class="row" data-act="rename" data-id="' + esc(SV.id || '') + '">' + ICO.pen + '<span>Переименовать мир</span></button>';
   h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Как играть</span></button>';
@@ -4589,10 +6006,11 @@ function showHelp() {
     + '<li>Свечи, горшки и фонари ставятся на стол, забор, ограду и колонну; фонарь и люстру можно повесить к потолку.</li></ul>';
   h += '<h3>Макет</h3><ul>'
     + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
+    + (t ? '<li>Джойстики внизу: левый — сдвигать мир, правый — вращать и наклонять. Выключаются в меню («Джойстики в макете»).</li>' : '')
     + '<li>Двойное касание — камера плавно подъедет к этому месту.</li>'
     + '<li>Кнопка с клетками слева — вид сверху (ещё раз — обратно).</li></ul>';
   h += '<h3>Прогулка</h3><ul>'
-    + '<li>Левая половина экрана — джойстик, правая — смотреть по сторонам.</li>'
+    + '<li>Левый джойстик — идти, правый — смотреть по сторонам (или ведите пальцем по экрану).</li>'
     + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
     + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
   h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
@@ -4615,7 +6033,8 @@ function tipText(k) {
     case 'rot': return 'Этот блок встаёт лицом к вам. Кнопка ↻ слева' + (t ? '' : ' (или R)') + ' поворачивает его на 90°.';
     case 'slab': return 'Коснитесь верхней половины стены — встанет наверх. Два одинаковых полублока складываются в целый блок.';
     case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
-    case 'walk': return t ? 'Слева — джойстик, справа — смотреть. ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
+    case 'walk': return t ? 'Левый джойстик — идти, правый — смотреть (или ведите пальцем по экрану). ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
+    case 'pads': return CAM.mode === 'walk' ? '' : 'Левый джойстик сдвигает мир, правый вращает и наклоняет. Выключить их в макете — в меню.';
     case 'bp': return 'Коснитесь земли, где строить. Можно повернуть, потом «Строить здесь».';
     case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
     default: return '';
@@ -4641,13 +6060,17 @@ function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) el.hidde
 // ---------- окна списка миров ----------
 function showNew() {
   const n = worlds().length + 1;
-  UI.newType = 'island';
+  UI.newType = 'island'; UI.newSize = 96;
   let h = head('Новый мир');
   h += '<label class="fld"><span>Название</span><input id="nwName" maxlength="40" value="Мир ' + n + '" autocomplete="off" autofocus></label>';
   h += '<div class="choice">'
     + '<button type="button" class="ch on" data-act="ntype" data-t="island"><img src="' + blockIcon(BID.sand) + '" alt=""><b>Остров</b><small>Холмы, деревья, озёра и море вокруг</small></button>'
     + '<button type="button" class="ch" data-act="ntype" data-t="flat"><img src="' + blockIcon(BID.grass) + '" alt=""><b>Плоский участок</b><small>Ровная трава — удобно строить</small></button>'
     + '</div>';
+  h += '<div class="cat">Размер</div><div class="opts sz">'
+    + '<button type="button" class="on" data-act="nsize" data-n="96">Обычный · 96 × 96</button>'
+    + '<button type="button" data-act="nsize" data-n="160">Большой · 160 × 160</button></div>';
+  h += '<p class="note">Большой мир почти втрое больше: места хватит на целый город, но он дольше открывается и тяжелее для старых телефонов.</p>';
   h += '<div class="btns"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
   openSheet('new', h);
 }
@@ -4687,7 +6110,7 @@ function showSettings() {
 function showImport(r) {
   UI.imp = r;
   let h = head('Открыть мир из файла');
-  h += '<p>В файле — мир <b>«' + esc(r.name) + '»</b>: ' + TYPE_NAME[r.type].toLowerCase() + ', ' + r.blocks.toLocaleString('ru-RU') + ' блоков' + (r.saved ? ', сохранён ' + fmtDate(Date.parse(r.saved)) : '') + '.</p>';
+  h += '<p>В файле — мир <b>«' + esc(r.name) + '»</b>: ' + TYPE_NAME[r.type].toLowerCase() + (r.dim === 160 ? ' (большой, 160 × 160)' : '') + ', ' + r.blocks.toLocaleString('ru-RU') + ' блоков' + (r.saved ? ', сохранён ' + fmtDate(Date.parse(r.saved)) : '') + '.</p>';
   h += '<p>Он добавится в список отдельным миром — ваши миры не изменятся.</p>';
   h += '<div class="btns"><button type="button" class="btn" data-act="close">Отмена</button><button type="button" class="btn primary" data-act="impok">Добавить</button></div>';
   openSheet('import', h);
@@ -4701,10 +6124,11 @@ async function onAct(act, el) {
     case 'settings': showSettings(); break;
     case 'new': showNew(); break;
     case 'ntype': UI.newType = el.dataset.t; for (const b of document.querySelectorAll('.ch')) b.classList.toggle('on', b === el); break;
+    case 'nsize': UI.newSize = +el.dataset.n; for (const b of document.querySelectorAll('.sz button')) b.classList.toggle('on', b === el); break;
     case 'create': {
       const name = ($('#nwName').value || '').trim() || 'Мой мир';
       el.disabled = true;
-      try { const r = await createWorld(name.slice(0, 40), UI.newType); closeSheet(); await openWorld(r.id); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
+      try { const r = await createWorld(name.slice(0, 40), UI.newType, UI.newSize); closeSheet(); await openWorld(r.id); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
       break;
     }
     case 'open': closeSheet(); openWorld(id); break;
@@ -4734,6 +6158,7 @@ async function onAct(act, el) {
     case 'theme': store.set('theme', el.dataset.t); applyTheme(el.dataset.t); for (const b of document.querySelectorAll('[data-act="theme"]')) b.classList.toggle('on', b === el); break;
     case 'sound': setSound(!AU.on); store.set('sound', AU.on); flip(el, AU.on); if (AU.on) sfx('tick'); break;
     case 'night': setNight(!ST.night); flip(el, ST.night); break;
+    case 'joyorb': ST.joyOrbit = ST.joyOrbit === false; store.set('joyorb', ST.joyOrbit); flip(el, ST.joyOrbit); uiMode(); break;
     case 'autojump': ST.autoJump = ST.autoJump === false; store.set('autojump', ST.autoJump); flip(el, ST.autoJump); break;
     case 'help': showHelp(); break;
     // игра
@@ -4744,6 +6169,7 @@ async function onAct(act, el) {
     case 'tipx': tipHide(); break;
     case 'menu': showMenu(); break;
     case 'book': showBook(); break;
+    case 'bsec': UI.bookSec = el.dataset.s; for (const x of document.querySelectorAll('.bsec button')) x.classList.toggle('on', x === el); bookFilter(); break;
     case 'palette': showPalette(); break;
     case 'pick': pickBlock(+id); closeSheet(); break;
     case 'tool': setTool(ST.tool === 'place' ? 'break' : 'place'); sfx('tick'); break;
@@ -4767,6 +6193,8 @@ async function onAct(act, el) {
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
+    case 'bphl': { const k = Object.keys(GHOST_STYLE); setGhostStyle(k[(k.indexOf(R.ghostStyle) + 1) % k.length]); toast('Подсветка: ' + GHOST_STYLE[R.ghostStyle].name.toLowerCase()); uiBp(); break; }
+    case 'ghost': setGhostStyle(el.dataset.v); for (const x of document.querySelectorAll('.ghsel button')) x.classList.toggle('on', x === el); break;
     default: break;
   }
 }
@@ -5040,6 +6468,8 @@ function boot() {
   applyTheme(store.get('theme', 'auto'));
   setSound(store.get('sound', true));
   ST.autoJump = store.get('autojump', true);
+  ST.joyOrbit = store.get('joyorb', true);
+  padBind('L'); padBind('R');
   try { $('#hLogo').src = blockIcon(BID.grass); } catch (e) { /* без значка */ }
   inputInit($('#cv'));
   uiInit();

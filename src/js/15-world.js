@@ -1,16 +1,24 @@
 // ===================== Мир: блоки, генерация, упаковка =====================
-// Мир 96 × 64 × 96 (x, y — высота, z). Ячейка i = x + W·(z + D·y).
+// Мир W × 64 × D (x, y — высота, z): обычный 96 × 96 или большой 160 × 160 (выбирается при создании).
+// Ячейка i = x + W·(z + D·y). Размер открытого мира — общий для всего кода (setWorldSize).
 // В каждой ячейке: id — блок, meta — состояние (05-blocks.js), light — свет: небо (старшие 4 бита) и лампы (младшие 4).
-const W = 96, H = 64, D = 96, CS = 16;
-const NCX = W / CS, NCY = H / CS, NCZ = D / CS;
+const H = 64, CS = 16, NCY = H / CS;
+const WORLD_SIZES = [96, 160];
+let W = 96, D = 96, NCX = W / CS, NCZ = D / CS;
+function setWorldSize(n) {
+  n = WORLD_SIZES.includes(n) ? n : 96;
+  W = D = n; NCX = W / CS; NCZ = D / CS;
+  return n;
+}
 const SEA = 19;          // вода острова — до y = 19 включительно
 const FLAT_TOP = 19;     // трава плоского участка — y = 19
 const idx = (x, y, z) => x + W * (z + D * y);
 const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
 
-function makeWorld(type, seed) {
+function makeWorld(type, seed, size) {
+  const n = setWorldSize(size || 96);
   return {
-    type, seed: seed >>> 0,
+    type, seed: seed >>> 0, size: n,
     id: new Uint8Array(W * H * D),
     meta: new Uint8Array(W * H * D),
     light: new Uint8Array(W * H * D),
@@ -83,22 +91,79 @@ function genIsland(w) {
     }
     for (let y = h + 1; y <= SEA; y++) rawSet(w, x, y, z, B.water);
   }
-  // деревья, трава и цветы
-  // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить
-  const trees = [], forest = noise2(s + 13, 20);
-  const free = (x, z) => trees.every((t) => Math.abs(t[0] - x) + Math.abs(t[1] - z) > 5);
+  // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить.
+  // На склонах повыше — ели, в низинах — дубы и берёзы, кое-где — рощица сакур. Цветы — пятнами (шум «луг»).
+  const trees = [], forest = noise2(s + 13, 20), sak = noise2(s + 29, 26), meadow = noise2(s + 41, 9), kind = noise2(s + 53, 12);
+  const free = (x, z, d) => trees.every((t) => Math.abs(t[0] - x) + Math.abs(t[1] - z) > d);
+  const FLOWERS = [B.flower_red, B.flower_yellow, B.tulip, B.cornflower, B.daisy, B.peony];
+  const nearWater = (x, y, z) => [0, 1, 4, 5].some((f) => getId(w, x + DIRS[f][0], y, z + DIRS[f][2]) === B.water);
   for (let z = 3; z < D - 3; z++) for (let x = 3; x < W - 3; x++) {
-    const h = hmap[x + z * W];
-    if (getId(w, x, h, z) !== B.grass) continue;
+    const h = hmap[x + z * W], top = getId(w, x, h, z);
     const q = r();
-    const fq = forest(x, z) > 0.58 ? 0.03 : 0.0015;
-    if (q < fq && h < 33 && free(x, z)) { trees.push([x, z]); growTree(w, x, h + 1, z, r() < 0.35 ? 'birch' : 'oak', r); }
-    else if (q < 0.15) rawSet(w, x, h + 1, z, B.tallgrass);
-    else if (q < 0.165) rawSet(w, x, h + 1, z, r() < 0.5 ? B.flower_red : B.flower_yellow);
+    const shore = h >= SEA + 1 && h <= SEA + 2 && nearWater(x, SEA, z);
+    if (shore && (top === B.sand || top === B.grass) && q < 0.2) { rawSet(w, x, h + 1, z, B.reeds); continue; }
+    if (top !== B.grass) continue;
+    const fo = forest(x, z), sk = sak(x, z) > 0.64 && h < 28;
+    const fq = sk ? 0.02 : fo > 0.58 ? 0.03 : 0.0015;
+    if (q < fq && h < 36 && free(x, z, sk ? 6 : 5)) {
+      trees.push([x, z]);
+      const t = sk ? 'sakura' : h >= 27 ? (r() < 0.8 ? 'spruce' : 'oak') : (r() < 0.35 ? 'birch' : h >= 23 && r() < 0.3 ? 'spruce' : 'oak');
+      growTree(w, x, h + 1, z, t, r);
+      continue;
+    }
+    const m = meadow(x, z);
+    if (m > 0.7 && q < 0.3) { rawSet(w, x, h + 1, z, FLOWERS[Math.floor(kind(x, z) * 5.99)]); continue; }
+    if (q < 0.14) rawSet(w, x, h + 1, z, B.tallgrass);
+    else if (q < 0.155) rawSet(w, x, h + 1, z, FLOWERS[Math.floor(r() * FLOWERS.length)]);
+    else if (q < 0.163) rawSet(w, x, h + 1, z, fo > 0.5 ? B.bush : B.bush_flower);
+    else if (q < 0.166 && fo > 0.55) rawSet(w, x, h + 1, z, r() < 0.5 ? B.mushroom_red : B.mushroom_brown);
+    else if (q < 0.1675 && fo < 0.4) rawSet(w, x, h + 1, z, B.pumpkin);
+  }
+  // кувшинки — на мелкой воде у берега
+  for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) {
+    const h = hmap[x + z * W];
+    if (h >= SEA - 2 && h < SEA && getId(w, x, SEA + 1, z) === 0 && r() < 0.06) rawSet(w, x, SEA + 1, z, B.lily);
   }
 }
 function growTree(w, x, y, z, kind, r) {
-  const B = BID, log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : B.leaves_oak;
+  const B = BID;
+  const set = (X, Y, Z, id) => { if (inb(X, Y, Z) && getId(w, X, Y, Z) === 0) rawSet(w, X, Y, Z, id); };
+  if (kind === 'spruce') {
+    // ель — конусом: широкие ярусы снизу, острая макушка
+    const hgt = 7 + Math.floor(r() * 4), top = y + hgt;
+    for (let yy = y + 2; yy <= top; yy++) {
+      const k = top - yy, rad = k === 0 ? 0 : k < 2 ? 1 : (k % 2 ? 2 : 1) + (k > 5 ? 1 : 0);
+      for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+        if (Math.abs(dx) + Math.abs(dz) > rad + (rad > 1 ? 1 : 0)) continue;
+        set(x + dx, yy, z + dz, B.leaves_spruce);
+      }
+    }
+    set(x, top + 1, z, B.leaves_spruce);
+    for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, B.log_spruce);
+    rawSet(w, x, y - 1, z, B.dirt);
+    return;
+  }
+  if (kind === 'sakura') {
+    // сакура — невысокий ствол и широкая плоская крона
+    const hgt = 4 + Math.floor(r() * 2), top = y + hgt;
+    for (let yy = top - 1; yy <= top + 1; yy++) {
+      const rad = yy === top + 1 ? 2 : 3;
+      for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
+        const d = Math.hypot(dx, dz);
+        if (d > rad + 0.3 || (d > rad - 0.7 && r() < 0.4)) continue;
+        set(x + dx, yy, z + dz, B.leaves_sakura);
+      }
+    }
+    for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, B.log_sakura);
+    rawSet(w, x, y - 1, z, B.dirt);
+    // опавшие лепестки — розовые ковры под кроной
+    for (let k = 0; k < 4; k++) {
+      const X = x + Math.floor(r() * 5) - 2, Z = z + Math.floor(r() * 5) - 2;
+      if (getId(w, X, y - 1, Z) === B.grass && getId(w, X, y, Z) === 0) rawSet(w, X, y, Z, B.carpet_pink);
+    }
+    return;
+  }
+  const log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : B.leaves_oak;
   const hgt = (kind === 'birch' ? 5 : 4) + Math.floor(r() * 3);
   const top = y + hgt;
   for (let yy = top - 3; yy <= top; yy++) {
@@ -106,16 +171,15 @@ function growTree(w, x, y, z, kind, r) {
     for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
       if (Math.abs(dx) === rad && Math.abs(dz) === rad && (yy === top || r() < 0.5)) continue;
       if (yy === top && rad === 1 && dx !== 0 && dz !== 0) continue;
-      const X = x + dx, Z = z + dz;
-      if (inb(X, yy, Z) && getId(w, X, yy, Z) === 0) rawSet(w, X, yy, Z, lv);
+      set(x + dx, yy, z + dz, lv);
     }
   }
   for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, log);
   rawSet(w, x, y - 1, z, B.dirt);
 }
 
-function genWorld(type, seed) {
-  const w = makeWorld(type, seed);
+function genWorld(type, seed, size) {
+  const w = makeWorld(type, seed, size);
   if (type === 'flat') genFlat(w); else genIsland(w);
   return w;
 }
@@ -166,12 +230,12 @@ function packWorld(w) {
   out.set(a, 8); out.set(b, 8 + a.length);
   return out;
 }
-function unpackWorld(bytes, type, seed) {
+function unpackWorld(bytes, type, seed, size) {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   if (bytes.length < 8 || bytes[0] !== 83 || bytes[1] !== 72 || bytes[2] !== 84 || bytes[3] !== 49) throw new Error('это не мир «Шахты»');
   const la = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
   if (8 + la > bytes.length) throw new Error('обрыв данных');
-  const w = makeWorld(type, seed);
+  const w = makeWorld(type, seed, size);
   w.id = rleDecode(bytes.subarray(8, 8 + la), W * H * D);
   w.meta = rleDecode(bytes.subarray(8 + la), W * H * D);
   for (let i = 0; i < w.id.length; i++) if (w.id[i] >= NBLOCKS) { w.id[i] = 0; w.meta[i] = 0; } // неизвестный блок (из будущей версии) — воздух

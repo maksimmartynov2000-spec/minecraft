@@ -379,5 +379,56 @@ sec('Луч и движение');
   ok(p.x <= K.W - 0.3 + 1e-9, 'край мира держит');
 }
 
+sec('Версия 3: справочник, механизмы заготовок, растительность, большой мир');
+{
+  ok(K.BLUEPRINTS.length >= 80, 'заготовок не меньше 80 (' + K.BLUEPRINTS.length + ')');
+  ok(new Set(K.BLUEPRINTS.map((d) => d.id)).size === K.BLUEPRINTS.length, 'у заготовок разные id');
+  ok(new Set(K.BLUEPRINTS.map((d) => d.name)).size === K.BLUEPRINTS.length, 'у заготовок разные названия');
+  for (const c of K.BP_SECS) ok(K.BLUEPRINTS.filter((d) => d.sec === c.id).length >= 4, 'в разделе «' + c.name + '» не меньше 4 заготовок');
+  ok(K.BLUEPRINTS.every((d) => K.BP_SECS.some((c) => c.id === d.sec)), 'у каждой заготовки есть раздел');
+  ok(K.BLUEPRINTS.filter((d) => d.sec === 'sets').every((d) => d.cells.length <= 100), 'наборы маленькие (до 100 блоков)');
+  ok(K.BL.filter((b) => !b.hidden && b.cat).length >= 230, 'блоков в палитре не меньше 230 (' + K.BL.filter((b) => !b.hidden && b.cat).length + ')');
+  ok(K.BL.length <= 255, 'номера блоков помещаются в байт');
+  ok(K.BL.filter((b) => b.cat === 'yard').length >= 10, 'раздел «Улица, сад и праздник» в палитре');
+  // механизмы новых заготовок: поставить целиком и включить источник
+  for (const [id, want] of [['gatehouse', 6], ['plategate', 4], ['garland', 4], ['cellar', 2], ['lightroom', 4]]) {
+    const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
+    K.bpStart(id); K.bpAt(40, K.FLAT_TOP, 40); K.G.bp.placed = true; K.bpRefresh();
+    const o = K.G.bp.o, cells = K.G.bp.cells;
+    K.editCells(cells.map((q) => [o[0] + q[0], o[1] + q[1], o[2] + q[2], q[3], q[4]]).sort((a, b) => a[1] - b[1]));
+    for (const q of cells.filter((q) => [K.BID.lever, K.BID.button, K.BID.plate].includes(q[3]))) {
+      if (q[3] === K.BID.plate) K.pressFor(K.idx(o[0] + q[0], o[1] + q[1], o[2] + q[2]), 5000);
+      else K.useBlock({ x: o[0] + q[0], y: o[1] + q[1], z: o[2] + q[2] });
+    }
+    const on = cells.filter((q) => [K.BID.lamp, K.BID.door, K.BID.trapdoor].includes(q[3]) && w.meta[K.idx(o[0] + q[0], o[1] + q[1], o[2] + q[2])] & K.ON).length;
+    ok(on === want, `«${K.BP[id].name}»: источник включает ${want} (включилось ${on})`);
+    K.G.bp = null; K.G.timers.clear();
+  }
+  // растительность острова: ели, сакуры, камыш, цветы, кувшинки (на нескольких зёрнах)
+  const cnt = {};
+  for (const seed of [777, 4242]) { const w = K.genWorld('island', seed); for (let i = 0; i < w.id.length; i++) { const k = K.BL[w.id[i]].key; cnt[k] = (cnt[k] || 0) + 1; } }
+  for (const k of ['log_spruce', 'leaves_sakura', 'reeds', 'lily', 'tulip', 'tallgrass']) ok(cnt[k] > 0, 'на острове есть ' + k + ' (' + (cnt[k] || 0) + ')');
+  // большой мир 160 × 160: создаётся, освещается, упаковывается, распаковывается, на нём строится заготовка у дальнего края
+  const t0 = Date.now();
+  const w = K.genWorld('island', 9, 160);
+  K.relightAll(w);
+  ok(w.size === 160 && w.id.length === 160 * 64 * 160, 'большой мир 160 × 160 × 64');
+  const bytes = K.packWorld(w);
+  const w2 = K.unpackWorld(bytes, 'island', 9, 160);
+  ok(Buffer.compare(Buffer.from(w.id), Buffer.from(w2.id)) === 0 && Buffer.compare(Buffer.from(w.meta), Buffer.from(w2.meta)) === 0, 'большой мир: упаковка туда-обратно (' + Math.round(bytes.length / 1024) + ' КБ, ' + (Date.now() - t0) + ' мс)');
+  const wf = K.genWorld('flat', 3, 160); K.relightAll(wf); K.G.w = wf; K.G.undo.length = 0;
+  K.bpStart('castle'); K.bpAt(140, K.FLAT_TOP, 140); K.G.bp.placed = true; K.bpRefresh();
+  const o = K.G.bp.o;
+  ok(o[0] + K.G.bp.size[0] <= 160 && o[2] + K.G.bp.size[2] <= 160, 'заготовка у дальнего края помещается в мир');
+  K.editCells(K.G.bp.cells.map((q) => [o[0] + q[0], o[1] + q[1], o[2] + q[2], q[3], q[4]]).sort((a, b) => a[1] - b[1]));
+  K.bpRefresh();
+  ok(K.bpLeft() === 0 && o[0] > 96, 'большой мир: заготовка за пределами прежних 96 клеток строится');
+  K.G.bp = null;
+  // обычный мир после большого — снова 96
+  const ws = K.genWorld('flat', 1);
+  ok(ws.size === 96 && ws.id.length === 96 * 64 * 96, 'после большого обычный мир — 96 × 96');
+  K.relightAll(ws); K.G.w = ws;
+}
+
 console.log(fails ? `\nНе прошли: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);
 process.exit(fails ? 1 : 0);

@@ -14,14 +14,14 @@ const ST = {
   tool: 'place', slot: 0, hotbar: DEFAULT_HOTBAR.map((k) => BID[k]),
   night: false, dayMix: 1, sound: true,
   need: true, sel: null, selUntil: 0, time: 0, last: 0,
-  keys: new Set(), joy: null, jump: false, up: false, down: false,
+  keys: new Set(), pad: { L: null, R: null }, jump: false, up: false, down: false,
   pointers: new Map(), multi: false, locked: false, running: false,
   hover: null, spaceAt: 0,
   rot: 0,          // поворот ↻ для блоков, которые «смотрят» на игрока
   lastTap: null,   // прошлое касание (для двойного)
   prevTop: 0.72,   // наклон камеры до «вида сверху»
 };
-const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 150 };
+const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 230 };
 
 function camNow() {
   if (CAM.mode === 'orbit') {
@@ -73,7 +73,7 @@ function setMode(m) {
     if (document.pointerLockElement) document.exitPointerLock();
   }
   CAM.mode = m;
-  ST.joy = null;
+  padReset();
   need();
   if (typeof uiMode === 'function') uiMode();
   if (typeof saveSoon === 'function') saveSoon(true);
@@ -272,7 +272,7 @@ function inputInit(cv) {
   });
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', (e) => { ST.keys.delete(e.code); });
-  window.addEventListener('blur', () => { ST.keys.clear(); ST.joy = null; });
+  window.addEventListener('blur', () => { ST.keys.clear(); padReset(); });
   // iOS: не приближать страницу жестами
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 }
@@ -286,12 +286,6 @@ function onDown(e) {
   }
   try { cv.setPointerCapture(e.pointerId); } catch (er) { /* не страшно */ }
   const x = e.clientX, y = e.clientY;
-  // джойстик в прогулке: левая нижняя часть экрана
-  if (CAM.mode === 'walk' && e.pointerType !== 'mouse' && !ST.joy && x < cv.clientWidth * 0.45 && y > cv.clientHeight * 0.3) {
-    ST.joy = { id: e.pointerId, x0: x, y0: y, x, y };
-    joyShow();
-    return;
-  }
   const p = { x, y, sx: x, sy: y, t0: now(), moved: false, button: e.button, type: e.pointerType, used: false };
   ST.pointers.set(e.pointerId, p);
   if (ST.pointers.size > 1) { ST.multi = true; for (const q of ST.pointers.values()) clearTimeout(q.long); ST.press = null; updatePreview(); }
@@ -303,7 +297,6 @@ function onDown(e) {
   if (ST.pointers.size === 1 && e.pointerType !== 'mouse') { ST.press = { sx: x, sy: y, sec: false }; updatePreview(); }
 }
 function onMove(e) {
-  if (ST.joy && ST.joy.id === e.pointerId) { ST.joy.x = e.clientX; ST.joy.y = e.clientY; joyShow(); return; }
   const p = ST.pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -337,7 +330,6 @@ function onMove(e) {
   need();
 }
 function onUp(e) {
-  if (ST.joy && ST.joy.id === e.pointerId) { ST.joy = null; joyShow(); return; }
   const p = ST.pointers.get(e.pointerId);
   if (!p) return;
   clearTimeout(p.long);
@@ -424,25 +416,64 @@ function setNight(n) { ST.night = n; need(); if (typeof uiMode === 'function') u
 function doUndo() { if (undo()) { sfx('tick'); need(); } else toast('Отменять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 function doRedo() { if (redo()) { sfx('tick'); need(); } else toast('Повторять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 
-// джойстик
-function joyShow() {
-  const el = document.getElementById('joy');
+// ---------- два джойстика (сенсорный экран) ----------
+// Левый: в прогулке — идти, в макете — сдвигать мир. Правый: в прогулке — смотреть, в макете — вращать и наклонять.
+// Основание стоит на месте (над нижней панелью), ручка ходит в круге радиуса PAD_R; отпустили — ручка в центре.
+const PAD_R = 34;
+function padReset() { ST.pad.L = null; ST.pad.R = null; padShow('L'); padShow('R'); }
+function padShow(k) {
+  const el = document.getElementById('joy' + k);
   if (!el) return;
-  if (!ST.joy) { el.hidden = true; return; }
-  const j = ST.joy, R0 = 52;
-  let dx = j.x - j.x0, dy = j.y - j.y0;
-  const l = Math.hypot(dx, dy);
-  if (l > R0) { dx *= R0 / l; dy *= R0 / l; }
-  el.hidden = false;
-  el.style.transform = `translate(${j.x0 - 64}px, ${j.y0 - 64}px)`;
-  el.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+  const p = ST.pad[k];
+  el.classList.toggle('on', !!p);
+  el.firstElementChild.style.transform = p ? `translate(${p.jx * PAD_R}px, ${p.jy * PAD_R}px)` : '';
+}
+function padSet(k, e) {
+  const p = ST.pad[k], r = p.el.getBoundingClientRect();
+  let dx = (e.clientX - (r.left + r.width / 2)) / PAD_R, dy = (e.clientY - (r.top + r.height / 2)) / PAD_R;
+  const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+  p.jx = dx; p.jy = dy;
+  padShow(k); need();
+}
+function padBind(k) {
+  const el = document.getElementById('joy' + k);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch (er) { /* не страшно */ }
+    ST.pad[k] = { id: e.pointerId, el, jx: 0, jy: 0 };
+    padSet(k, e);
+    if (typeof tip === 'function') tip('pads');
+  });
+  el.addEventListener('pointermove', (e) => { if (ST.pad[k] && ST.pad[k].id === e.pointerId) padSet(k, e); });
+  const up = (e) => { if (ST.pad[k] && ST.pad[k].id === e.pointerId) { ST.pad[k] = null; padShow(k); if (typeof saveSoon === 'function') saveSoon(); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+// сила отклонения с «мёртвой зоной» в середине и мягким началом
+function padAxis(v) { const a = Math.abs(v); return a < 0.12 ? 0 : Math.sign(v) * Math.pow((a - 0.12) / 0.88, 1.4); }
+// правый джойстик и левый в макете: применить за кадр dt; true — камера сдвинулась
+function padStep(dt) {
+  const L = ST.pad.L, Rp = ST.pad.R;
+  let moved = false;
+  if (Rp) {
+    const x = padAxis(Rp.jx), y = padAxis(Rp.jy);
+    if (x || y) {
+      if (CAM.mode === 'walk') { CAM.wyaw -= x * dt * 2.4; CAM.wpitch = clamp(CAM.wpitch - y * dt * 1.7, -1.55, 1.55); }
+      else { CAM.yaw -= x * dt * 2.0; CAM.pitch = clamp(CAM.pitch + y * dt * 1.2, ORBIT.pmin, ORBIT.pmax); }
+      moved = true;
+    }
+  }
+  if (L && CAM.mode === 'orbit') {
+    const x = padAxis(L.jx), y = padAxis(L.jy);
+    if (x || y) { pan(-x * dt * 620, -y * dt * 620); moved = true; }
+  }
+  return moved;
 }
 function walkInput() {
   let jx = 0, jy = 0;
-  if (ST.joy) {
-    const R0 = 52;
-    jx = clamp((ST.joy.x - ST.joy.x0) / R0, -1, 1); jy = clamp((ST.joy.y - ST.joy.y0) / R0, -1, 1);
-    const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; }
+  if (ST.pad.L) {
+    jx = ST.pad.L.jx; jy = ST.pad.L.jy;
+    const l = Math.hypot(jx, jy);
     if (l < 0.12) { jx = 0; jy = 0; }
   }
   const k = ST.keys;
@@ -491,6 +522,7 @@ function frame(t) {
     for (const i of platesUnder(G.w, p)) pressFor(i, 350);
     if (p.onGround && inp.moving && !p.fly) { ST.stepT = (ST.stepT || 0) + dt; if (ST.stepT > 0.42) { ST.stepT = 0; const under = getId(G.w, Math.floor(p.x), Math.floor(p.y - 0.1), Math.floor(p.z)); if (under) sfx('step', BL[under].mat); } }
   } else if (orbitKeys(dt)) draw = true;
+  if (padStep(dt)) draw = true;
   if (camStep()) draw = true;
   if (tickTimers(now())) draw = true;
   const target = ST.night ? 0 : 1;

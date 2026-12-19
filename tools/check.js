@@ -56,6 +56,15 @@ const SIZES = [
     await page.waitForTimeout(250);
     return { ctx, page };
   };
+  // джойстик пальцем: касание середины основания, сдвиг на (dx, dy), держать ms
+  const padDrag = (page, k, dx, dy, ms) => page.evaluate(async ([k, dx, dy, ms]) => {
+    const el = document.getElementById('joy' + k), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const ev = (t, X, Y) => el.dispatchEvent(new PointerEvent(t, { pointerId: 9, pointerType: 'touch', clientX: X, clientY: Y, bubbles: true, isPrimary: true }));
+    ev('pointerdown', x, y); await new Promise((r) => setTimeout(r, 40));
+    ev('pointermove', x + dx, y + dy);
+    await new Promise((r) => setTimeout(r, ms));
+    ev('pointerup', x + dx, y + dy);
+  }, [k, dx, dy, ms]);
   const newWorld = async (page, type, name) => {
     await page.click('[data-act="new"]');
     if (name) await page.fill('#nwName', name);
@@ -391,7 +400,7 @@ const SIZES = [
 
   // ---------- заготовка и механизм ----------
   console.log('Заготовки:');
-  for (const [bp, W0, H0] of (QUICK ? [['lamps', 393, 852], ['house', 1194, 834]] : [['lamps', 393, 852], ['house', 1194, 834], ['twostory', 1512, 900], ['garden', 1194, 834], ['teahouse', 834, 1194]])) {
+  for (const [bp, W0, H0] of (QUICK ? [['lamps', 393, 852], ['house', 1194, 834], ['set_bench', 834, 1194]] : [['lamps', 393, 852], ['house', 1194, 834], ['twostory', 1512, 900], ['garden', 1194, 834], ['teahouse', 834, 1194], ['set_bench', 834, 1194], ['set_kitchen', 393, 852], ['mushroom', 1194, 834]])) {
     const { ctx, page } = await open(W0, H0, { hasTouch: false });
     await newWorld(page, 'flat');
     await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 34; C.pitch = 0.9; C.yaw = 0.6; __app.need(); });
@@ -490,18 +499,154 @@ const SIZES = [
     await page.waitForTimeout(500);
     ok(await page.isVisible('#walkpad'), 'на сенсорном экране есть кнопки прыжка и полёта');
     const p0 = await page.evaluate(() => [__app.CAM.p.x, __app.CAM.p.z]);
-    // джойстик пальцем: касание слева и сдвиг вверх
-    await page.evaluate(async () => {
-      const cv = document.getElementById('cv');
-      const ev = (t, x, y) => cv.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, isPrimary: true }));
-      ev('pointerdown', 150, 280); await new Promise((r) => setTimeout(r, 50));
-      ev('pointermove', 150, 220);
-      await new Promise((r) => setTimeout(r, 900));
-      ev('pointerup', 150, 220);
-    });
+    // левый джойстик: палец на ручку и вверх — идём вперёд
+    await padDrag(page, 'L', 0, -30, 900);
     const p1 = await page.evaluate(() => [__app.CAM.p.x, __app.CAM.p.z]);
     ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 1.2, 'джойстик двигает');
+    const y0 = await page.evaluate(() => __app.CAM.wyaw);
+    await padDrag(page, 'R', 30, 0, 500);
+    ok(await page.evaluate((y0) => __app.CAM.wyaw < y0 - 0.3, y0), 'правый джойстик в прогулке поворачивает взгляд');
     await shot(page, 'walk-touch-iphone-land');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  // ---------- версия 3: джойстики, справочник, подсветка, большой мир ----------
+  console.log('Джойстики и справочник:');
+  {
+    const { ctx, page } = await open(393, 852);
+    await newWorld(page, 'flat');
+    ok(await page.isVisible('#joyL') && await page.isVisible('#joyR'), 'в макете на телефоне видны два джойстика');
+    const t0 = await page.evaluate(() => __app.CAM.t.slice());
+    await padDrag(page, 'L', 30, 0, 600);
+    const t1 = await page.evaluate(() => __app.CAM.t.slice());
+    ok(Math.hypot(t1[0] - t0[0], t1[2] - t0[2]) > 2, 'левый джойстик в макете сдвигает мир');
+    const y0 = await page.evaluate(() => [__app.CAM.yaw, __app.CAM.pitch]);
+    await padDrag(page, 'R', 30, 25, 600);
+    const y1 = await page.evaluate(() => [__app.CAM.yaw, __app.CAM.pitch]);
+    ok(y1[0] < y0[0] - 0.3 && y1[1] > y0[1] + 0.05, 'правый джойстик в макете вращает и наклоняет');
+    // джойстики не наезжают на нижнюю панель и кнопки
+    const lay = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const L = r('#joyL'), R = r('#joyR'), hot = r('.g-bot .hotbar'), tool = r('#bTool');
+      return { ok: !over(L, hot) && !over(R, hot) && !over(L, tool) && !over(L, R) && L.left >= 0 && R.right <= innerWidth };
+    });
+    ok(lay.ok, 'джойстики не наезжают на нижнюю панель');
+    await shot(page, 'pads-orbit-iphone');
+    // заготовка на телефоне стоя: панель над джойстиками; в прогулке и кнопки прыжка не под панелью
+    await page.click('[data-act="book"]');
+    await page.waitForTimeout(300);
+    const nAll = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).length);
+    ok(nAll >= 80, 'в справочнике больше 80 заготовок (' + nAll + ')');
+    await page.click('#sheet [data-act="bsec"][data-s="sets"]');
+    const nSets = await page.evaluate(() => { const v = [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden); return [v.length, v.every((b) => b.dataset.sec === 'sets')]; });
+    ok(nSets[0] >= 15 && nSets[1], 'раздел «Наборы» показывает только наборы (' + nSets[0] + ')');
+    await shot(page, 'book-sets-iphone');
+    await page.click('#sheet [data-act="bsec"][data-s="all"]');
+    await page.fill('#bpQ', 'мост');
+    await page.waitForTimeout(100);
+    const found = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).map((b) => b.dataset.id));
+    ok(found.includes('bridge') && found.includes('moonbridge') && found.length < 8, 'поиск «мост» находит мосты (' + found.join(', ') + ')');
+    await page.fill('#bpQ', 'ёлка-нет-такого');
+    ok(await page.isVisible('#sheet .pnone'), 'ничего не нашлось — так и пишет');
+    await page.fill('#bpQ', '');
+    await page.click('#sheet [data-act="ghost"][data-v="yellow"]');
+    ok(await page.evaluate(() => __app.R.ghostStyle === 'yellow' && localStorage.getItem('sht:ghost') === '"yellow"'), 'подсветка выбирается в справочнике и запоминается');
+    await page.click('#sheet [data-act="bp"][data-id="cottage"]');
+    await page.waitForTimeout(300);
+    const [gx, gy] = await proj(page, 47.5, 20, 47.5);
+    await page.touchscreen.tap(gx, gy);
+    await page.waitForTimeout(250);
+    await page.click('[data-act="bpgo"]');
+    await page.waitForTimeout(300);
+    const pl = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const bp = r('#bppanel');
+      return !over(bp, r('#joyL')) && !over(bp, r('#joyR')) && bp.top > 60;
+    });
+    ok(pl, 'панель заготовки не закрывает джойстики');
+    await shot(page, 'bp-yellow-iphone');
+    for (const k of ['outline', 'soft', 'bright']) {
+      await page.click('[data-act="bphl"]');
+      await page.waitForTimeout(250);
+      ok(await page.evaluate((k) => __app.R.ghostStyle === k, k), 'кнопка подсветки на панели переключает: ' + k);
+      await shot(page, 'bp-' + k + '-iphone');
+    }
+    await page.click('[data-act="view"][data-v="walk"]');
+    await page.waitForTimeout(500);
+    const wl = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const bs = [...document.querySelectorAll('#walkpad button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+      const blk = [r('#bppanel'), r('#joyL'), r('#joyR'), r('.g-bot .hotbar')];
+      return bs.length >= 2 && bs.every((b) => blk.every((x) => !over(b, x)) && b.top > 0);
+    });
+    ok(wl, 'в прогулке при заготовке кнопки прыжка не под панелью и не на джойстиках');
+    await shot(page, 'bp-walk-pads-iphone');
+    await page.click('[data-act="view"][data-v="orbit"]');
+    await page.click('[data-act="menu"]');
+    await page.click('#sheet [data-act="joyorb"]');
+    await page.click('#sheet [data-act="close"]').catch(() => page.click('#veil'));
+    await page.waitForTimeout(300);
+    ok(!(await page.isVisible('#joyL')), 'в меню можно выключить джойстики в макете');
+    await page.click('[data-act="view"][data-v="walk"]');
+    await page.waitForTimeout(300);
+    ok(await page.isVisible('#joyL'), 'в прогулке джойстики остаются');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+  for (const [name, w, h] of (QUICK ? [] : [['iPhone боком', 852, 393], ['iPad Pro 11', 834, 1194]])) {
+    const { ctx, page } = await open(w, h);
+    await newWorld(page, 'flat');
+    await page.click('[data-act="book"]');
+    await page.waitForTimeout(300);
+    await page.click('#sheet [data-act="bp"][data-id="pagoda"]');
+    await page.waitForTimeout(300);
+    const [gx, gy] = await proj(page, 47.5, 20, 47.5);
+    await page.touchscreen.tap(gx, gy);
+    await page.waitForTimeout(250);
+    await page.click('[data-act="bpgo"]');
+    await page.click('[data-act="view"][data-v="walk"]');
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const all = [...document.querySelectorAll('#walkpad button, .g-left button, .g-side button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+      const blk = [r('#bppanel'), r('#joyL'), r('#joyR')];
+      return all.every((b) => blk.every((x) => !over(b, x))) && !over(blk[0], blk[1]) && !over(blk[0], blk[2]);
+    });
+    ok(r, name + ': джойстики, панель заготовки и кнопки не наезжают друг на друга');
+    await shot(page, 'pads-walk-' + name.replace(/\s+/g, '-'));
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+  console.log('Большой мир:');
+  {
+    const { ctx, page } = await open(1194, 834, { hasTouch: false });
+    await page.click('[data-act="new"]');
+    await page.click('[data-act="nsize"][data-n="160"]');
+    await page.click('[data-act="create"]');
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    ok(await page.evaluate(() => __app.G.w.size === 160 && __app.G.w.id.length === 160 * 64 * 160), 'остров 160 × 160 создаётся');
+    await shot(page, 'world-160');
+    await page.click('[data-act="home"]');
+    await page.waitForTimeout(600);
+    ok(await page.evaluate(() => /большой/.test(document.getElementById('worlds').textContent)), 'в списке миров видно, что мир большой');
+    await page.click('[data-act="new"]');
+    await page.click('[data-act="ntype"][data-t="flat"]');
+    await page.click('[data-act="create"]');
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    ok(await page.evaluate(() => __app.G.w.size === 96 && __app.G.w.id.length === 96 * 64 * 96), 'после большого мира обычный создаётся 96 × 96');
+    await page.click('[data-act="home"]');
+    await page.waitForTimeout(600);
+    await page.click('.wcard:has-text("большой") [data-act="open"]').catch(async () => { await page.locator('[data-act="open"]').nth(1).click(); });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    ok(await page.evaluate(() => __app.G.w.size === 160), 'большой мир открывается снова большим');
+    await shot(page, 'world-160-reopen');
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await ctx.close();
   }
