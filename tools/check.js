@@ -18,7 +18,9 @@ const QUICK = process.argv.includes('quick');
 const SITE = path.join(ROOT, '.work', 'site');
 fs.mkdirSync(SITE, { recursive: true });
 const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const put = (build) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build));
+const put = (build, ver) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build)
+  .replace(/(name="app-version" content=")[^"]*/, '$1' + (ver || SRC_VER)));
+const SRC_VER = (SRC.match(/name="app-version" content="(\d+)"/) || [])[1];
 for (const f of ['sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
@@ -427,6 +429,12 @@ const SIZES = [
     const { ctx, page } = await open(393, 852);
     await page.waitForTimeout(2000);
     ok(await page.evaluate(() => __app.on && __app.found === null), 'та же сборка — ничего не происходит');
+    ok(/^\d+$/.test(SRC_VER || '') && await page.evaluate(() => __app.version) === SRC_VER, 'номер версии — целое число (' + SRC_VER + ')');
+    await page.click('[data-act="settings"]').catch(() => {});
+    await page.waitForTimeout(300);
+    ok(await page.evaluate((v) => (document.querySelector('.sheet') || document.body).innerText.includes('Версия ' + v), SRC_VER), 'в настройках — «Версия ' + SRC_VER + '»');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
     put('2026-01-02·bbbbbbbb');
     await page.evaluate(() => __app.check());
     await page.waitForFunction(() => window.__app && __app.build === '2026-01-02·bbbbbbbb', null, { timeout: 6000 }).catch(() => {});
@@ -439,16 +447,19 @@ const SIZES = [
     const [sx, sy] = await proj(page, 48.5, 20, 48.5);
     await page.touchscreen.tap(sx, sy);
     await page.waitForTimeout(100);
-    put('2026-01-03·cccccccc');
+    put('2026-01-03·cccccccc', '999');
     await page.evaluate(() => __app.check());
     await page.waitForTimeout(600);
     ok(await page.evaluate(() => __app.build) === '2026-01-02·bbbbbbbb', 'в мире — не перезагрузилось');
     ok(await page.isVisible('#updbar'), 'в мире — плашка «Обновить»');
+    ok((await page.innerText('#updbar')).includes('Вышла версия 999'), 'на плашке — номер новой версии');
     await shot(page, 'updbar');
     await page.click('#updbar [data-upd="go"]');
     await page.waitForFunction(() => window.__app && __app.build === '2026-01-03·cccccccc' && __app.screen === 'game' && __app.G.w, null, { timeout: 15000 }).catch(() => {});
     ok(await page.evaluate(() => __app.build === '2026-01-03·cccccccc' && __app.screen === 'game'), '«Обновить» — обновилось и вернулось в мир');
     ok(await count(page, 'planks_oak') === 1, 'только что поставленный блок не пропал');
+    await page.waitForFunction(() => /Обновлено до версии 999/.test(document.body.innerText), null, { timeout: 4000 }).catch(() => {});
+    ok(await page.evaluate(() => /Обновлено до версии 999/.test(document.body.innerText)), 'после обновления — «Обновлено до версии 999»');
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await ctx.close();
     put('2026-01-01·aaaaaaaa');
