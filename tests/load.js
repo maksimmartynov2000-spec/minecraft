@@ -8,7 +8,7 @@ function load(upto) {
   const code = files.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n');
   const ctx = { console, performance: { now: () => Date.now() }, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') };
   vm.createContext(ctx);
-  const names = new Set([...code.matchAll(/^(?:const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+  const names = new Set([...code.matchAll(/^(?:const|let|async function|function|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
   for (const line of code.split('\n')) if (/^(const|let) /.test(line)) for (const m of line.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=[^=]/g)) names.add(m[1]);
   vm.runInContext(code, ctx, { filename: 'core.js' });
   return vm.runInContext('(() => { const o = {}; for (const n of ' + JSON.stringify([...names]) + ') { try { o[n] = eval(n); } catch (e) { /* не имя */ } } return o; })()', ctx);

@@ -239,10 +239,71 @@ function tickTimers(t) {
 }
 
 // ---------- заготовка ----------
-// G.bp = {id, rot, o: [x, y, z] — угол, cells — повернутые ячейки, layer, all — показывать все слои, placed — поставлена}
+// G.bp = {id, rot, o: [x, y, z] — угол, cells — повернутые ячейки, layer, all — показывать все слои, placed — поставлена,
+//         built — по подсказке уже поставлен хоть один блок (после этого заготовку не двигают),
+//         sub — замена материалов {номер в заготовке: свой блок}, alt — чем эта ячейка уже бывала (построенное прежним материалом — готово)}
 function bpStart(id) {
   const def = BP[id];
-  G.bp = { id, rot: 0, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false };
+  G.bp = { id, rot: 0, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
+  bpRefresh();
+}
+// ---------- свои материалы ----------
+// блок ячейки с учётом замены
+function bpEff(id) { const b = G.bp; return b && b.sub[id] !== undefined ? b.sub[id] : id; }
+// строка списка «Материалы»: ступеньки и полублоки — вместе со своим материалом
+function bpMatKey(id) { const b = BL[id]; return (b.shape === 'stairs' || b.shape === 'slab') && b.baseId ? b.baseId : id; }
+// что можно поставить вместо: та же форма и то же крепление; механизмы (ток, двери, лампы) не меняются
+function bpSubOK(b) { return b && b.id > 0 && !b.hidden && b.cat && !b.mech; }
+function bpCands(key, ids) {
+  const k = BL[key];
+  if (!bpSubOK(k)) return [];
+  const forms = ids.filter((id) => id !== key).map((id) => BL[id].shape);
+  if (k.shape === 'cube') {
+    // куб: любой куб; если в заготовке из материала только ступеньки или полублоки — только те, у кого они есть
+    const onlyForms = !ids.includes(key);
+    return BL.filter((b) => bpSubOK(b) && b.shape === 'cube' && (!onlyForms || forms.every((f) => bpForm(b.id, f) !== null)));
+  }
+  return BL.filter((b) => bpSubOK(b) && b.shape === k.shape && (b.attach || '') === (k.attach || '') && !!b.faced === !!k.faced && (b.on || '') === (k.on || ''));
+}
+// ступенька или полублок из материала id (null — такой нет)
+function bpForm(id, shape) {
+  const b = BL.find((x) => x.shape === shape && x.baseId === id && !x.hidden);
+  return b ? b.id : null;
+}
+// материалы заготовки: [{key, ids, all, left, col}] — сначала самые частые
+function bpMats(full) {
+  const b = G.bp; if (!b) return [];
+  const m = new Map();
+  for (const c of b.cells) {
+    const key = bpMatKey(c[3]);
+    let r = m.get(key);
+    if (!r) m.set(key, (r = { key, ids: [], all: 0, left: 0 }));
+    if (!r.ids.includes(c[3])) r.ids.push(c[3]);
+    r.all++;
+    if (b.o && !bpCellDone(c)) r.left++;
+  }
+  const list = [...m.values()].sort((p, q) => q.all - p.all || p.key - q.key);
+  list.forEach((r, i) => { r.col = i % MAT_COLS.length; r.now = bpEff(r.key); if (full) r.can = bpCands(r.key, r.ids).length > 1; });
+  return list;
+}
+// цвета подсветки «по материалам» (без красного — им показано «нельзя»)
+const MAT_COLS = ['#3D8BFF', '#FFC21A', '#36C46A', '#E85BD8', '#22D3E6', '#FF8A1F', '#8E6CFF', '#B6E61E', '#FF6FA3', '#14A894', '#F2F2F2', '#A0703C'];
+function bpColOf() {
+  const out = new Map();
+  for (const r of bpMats()) for (const id of r.ids) out.set(id, r.col);
+  return out;
+}
+// заменить материал key на свой блок to (to === key — вернуть как было). Уже построенное остаётся.
+function bpSub(key, to) {
+  const b = G.bp; if (!b) return;
+  const ids = [...new Set(b.cells.map((c) => c[3]).filter((id) => bpMatKey(id) === key))];
+  for (const id of ids) {
+    let nt = to;
+    if (id !== key) nt = to === key ? id : (bpForm(to, BL[id].shape) ?? id); // ступеньки и полублоки — того же материала, если есть
+    const was = bpEff(id);
+    if (was !== id) { (b.alt[id] = b.alt[id] || []); if (!b.alt[id].includes(was)) b.alt[id].push(was); }
+    if (nt === id) delete b.sub[id]; else b.sub[id] = nt;
+  }
   bpRefresh();
 }
 function bpSetRot(n) {
@@ -258,15 +319,24 @@ function bpAt(x, y, z) {
   b.o = [clamp(x - Math.floor(b.size[0] / 2), 0, Math.max(0, W - b.size[0])), clamp(y + 1, 1, Math.max(1, H - b.size[1])), clamp(z - Math.floor(b.size[2] / 2), 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
 }
+// сдвинуть на клетку (стрелки): пока не построен ни один блок по подсказке
+function bpMovable() { const b = G.bp; return !!(b && b.o && !b.built); }
 function bpMove(dx, dy, dz) {
-  const b = G.bp; if (!b || !b.o) return;
-  b.o = [clamp(b.o[0] + dx, 0, Math.max(0, W - b.size[0])), clamp(b.o[1] + dy, 1, Math.max(1, H - b.size[1])), clamp(b.o[2] + dz, 0, Math.max(0, D - b.size[2]))];
+  const b = G.bp; if (!b || !b.o) return false;
+  const o = [clamp(b.o[0] + dx, 0, Math.max(0, W - b.size[0])), clamp(b.o[1] + dy, 1, Math.max(1, H - b.size[1])), clamp(b.o[2] + dz, 0, Math.max(0, D - b.size[2]))];
+  if (o[0] === b.o[0] && o[1] === b.o[1] && o[2] === b.o[2]) return false;
+  b.o = o;
+  if (b.placed) b.layer = 0;
   bpRefresh();
+  return true;
 }
 function bpCellDone(c) {
   const b = G.bp, x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
   if (!inb(x, y, z)) return true; // за краем мира — не требуется
-  return G.w.id[idx(x, y, z)] === c[3];
+  const have = G.w.id[idx(x, y, z)];
+  if (have === c[3] || have === bpEff(c[3])) return true;
+  const a = b.alt[c[3]];
+  return !!(a && a.includes(have));
 }
 function bpLayers() { return G.bp ? G.bp.size[1] : 0; }
 function bpLeft(layer) {
@@ -286,8 +356,9 @@ function bpReady(x, y, z, id, meta) {
 function bpRefresh(stay) {
   G.ghost.clear();
   const b = G.bp;
+  const col = b ? bpColOf() : null;
   if (b && b.o && b.placed) {
-    const readyBelow = (L) => b.cells.some((c) => c[1] <= L && !bpCellDone(c) && inb(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]) && bpReady(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2], c[3], c[4]));
+    const readyBelow = (L) => b.cells.some((c) => c[1] <= L && !bpCellDone(c) && inb(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]) && bpReady(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2], bpEff(c[3]), c[4]));
     let guard = 0;
     if (!stay) while (b.layer < b.size[1] - 1 && !readyBelow(b.layer) && guard++ < 100) b.layer++;
     for (const c of b.cells) {
@@ -295,13 +366,14 @@ function bpRefresh(stay) {
       if (bpCellDone(c)) continue;
       const x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
       if (!inb(x, y, z)) continue;
-      const cur = c[1] <= b.layer && bpReady(x, y, z, c[3], c[4]) ? 1 : 0;
-      G.ghost.set(idx(x, y, z), [c[3], c[4], cur]);
+      const id = bpEff(c[3]);
+      const cur = c[1] <= b.layer && bpReady(x, y, z, id, c[4]) ? 1 : 0;
+      G.ghost.set(idx(x, y, z), [id, c[4], cur, col.get(c[3]) || 0]);
     }
   } else if (b && b.o) {
     for (const c of b.cells) {
       const x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
-      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [c[3], c[4], 1]);
+      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [bpEff(c[3]), c[4], 1, col.get(c[3]) || 0]);
     }
   }
   if (G.onBp) G.onBp();
@@ -323,7 +395,7 @@ function bpWithHanging(changes) {
 // ячейка заготовки в мировых координатах (даже если её слой ещё не показан)
 function bpGhostAt(x, y, z) {
   const b = G.bp; if (!b || !b.o) return null;
-  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [c[3], c[4], 0];
+  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [bpEff(c[3]), c[4], 0];
   return null;
 }
 // луч по «призраку» текущего слоя: первая призрачная ячейка ближе настоящего блока

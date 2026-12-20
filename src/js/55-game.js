@@ -152,6 +152,7 @@ function doPlan(a) {
     return '';
   }
   if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
+  if (a.kind === 'place' && a.hit.ghost && G.bp) G.bp.built = true; // первый блок по подсказке — дальше заготовку не двигаем
   editCells(a.r.changes);
   if (a.kind === 'break') { sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
   sfx('place', BL[a.id].mat);
@@ -395,6 +396,9 @@ function onKey(e) {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
   if (mod) return;
+  // стрелки и PgUp / PgDn двигают заготовку, пока по ней ничего не построено
+  const BPK = { ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r', PageUp: 'u', PageDown: 'd' };
+  if (BPK[e.code] && typeof bpMovable === 'function' && bpMovable() && !ST.locked) { e.preventDefault(); bpNudge(BPK[e.code]); return; }
   ST.keys.add(e.code);
   if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (k < hotbarShown()) { ST.slot = k; ST.rot = 0; uiHotbar(); updatePreview(); blockTips(ST.hotbar[k]); } }
   else if (e.code === 'KeyV') setMode(CAM.mode === 'orbit' ? 'walk' : 'orbit');

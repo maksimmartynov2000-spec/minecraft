@@ -430,5 +430,104 @@ sec('Версия 3: справочник, механизмы заготовок
   K.relightAll(ws); K.G.w = ws;
 }
 
-console.log(fails ? `\nНе прошли: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);
-process.exit(fails ? 1 : 0);
+sec('Версия 4: свои материалы, сдвиг стрелками, мир по шагам');
+{
+  // строит подсказку касаниями до конца; вернуть текст ошибки или ''
+  const buildAll = () => {
+    const b = K.G.bp;
+    for (let pass = 0; pass < 400 && K.bpLeft() > 0; pass++) {
+      const act = [...K.G.ghost].filter(([, g]) => g[2]);
+      if (!act.length) return 'нечего ставить';
+      const minY = Math.min(...act.map(([i]) => K.cellXYZ(i)[1]));
+      for (const [i, g] of act) {
+        const [x, y, z] = K.cellXYZ(i);
+        if (y !== minY || !K.replaceable(K.G.w.id[i])) continue;
+        const r = K.planPlace({ ghost: true, x, y, z, id: g[0], meta: g[1] }, g[0], [x + 0.5, y + 10, z - 10], null, 0);
+        if (r.why) return K.BL[g[0]].key + ': ' + r.why;
+        K.editCells(r.changes);
+      }
+    }
+    return b.cells.every((c) => K.bpCellDone(c)) ? '' : 'остались ячейки';
+  };
+  const B = K.BID;
+  const w = K.genWorld('flat', 5); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
+  K.bpStart('cottage'); K.bpAt(40, K.FLAT_TOP, 40);
+  const b = K.G.bp;
+  const mats = K.bpMats(true);
+  ok(mats.length > 2 && mats.reduce((a, r) => a + r.all, 0) === b.cells.length, 'материалы: все ячейки по строкам (' + mats.length + ' строк)');
+  ok(new Set(mats.map((r) => r.col)).size === Math.min(mats.length, K.MAT_COLS.length), 'материалы: у строк разные цвета');
+  { const colOf = K.bpColOf(); ok([...K.G.ghost.values()].every((g) => g[3] === colOf.get(g[0])), 'подсказка окрашена цветом своего материала'); }
+  // механизмы не меняются, ступеньки — вместе со своим материалом
+  const door = mats.find((r) => r.key === B.door);
+  ok(!door || !door.can, 'дверь не меняется');
+  const roofRow = mats.find((r) => r.ids.some((id) => K.BL[id].shape === 'stairs'));
+  ok(roofRow && K.BL[roofRow.key].shape === 'cube', 'ступеньки — в строке своего материала');
+  // поставить заготовку и построить часть первого слоя
+  const o0 = b.o.slice();
+  ok(K.bpMovable(), 'до первого блока заготовку можно двигать');
+  ok(K.bpMove(1, 0, 0) && b.o[0] === o0[0] + 1, 'сдвиг стрелкой на клетку');
+  ok(K.bpMove(0, 1, 0) && b.o[1] === o0[1] + 1 && K.bpMove(0, -1, 0) && b.o[1] === o0[1], 'выше и ниже');
+  K.bpMove(-1, 0, 0);
+  for (let i = 0; i < 200; i++) K.bpMove(-1, 0, 0);
+  ok(b.o[0] === 0, 'сдвиг не выходит за край мира');
+  ok(!K.bpMove(-1, 0, 0), 'у края сдвиг ничего не делает');
+  K.bpAt(40, K.FLAT_TOP, 40);
+  b.placed = true; K.bpRefresh();
+  // заменить самый частый материал (куб) на кирпич, его ступеньки — на кирпичные
+  const main = K.bpMats(true).find((r) => K.BL[r.key].shape === 'cube' && r.can);
+  const first = [...K.G.ghost].filter(([, g]) => g[2]).slice(0, 3);
+  for (const [i, g] of first) { const [x, y, z] = K.cellXYZ(i); const r = K.planPlace({ ghost: true, x, y, z, id: g[0], meta: g[1] }, g[0], [x + 0.5, y + 10, z - 10], null, 0); if (r.changes) K.editCells(r.changes); }
+  const left0 = K.bpLeft();
+  const pick = main.key === B.bricks ? B.stonebricks : B.bricks;
+  K.bpSub(main.key, pick);
+  ok(K.bpLeft() === left0, 'замена не меняет, сколько осталось (построенное засчитано)');
+  b.all = true; K.bpRefresh(true);
+  const gid = [...K.G.ghost.values()].map((g) => g[0]);
+  b.all = false; K.bpRefresh();
+  ok(!gid.includes(main.key) && gid.includes(pick), 'подсказка: вместо ' + K.BL[main.key].key + ' — ' + K.BL[pick].key);
+  for (const id of main.ids) if (K.BL[id].shape === 'stairs' || K.BL[id].shape === 'slab') {
+    const nf = K.bpForm(pick, K.BL[id].shape);
+    ok(K.bpEff(id) === (nf === null ? id : nf), K.BL[id].key + ' → ' + K.BL[K.bpEff(id)].key);
+  }
+  // ещё раз на другой — построенное кирпичом остаётся готовым
+  const err1 = buildAll();
+  ok(!err1, 'дом своими блоками строится до конца ' + err1);
+  let have = 0;
+  for (const c of b.cells) if (K.bpMatKey(c[3]) === main.key && c[3] === main.key && K.G.w.id[K.idx(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2])] === pick) have++;
+  ok(have > 0, 'в мире стоят свои блоки (' + have + ')');
+  K.bpSub(main.key, B.sandstone);
+  ok(K.bpLeft() === 0, 'смена материала после стройки: построенное прежним — готово');
+  K.bpSub(main.key, main.key);
+  ok(K.bpEff(main.key) === main.key && K.bpLeft() === 0, 'вернуть как в заготовке');
+  // ступеньки и полублоки — того же материала, если у него такие есть; нет — остаются как были
+  {
+    const st = roofRow.ids.find((id) => K.BL[id].shape === 'stairs');
+    K.bpSub(roofRow.key, B.stonebricks);
+    ok(K.bpEff(st) === K.bpForm(B.stonebricks, 'stairs') && K.BL[K.bpEff(st)].key === 'stairs_stonebricks', 'ступеньки ' + K.BL[st].key + ' → stairs_stonebricks');
+    K.bpSub(roofRow.key, B.glass);
+    ok(K.bpEff(st) === st, 'у стекла ступенек нет — ступеньки остаются как были');
+    const onlyForms = !roofRow.ids.includes(roofRow.key);
+    ok(!onlyForms || K.bpCands(roofRow.key, roofRow.ids).every((c) => K.bpForm(c.id, 'stairs') !== null), 'если в заготовке только ступеньки — в выборе только материалы со ступеньками');
+    K.bpSub(roofRow.key, roofRow.key);
+  }
+  // кандидаты — той же формы, без механизмов
+  for (const r of K.bpMats(true)) for (const c of K.bpCands(r.key, r.ids)) {
+    if (K.BL[c.id].mech || K.BL[c.id].shape !== K.BL[r.key].shape) { ok(false, 'кандидат ' + c.key + ' для ' + K.BL[r.key].key); break; }
+  }
+  // новая заготовка — без прежней замены
+  K.bpStart('cottage');
+  ok(Object.keys(K.G.bp.sub).length === 0 && !K.G.bp.built, 'замена не запоминается: новая заготовка — как в справочнике');
+  K.G.bp = null;
+  // мир по шагам — тот же, что сразу
+  (async () => {
+    for (const [type, seed, size] of [['island', 31, 96], ['flat', 4, 96], ['island', 8, 160]]) {
+      const a = K.genWorld(type, seed, size);
+      const steps = [];
+      const bb = await K.genWorldSteps(type, seed, size, async (i) => { steps.push(i); });
+      ok(Buffer.compare(Buffer.from(a.id), Buffer.from(bb.id)) === 0 && Buffer.compare(Buffer.from(a.meta), Buffer.from(bb.meta)) === 0, 'мир по шагам совпадает: ' + type + ' ' + size + ' (шаги ' + steps.join(',') + ')');
+    }
+    K.genWorld('flat', 1);
+    console.log(fails ? `\nНе прошли: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);
+    process.exit(fails ? 1 : 0);
+  })();
+}

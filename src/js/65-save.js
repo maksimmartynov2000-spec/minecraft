@@ -59,7 +59,7 @@ function viewState() {
     mode: CAM.mode, t: CAM.t.slice(), yaw: CAM.yaw, pitch: CAM.pitch, dist: CAM.dist,
     p: { x: CAM.p.x, y: CAM.p.y, z: CAM.p.z, fly: CAM.p.fly }, wyaw: CAM.wyaw, wpitch: CAM.wpitch,
     hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool, night: ST.night,
-    bp: G.bp ? { id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed } : null,
+    bp: G.bp ? { id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
 function applyView(v) {
@@ -80,7 +80,11 @@ function applyView(v) {
   G.bp = null; G.ghost.clear();
   if (v.bp && BP[v.bp.id]) {
     bpStart(v.bp.id); bpSetRot(v.bp.rot | 0);
-    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed });
+    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed });
+    // своя замена материалов: только на существующие блоки
+    const okId = (n) => Number.isInteger(n) && BL[n] && BL[n].id > 0;
+    if (v.bp.sub && typeof v.bp.sub === 'object') for (const [k, t] of Object.entries(v.bp.sub)) if (okId(+k) && okId(t)) G.bp.sub[+k] = t;
+    if (v.bp.alt && typeof v.bp.alt === 'object') for (const [k, a] of Object.entries(v.bp.alt)) if (okId(+k) && Array.isArray(a)) G.bp.alt[+k] = a.filter(okId);
     bpRefresh();
   }
   if (CAM.mode === 'walk') {
@@ -136,10 +140,12 @@ function makeThumb() {
 }
 
 // ---------- создать, открыть, закрыть ----------
-async function createWorld(name, type, dim) {
+// step(i) — шаги для загрузочного экрана (0 — рельеф, 1 — деревья, 2 — сохранение)
+async function createWorld(name, type, dim, step) {
   const seed = (Math.random() * 4294967295) >>> 0;
   const id = newId();
-  const w = genWorld(type, seed, dim);
+  const w = step ? await genWorldSteps(type, seed, dim, step) : genWorld(type, seed, dim);
+  if (step) await step(2);
   await dbPut(id, packWorld(w));
   const l = worlds();
   l.unshift({ id, name, type, seed, dim: w.size, created: Date.now(), updated: Date.now(), view: null });
