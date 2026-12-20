@@ -80,7 +80,7 @@ void main(){
 
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
-  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'soft'),
+  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'mat'),
   prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
@@ -104,7 +104,7 @@ function glInit(canvas) {
   if (!gl) return false;
   R.gl = gl;
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); R.lost = true; R.ok = false; }, false);
-  canvas.addEventListener('webglcontextrestored', () => { R.lost = false; glSetup(); for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k); R.ghostDirty = true; }, false);
+  canvas.addEventListener('webglcontextrestored', () => { R.lost = false; R.ghostMat = null; glSetup(); for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k); R.ghostDirty = true; }, false);
   glSetup();
   return R.ok;
 }
@@ -199,13 +199,16 @@ function ghostCell(out, x, y, z, id, meta, L, inf) {
   else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
   else shapeMesh(out, G.w, x, y, z, id, meta, L, null);
 }
-// «призрак» заготовки: ячейки как коробочки во весь свет
+// «призрак» заготовки: ячейки как коробочки во весь свет.
+// Подсветка «По материалам»: у каждого материала свой цвет (как кружки в окне «Материалы») — отдельный буфер на цвет.
 function ghostMesh() {
   const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf(), edges = [];
-  const outline = R.ghostStyle === 'outline';
-  for (const [i, [id, meta, isCur]] of G.ghost) {
+  const outline = R.ghostStyle === 'outline', bymat = R.ghostStyle === 'mat';
+  const mc = bymat ? MAT_COLS.map(() => ({ cur: new MeshBuf(), dim: new MeshBuf() })) : null;
+  for (const [i, [id, meta, isCur, col]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
-    const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    let out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    if (mc && out !== wrong) out = mc[col || 0][out === cur ? 'cur' : 'dim'];
     ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
     if (outline && out === cur) edges.push(selData([x, y, z, x + 1, y + 1, z + 1], 0.035));
   }
@@ -215,6 +218,12 @@ function ghostMesh() {
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
+  if (!R.ghostMat) R.ghostMat = MAT_COLS.map((h) => ({ rgb: [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255], cb: R.gl.createBuffer(), db: R.gl.createBuffer(), cn: 0, dn: 0 }));
+  R.ghostMat.forEach((g, k) => {
+    if (mc) { upload(g.cb, mc[k].cur.done()); g.cn = mc[k].cur.n / VSTRIDE; upload(g.db, mc[k].dim.done()); g.dn = mc[k].dim.n / VSTRIDE; }
+    else if (g.cn || g.dn) { upload(g.cb, new Float32Array(0)); upload(g.db, new Float32Array(0)); g.cn = g.dn = 0; }
+  });
+  R.ghostMatN = R.ghostMat.reduce((a, g) => a + g.cn + g.dn, 0);
   R.ghostDirty = false;
 }
 // предпросмотр: что встанет (или что уберётся), пока палец на экране. p = {cells: [[x, y, z, id, meta]], kind: 'ok' | 'bad' | 'break'} или null
@@ -259,6 +268,7 @@ function boxVisible(pl, x0, y0, z0, x1, y1, z1) {
 // как подсвечивать заготовку (выбор в панели заготовки, хранится в sht:ghost): [прозрачность, оттенок] для «потом»,
 // [прозрачность, пульс, оттенок] для «сейчас»
 const GHOST_STYLE = {
+  mat: { name: 'По материалам', dim: [0.24, [1, 1, 1, 0.42]], cur: [0.58, 0.26, [1, 1, 1, 0.58]] },
   soft: { name: 'Мягкая', dim: [0.16, [0.75, 0.9, 1, 0.35]], cur: [0.42, 0.18, [0.7, 0.95, 1, 0.22]] },
   bright: { name: 'Яркая', dim: [0.26, [0.35, 0.8, 1, 0.5]], cur: [0.62, 0.28, [0.1, 0.8, 1, 0.62]] },
   yellow: { name: 'Жёлтая', dim: [0.24, [1, 0.9, 0.4, 0.45]], cur: [0.6, 0.28, [1, 0.82, 0.05, 0.62]] },
@@ -342,7 +352,7 @@ function glFrame(cam, opt) {
   gl.uniform1f(pb.u.uWater, 0);
   unbindBlock();
   // призрак заготовки
-  if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN) {
+  if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN || R.ghostMatN) {
     if (R.ghostDirty) ghostMesh();
     gl.enable(gl.CULL_FACE);
     const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
@@ -350,6 +360,11 @@ function glFrame(cam, opt) {
     const gs = GHOST_STYLE[R.ghostStyle] || GHOST_STYLE.soft;
     if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4fv(pb.u.uTint, gs.dim[1]); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
     if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4fv(pb.u.uTint, gs.cur[2]); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
+    if (R.ghostMatN) for (const g of R.ghostMat) {
+      const [r, gg, bb] = g.rgb;
+      if (g.dn) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4f(pb.u.uTint, r, gg, bb, gs.dim[1][3]); bindBlockAttribs(g.db); gl.drawArrays(gl.TRIANGLES, 0, g.dn); }
+      if (g.cn) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4f(pb.u.uTint, r, gg, bb, gs.cur[2][3]); bindBlockAttribs(g.cb); gl.drawArrays(gl.TRIANGLES, 0, g.cn); }
+    }
     if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();

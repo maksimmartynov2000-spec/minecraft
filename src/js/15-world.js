@@ -62,8 +62,10 @@ function genFlat(w) {
   }
 }
 
-function genIsland(w) {
-  const B = BID, s = w.seed, f = fbm(s), warp = noise2(s + 7, 24), r = rng(s ^ 0x9e3779b9);
+function genIsland(w) { genIslandLife(w, genIslandLand(w)); }
+// рельеф: холмы, пляжи, вода
+function genIslandLand(w) {
+  const B = BID, s = w.seed, f = fbm(s), warp = noise2(s + 7, 24);
   const hmap = new Int16Array(W * D);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const dx = (x - W / 2 + 0.5) / (W / 2), dz = (z - D / 2 + 0.5) / (D / 2);
@@ -91,6 +93,11 @@ function genIsland(w) {
     }
     for (let y = h + 1; y <= SEA; y++) rawSet(w, x, y, z, B.water);
   }
+  return hmap;
+}
+// жизнь: деревья, цветы, камыш, кувшинки
+function genIslandLife(w, hmap) {
+  const B = BID, s = w.seed, r = rng(s ^ 0x9e3779b9);
   // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить.
   // На склонах повыше — ели, в низинах — дубы и берёзы, кое-где — рощица сакур. Цветы — пятнами (шум «луг»).
   const trees = [], forest = noise2(s + 13, 20), sak = noise2(s + 29, 26), meadow = noise2(s + 41, 9), kind = noise2(s + 53, 12);
@@ -181,6 +188,16 @@ function growTree(w, x, y, z, kind, r) {
 function genWorld(type, seed, size) {
   const w = makeWorld(type, seed, size);
   if (type === 'flat') genFlat(w); else genIsland(w);
+  return w;
+}
+// то же по шагам (для загрузочного экрана): step(i) — перед шагом, ждём, пока страница нарисует подпись. Мир тот же, что у genWorld.
+async function genWorldSteps(type, seed, size, step) {
+  const w = makeWorld(type, seed, size);
+  await step(0);
+  if (type === 'flat') { genFlat(w); await step(1); return w; }
+  const hmap = genIslandLand(w);
+  await step(1);
+  genIslandLife(w, hmap);
   return w;
 }
 // высота поверхности: верхний твёрдый блок в столбце (для камеры и появления игрока)

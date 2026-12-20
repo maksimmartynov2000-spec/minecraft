@@ -1,7 +1,8 @@
 // Проверка «Шахты» в настоящем браузере (Chromium, WebGL): заставка; вид на телефонах, iPad и компьютере, светлая и тёмная тема;
 // стройка касаниями (поставить, сломать, отменить, взять блок), заготовка по слоям до конца, механизм (рычаг → лампы),
 // прогулка (клавиши и джойстик), ночь, сохранение после перезагрузки, файл мира (сохранить и открыть), переименовать и удалить,
-// самообновление (в списке — сразу, в мире — плашка и возврат в мир), работа без интернета.
+// самообновление (в списке — сразу, в мире — плашка и возврат в мир), работа без интернета;
+// версия 4: загрузочные экраны (шесть сцен, не меньше 1,5 с, шаги), окно «Материалы» и свои блоки, стрелки заготовки.
 // Запуск: node tools/check.js   (нужен Playwright)      node tools/check.js quick — меньше экранов
 // Скриншоты — в .work/check/ (посмотреть глазами).
 const { chromium } = require('playwright');
@@ -51,6 +52,7 @@ const SIZES = [
     page.errs = [];
     page.on('pageerror', (e) => page.errs.push(String(e)));
     if (!opt.splash) await page.addInitScript(() => { window.__noSplash = true; localStorage.setItem('sht:helped', 'true'); });
+    if (!opt.slowLoad) await page.addInitScript(() => { window.__fastLoad = true; });
     if (!opt.tips) await page.addInitScript(() => { window.__noTips = true; });
     await page.goto(url + (opt.q || ''));
     await page.waitForTimeout(250);
@@ -70,7 +72,7 @@ const SIZES = [
     if (name) await page.fill('#nwName', name);
     if (type === 'flat') await page.click('[data-act="ntype"][data-t="flat"]');
     await page.click('[data-act="create"]');
-    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 20000 });
     await page.waitForTimeout(300);
   };
   // экранная точка середины верхней грани ячейки (по последнему кадру)
@@ -137,7 +139,7 @@ const SIZES = [
       ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: список миров без прокрутки вбок`);
       await shot(page, 'home-' + tag);
       await page.click('[data-act="open"]');
-      await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 });
+      await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
       await page.waitForTimeout(400);
       await shot(page, 'game-' + tag);
       const hud = await page.evaluate(() => {
@@ -365,7 +367,7 @@ const SIZES = [
     await page.click('[data-act="home"]');
     await page.waitForTimeout(300);
     await page.click('[data-act="open"]');
-    await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
     await page.waitForTimeout(300);
     ok(!(await page.isVisible('#tipb')), 'та же подсказка второй раз не показывается');
     await page.click('[data-act="menu"]');
@@ -568,7 +570,7 @@ const SIZES = [
     });
     ok(pl, 'панель заготовки не закрывает джойстики');
     await shot(page, 'bp-yellow-iphone');
-    for (const k of ['outline', 'soft', 'bright']) {
+    for (const k of ['outline', 'mat', 'soft']) {
       await page.click('[data-act="bphl"]');
       await page.waitForTimeout(250);
       ok(await page.evaluate((k) => __app.R.ghostStyle === k, k), 'кнопка подсветки на панели переключает: ' + k);
@@ -628,7 +630,7 @@ const SIZES = [
     await page.click('[data-act="new"]');
     await page.click('[data-act="nsize"][data-n="160"]');
     await page.click('[data-act="create"]');
-    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 30000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 30000 });
     await page.waitForTimeout(800);
     ok(await page.evaluate(() => __app.G.w.size === 160 && __app.G.w.id.length === 160 * 64 * 160), 'остров 160 × 160 создаётся');
     await shot(page, 'world-160');
@@ -638,12 +640,12 @@ const SIZES = [
     await page.click('[data-act="new"]');
     await page.click('[data-act="ntype"][data-t="flat"]');
     await page.click('[data-act="create"]');
-    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 20000 });
     ok(await page.evaluate(() => __app.G.w.size === 96 && __app.G.w.id.length === 96 * 64 * 96), 'после большого мира обычный создаётся 96 × 96');
     await page.click('[data-act="home"]');
     await page.waitForTimeout(600);
     await page.click('.wcard:has-text("большой") [data-act="open"]').catch(async () => { await page.locator('[data-act="open"]').nth(1).click(); });
-    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && document.getElementById('loading').hidden, null, { timeout: 30000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 30000 });
     await page.waitForTimeout(800);
     ok(await page.evaluate(() => __app.G.w.size === 160), 'большой мир открывается снова большим');
     await shot(page, 'world-160-reopen');
@@ -665,7 +667,7 @@ const SIZES = [
     await page.waitForTimeout(500);
     ok(await page.evaluate(() => __app.screen === 'home' && __app.worlds().length === 1), 'после перезагрузки мир в списке');
     await page.click('[data-act="open"]');
-    await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
     ok(await count(page, 'planks_oak') === 3, 'блоки на месте после перезагрузки');
     ok(await page.evaluate(() => Math.abs(__app.CAM.dist - 24) < 0.01), 'камера там же, где была');
     await page.click('[data-act="home"]');
@@ -689,7 +691,7 @@ const SIZES = [
     const names = await page.evaluate(() => __app.worlds().map((w) => w.name));
     ok(names.length === 2 && names.includes('Мой город (2)'), 'мир из файла добавлен отдельным: ' + names.join(', '));
     await page.click('[data-act="open"]');
-    await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 });
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
     ok(await count(page, 'planks_oak') === 3, 'в мире из файла те же блоки');
     await page.click('[data-act="home"]');
     await page.waitForTimeout(500);
@@ -757,6 +759,144 @@ const SIZES = [
     put('2026-01-01·aaaaaaaa');
   }
 
+
+  // ---------- версия 4: загрузочные экраны ----------
+  console.log('Загрузочные экраны:');
+  for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3]])) {
+    const { ctx, page } = await open(w, h, { slowLoad: true });
+    await page.click('[data-act="new"]');
+    await page.fill('#nwName', 'Остров для проверки');
+    const t0 = Date.now();
+    await page.click('[data-act="create"]');
+    await page.waitForSelector('#load:not([hidden])', { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    const st = await page.evaluate(() => {
+      const el = document.getElementById('load'), sc = el.querySelector('.ld-scene').getBoundingClientRect(), f = el.querySelector('.ld-foot').getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      return { on: !el.hidden, imgs: el.querySelectorAll('.ld-b').length, t: el.querySelector('.ld-t').textContent, s: el.querySelector('.ld-s').textContent,
+        inside: sc.left >= 0 && sc.top >= 0 && sc.right <= innerWidth + 0.5 && sc.bottom <= innerHeight + 0.5 && f.bottom <= innerHeight && f.right <= innerWidth, over: over(sc, f) };
+    });
+    ok(st.on && st.imgs > 20, `${name}: при создании мира — загрузочный экран со сценой (${st.imgs} блоков)`);
+    ok(st.t === 'Остров для проверки' && /…|Готово/.test(st.s), `${name}: название мира и шаг загрузки («${st.s}»)`);
+    ok(st.inside && !st.over, `${name}: сцена и подписи на экране и не наезжают друг на друга`);
+    await shot(page, 'load-' + name);
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 30000 });
+    ok(Date.now() - t0 >= 1500, `${name}: экран держится не меньше 1,5 с (${Date.now() - t0} мс)`);
+    const s1 = await page.evaluate(() => JSON.parse(localStorage.getItem('sht:loadscene')));
+    // выйти и открыть снова — другая сцена
+    await page.click('[data-act="home"]').catch(() => page.evaluate(() => __app.leaveWorld && __app.leaveWorld()));
+    await page.waitForFunction(() => __app.screen === 'home', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.click('.wcard [data-act="open"], [data-act="open"]');
+    await page.waitForSelector('#load:not([hidden])', { timeout: 3000 }).catch(() => {});
+    const s2 = await page.evaluate(() => JSON.parse(localStorage.getItem('sht:loadscene')));
+    ok(s2 !== s1 && await page.isVisible('#load'), `${name}: при открытии мира — тоже экран, и сцена другая (${s1 + 1} → ${s2 + 1})`);
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 30000 });
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+  if (!QUICK) {
+    // все шесть сцен — посмотреть глазами
+    const { ctx, page } = await open(393, 852);
+    for (let n = 1; n <= 6; n++) {
+      await page.evaluate((n) => { history.replaceState(null, '', '?load=' + n); loadShow('Мой мир', ['Поднимаю остров', 'Сажаю деревья и цветы', 'Включаю свет']); loadStep(1, 0.5); }, n);
+      await page.waitForTimeout(2300);
+      const k = await page.evaluate(() => document.querySelectorAll('#load .ld-b').length);
+      ok(k > 20, `сцена ${n}: ${k} блоков`);
+      await shot(page, 'load-scene-' + n);
+      await page.evaluate(() => loadAbort());
+    }
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  // ---------- версия 4: свои материалы и стрелки ----------
+  console.log('Материалы и стрелки:');
+  for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[5], SIZES[3], SIZES[6]])) {
+    const touch = w < 1300;
+    const { ctx, page } = await open(w, h, { hasTouch: touch });
+    await newWorld(page, 'flat');
+    await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 34; C.pitch = 0.9; C.yaw = 0; __app.need(); });
+    await page.waitForTimeout(300);
+    await page.click('[data-act="book"]');
+    await page.waitForTimeout(300);
+    await page.click('#sheet [data-act="bp"][data-id="cottage"]');
+    await page.waitForTimeout(300);
+    const o0 = await page.evaluate(() => __app.G.bp.o.slice());
+    const mv = await page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#bppanel [data-act="bpmv"]')].map((b) => b.getBoundingClientRect()), p = document.getElementById('bppanel').getBoundingClientRect();
+      return { n: bs.length, big: bs.every((b) => b.width >= 40 && b.height >= 40), inside: bs.every((b) => b.left >= p.left && b.right <= p.right + 0.5 && b.bottom <= p.bottom + 0.5) };
+    });
+    ok(mv.n === 6 && mv.big && mv.inside, `${name}: шесть стрелок на панели заготовки (не меньше 40 px, внутри панели)`);
+    // камера смотрит вдоль −z (yaw 0): «дальше» — z − 1, «вправо» — x + 1
+    await page.click('[data-act="bpmv"][data-d="f"]'); await page.click('[data-act="bpmv"][data-d="r"]'); await page.click('[data-act="bpmv"][data-d="u"]');
+    const o1 = await page.evaluate(() => __app.G.bp.o.slice());
+    ok(o1[2] === o0[2] - 1 && o1[0] === o0[0] + 1 && o1[1] === o0[1] + 1, `${name}: стрелки двигают от экрана (${o0} → ${o1})`);
+    await page.click('[data-act="bpmv"][data-d="d"]');
+    if (!touch) {
+      await page.keyboard.press('ArrowLeft'); await page.keyboard.press('PageUp');
+      const o2 = await page.evaluate(() => __app.G.bp.o.slice());
+      ok(o2[0] === o1[0] - 1 && o2[1] === o1[1], `${name}: клавиши-стрелки и PgUp двигают заготовку (${o2})`);
+      await page.keyboard.press('PageDown');
+    }
+    await shot(page, 'bp-arrows-' + name);
+    await page.click('[data-act="bpgo"]');
+    await page.waitForTimeout(250);
+    ok(await page.isVisible('[data-act="bpmv"]'), `${name}: после «Строить здесь» стрелки ещё есть (ничего не поставлено)`);
+    // окно «Материалы»
+    await page.click('[data-act="bpmat"]');
+    await page.waitForTimeout(300);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#sheet .mrow')].map((r) => ({ can: r.dataset.act === 'matpick', id: +r.dataset.id || 0, col: getComputedStyle(r.querySelector('.mdot')).backgroundColor, t: r.innerText })));
+    ok(rows.length >= 4 && new Set(rows.map((r) => r.col)).size >= Math.min(rows.length, 4), `${name}: «Материалы» — ${rows.length} строк, у каждой свой цвет`);
+    ok(rows.some((r) => !r.can && /не меняется/.test(r.t)), `${name}: дверь и механизмы — «не меняется»`);
+    ok(rows.every((r) => /осталось \d+ из \d+/.test(r.t)), `${name}: у строк «осталось N из M»`);
+    await shot(page, 'mats-' + name);
+    const first = rows.find((r) => r.can);
+    await page.click('#sheet .mrow[data-act="matpick"]');
+    await page.waitForTimeout(250);
+    await page.fill('#mpQ', 'кирпич');
+    await page.waitForTimeout(100);
+    const vis = await page.evaluate(() => [...document.querySelectorAll('#sheet .mpal .pb')].filter((b) => !b.hidden).length);
+    ok(vis >= 1, `${name}: поиск в выборе блока (${vis})`);
+    await shot(page, 'matpick-' + name);
+    await page.click(`#sheet .mpal .pb[data-id="${await page.evaluate(() => __app.BID.bricks)}"]`);
+    await page.waitForTimeout(300);
+    const sub = await page.evaluate((k) => ({ eff: __app.G.bp.sub[k], open: __app.UI.sheet, ghost: [...__app.G.ghost.values()].some((g) => g[0] === __app.BID.bricks) || __app.G.bp.cells.some((c) => c[3] === k) }), first.id);
+    ok(sub.eff === (await page.evaluate(() => __app.BID.bricks)) && sub.open === 'mats', `${name}: материал заменён на кирпич, окно «Материалы» снова открыто`);
+    ok(await page.evaluate(() => [...document.querySelectorAll('#sheet .mrow small.was')].length >= 1), `${name}: в строке видно «вместо: …»`);
+    await page.click('#sheet [data-act="close"]');
+    await page.waitForTimeout(250);
+    ok(await page.evaluate(() => __app.R.ghostStyle === 'mat'), `${name}: подсветка по материалам`);
+    await shot(page, 'bp-mat-colors-' + name);
+    // первый блок по подсказке — стрелки пропадают
+    const t = await page.evaluate(() => {
+      const G = __app.G, m = __app.R.mvp, cv = __app.R.cv, cam = __app.camNow();
+      for (const [i, g] of G.ghost) {
+        if (!g[2]) continue;
+        const x = i % 96, y = Math.floor(i / (96 * 96)), z = Math.floor(i / 96) % 96, px = x + 0.5, py = y + 0.95, pz = z + 0.5;
+        const o = [0, 1, 2, 3].map((r) => m[r] * px + m[4 + r] * py + m[8 + r] * pz + m[12 + r]);
+        const sx = (o[0] / o[3] * 0.5 + 0.5) * cv.clientWidth, sy = (1 - (o[1] / o[3] * 0.5 + 0.5)) * cv.clientHeight;
+        if (sx < 5 || sy < 70 || sx > cv.clientWidth - 5 || sy > cv.clientHeight - 260) continue;
+        const h = __app.hitAt(sx, sy, false), gh = raycastGhost(cam.pos, h.d, h.reach, h.hit ? h.hit.t : undefined);
+        if (gh && gh.x === x && gh.y === y && gh.z === z) return [sx, sy];
+      }
+      return null;
+    });
+    if (t) { if (touch) await page.touchscreen.tap(t[0], t[1]); else await page.mouse.click(t[0], t[1]); }
+    await page.waitForTimeout(250);
+    ok(t && await page.evaluate(() => __app.G.bp.built) && !(await page.isVisible('[data-act="bpmv"]')), `${name}: после первого блока по подсказке стрелок нет`);
+    const lay = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const over = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const p = r('#bppanel'), bs = [...document.querySelectorAll('#bppanel button')].map((b) => b.getBoundingClientRect());
+      const pads = ['#joyL', '#joyR'].filter((q) => !document.querySelector(q).hidden).map(r);
+      return p.top > 50 && p.right <= innerWidth && pads.every((x) => !over(p, x)) && bs.every((b) => b.right <= p.right + 0.5 && b.bottom <= p.bottom + 0.5);
+    });
+    ok(lay, `${name}: панель заготовки с «Материалами» помещается и не закрывает джойстики`);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
   // ---------- без интернета ----------
   console.log('Без интернета:');
   {
@@ -774,7 +914,7 @@ const SIZES = [
     await page.waitForTimeout(300);
     ok(await page.isVisible('[data-act="new"]'), 'без интернета приложение открывается');
     await page.click('[data-act="new"]'); await page.click('[data-act="create"]');
-    await page.waitForFunction(() => __app.screen === 'game' && document.getElementById('loading').hidden, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }).catch(() => {});
     ok(await page.evaluate(() => __app.screen === 'game' && !!__app.G.w), 'без интернета создаётся и открывается мир');
     await ctx.close();
   }

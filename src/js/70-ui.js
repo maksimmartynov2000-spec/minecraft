@@ -21,6 +21,9 @@ const ICO = {
   trash: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
   help: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8M12 17.2v.1"/></svg>',
   open: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  mats: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="#3D8BFF" stroke="none"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="#FFC21A" stroke="none"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="#36C46A" stroke="none"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="#E85BD8" stroke="none"/></svg>',
+  ar: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  hi: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8M7 13l5-5 5 5"/></svg>',
   theme: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
 };
 const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -89,14 +92,18 @@ function showHome() {
 }
 
 // ---------- открыть мир ----------
+// Пока открывается — загрузочный экран (72-load.js) с шагами. cont — продолжаем экран создания мира (шаги уже идут).
 let glTried = false;
-async function openWorld(id) {
+const OPEN_STEPS = ['Достаю блоки', 'Включаю свет', 'Собираю мир'];
+async function openWorld(id, cont) {
   const info = worldInfo(id);
   if (!info) return;
   if (SV.id && SV.id !== id) await saveNow();
+  const base = cont ? cont.base : 0;
+  if (!cont) loadShow(info.name, OPEN_STEPS);
   SCREEN = 'game';
   closeSheet();
-  $('#home').hidden = true; $('#game').hidden = false; $('#loading').hidden = false;
+  $('#home').hidden = true; $('#game').hidden = false;
   document.documentElement.classList.add('in-game');
   if (!glTried) {
     glTried = true;
@@ -104,10 +111,11 @@ async function openWorld(id) {
     try { ok = glInit($('#cv')); } catch (e) { ok = false; }
     if (!ok) { R.ok = false; }
   }
-  if (!R.ok) { showHome(); toast('Это устройство не показывает 3D (WebGL) — игра здесь не откроется', 6000); return; }
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  if (!R.ok) { loadAbort(); showHome(); toast('Это устройство не показывает 3D (WebGL) — игра здесь не откроется', 6000); return; }
+  await loadStep(base);
   let w;
-  try { w = await loadWorld(id); } catch (e) { showHome(); toast('Не получилось открыть мир: ' + e.message, 6000); return; }
+  try { w = await loadWorld(id); } catch (e) { loadAbort(); showHome(); toast('Не получилось открыть мир: ' + e.message, 6000); return; }
+  await loadStep(base + 1);
   updatePower(w);
   relightAll(w);
   G.w = w; G.undo.length = 0; G.redo.length = 0; G.timers.clear(); G.bp = null; G.ghost.clear();
@@ -119,13 +127,28 @@ async function openWorld(id) {
   applyView(info.view);
   ST.dayMix = ST.night ? 0 : 1;
   glResize();
-  glRemesh(camNow().pos, 0);
-  $('#loading').hidden = true;
+  // куски мира — порциями, чтобы полоса загрузки двигалась
+  const all = G.dirty.size;
+  await loadStep(base + 2);
+  while (G.dirty.size) {
+    glRemesh(camNow().pos, 45);
+    if (G.dirty.size) await loadStep(base + 2, 1 - G.dirty.size / all);
+  }
   uiHotbar(); uiMode();
   need();
   startLoop();
   store.set('last', id); store.set('inGame', true);
+  await loadHide();
   setTimeout(() => tip('start'), 600);
+}
+// создать мир и сразу открыть — один загрузочный экран на всё
+async function createAndOpen(name, type, dim) {
+  const cs = type === 'flat' ? ['Выравниваю участок', 'Сею траву', 'Сохраняю мир'] : ['Поднимаю остров', 'Сажаю деревья и цветы', 'Сохраняю мир'];
+  loadShow(name, [...cs, ...OPEN_STEPS]);
+  let r;
+  try { r = await createWorld(name, type, dim, loadStep); } catch (e) { loadAbort(); throw e; }
+  closeSheet();
+  await openWorld(r.id, { base: cs.length });
 }
 async function leaveWorld() {
   if (SV.id) await saveNow(true);
@@ -217,11 +240,18 @@ function uiBp0() {
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
   const def = BP[b.id];
   el.hidden = false;
+  const matBtn = '<button type="button" class="gb mt" data-act="bpmat" aria-label="Материалы" title="Материалы: какие блоки нужны, свои блоки">' + ICO.mats + '<span>Материалы</span></button>';
+  // стрелки: сдвинуть на клетку — пока не поставлен ни один блок по подсказке. «Вперёд» — от вас
+  const mv = !b.o || !bpMovable() ? '' : '<div class="bpmv"><span>Сдвинуть</span>'
+    + [['l', 'Влево', 270], ['f', 'Дальше от вас', 0], ['b', 'Ближе к вам', 180], ['r', 'Вправо', 90]].map(([d, n, a]) => '<button type="button" class="gb" data-act="bpmv" data-d="' + d + '" aria-label="' + n + '" title="' + n + ' (стрелки)" style="--a:' + a + 'deg">' + ICO.ar + '</button>').join('')
+    + '<button type="button" class="gb" data-act="bpmv" data-d="u" aria-label="Выше" title="Выше (PgUp)">' + ICO.hi + '</button>'
+    + '<button type="button" class="gb dn" data-act="bpmv" data-d="d" aria-label="Ниже" title="Ниже (PgDn)">' + ICO.hi + '</button></div>';
   if (!b.placed) {
-    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть или коснуться другого места' : 'Коснитесь земли, где строить') + '</small></div>'
+    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть, сдвинуть или коснуться другого места' : 'Коснитесь земли, где строить') + '</small></div>'
       + '<button type="button" class="gb" data-act="bprot" aria-label="Повернуть" title="Повернуть (R)">' + ICO.rot + '</button>'
+      + matBtn
       + '<button type="button" class="go" data-act="bpgo"' + (b.o ? '' : ' disabled style="opacity:.45"') + '>Строить здесь</button>'
-      + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+      + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>' + mv;
     return;
   }
   const total = b.cells.length, left = bpLeft(), L = bpLayers();
@@ -236,7 +266,59 @@ function uiBp0() {
     + '<button type="button" class="gb" data-act="bpup" aria-label="Слой выше" title="Слой выше"' + (b.layer < L - 1 ? '' : ' disabled') + '>' + ICO.prev + '</button>'
     + '<button type="button" class="gb' + (b.all ? ' on' : '') + '" data-act="bpall" aria-label="Показать все слои" title="Все слои">' + ICO.layers + '</button>'
     + '<button type="button" class="gb hl hl-' + R.ghostStyle + '" data-act="bphl" aria-label="Подсветка: ' + GHOST_STYLE[R.ghostStyle].name + '" title="Подсветка">' + ICO.glow + '</button>'
-    + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+    + matBtn
+    + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>' + mv;
+}
+// сдвинуть заготовку на клетку: стрелки — относительно экрана (↑ — дальше от вас), u/d — выше и ниже
+function bpNudge(d) {
+  if (!bpMovable()) return;
+  let v = [0, 0, 0];
+  if (d === 'u') v = [0, 1, 0];
+  else if (d === 'd') v = [0, -1, 0];
+  else {
+    const yaw = camNow().yaw, f = [-Math.sin(yaw), -Math.cos(yaw)], r = [Math.cos(yaw), -Math.sin(yaw)];
+    const a = d === 'f' ? f : d === 'b' ? [-f[0], -f[1]] : d === 'r' ? r : [-r[0], -r[1]];
+    v = Math.abs(a[0]) >= Math.abs(a[1]) ? [Math.sign(a[0]), 0, 0] : [0, 0, Math.sign(a[1])];
+  }
+  if (bpMove(v[0], v[1], v[2])) { sfx('tick'); saveSoon(true); } else { sfx('deny'); toast(v[1] ? (v[1] > 0 ? 'Выше нельзя — край мира' : 'Ниже нельзя') : 'Дальше край мира', 1200); }
+}
+// окно «Материалы»: какие блоки нужны заготовке, сколько осталось; касание — поставить вместо свой блок
+function showMats() {
+  const b = G.bp; if (!b) return;
+  const list = bpMats(true);
+  let h = head('Материалы · ' + BP[b.id].name);
+  h += '<p>' + (b.o ? 'Сколько блоков нужно и сколько осталось поставить. ' : '') + 'Коснитесь материала, чтобы строить своим блоком: подсказка перекрасится, уже построенное останется как есть.</p>';
+  h += swRow('matcol', ICO.mats, 'Подсветка по материалам', R.ghostStyle === 'mat', 'Каждый материал в подсказке — своим цветом, как кружки ниже');
+  h += '<div class="mats">';
+  for (const r of list) {
+    const now = BL[r.now], orig = BL[r.key];
+    const n = (b.o ? 'осталось ' + r.left + ' из ' + r.all : r.all + ' шт.');
+    const forms = r.ids.filter((id) => id !== r.key).map((id) => BL[id].shape === 'stairs' ? 'ступеньки' : 'полублоки');
+    const sub = r.now !== r.key ? '<small class="was">вместо: ' + esc(orig.name) + '</small>' : '';
+    const fm = forms.length ? '<small>' + (r.ids.includes(r.key) ? 'вместе со ' : 'только ') + [...new Set(forms)].join(' и ') + '</small>' : '';
+    h += '<button type="button" class="mrow" ' + (r.can ? 'data-act="matpick" data-id="' + r.key + '"' : 'disabled') + '><i class="mdot" style="background:' + MAT_COLS[r.col] + '"></i><img src="' + blockIcon(r.now) + '" alt=""><span class="tx"><b>' + esc(now.name) + '</b>' + sub + fm + '</span><span class="mn">' + n + (r.can ? '' : '<small>не меняется</small>') + '</span></button>';
+  }
+  h += '</div>';
+  openSheet('mats', h);
+}
+// выбор своего блока вместо материала key
+function showMatPick(key) {
+  const b = G.bp; if (!b) return;
+  const r = bpMats(true).find((x) => x.key === key); if (!r) return;
+  const cands = bpCands(key, r.ids);
+  let h = head('Вместо: ' + BL[key].name);
+  if (r.ids.some((id) => id !== key)) h += '<p>Ступеньки и полублоки станут того же материала, если у него такие есть.</p>';
+  h += '<label class="fld srch"><input id="mpQ" type="search" placeholder="Найти блок…" autocomplete="off" enterkeyhint="search"></label>';
+  h += '<div class="pal mpal">' + cands.map((x) => '<button type="button" class="pb' + (x.id === r.now ? ' on' : '') + '" data-act="matset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img src="' + blockIcon(x.id) + '" alt="" loading="lazy"><span>' + esc(x.id === key ? x.name + ' (как в заготовке)' : x.name) + '</span></button>').join('') + '</div>';
+  h += '<p class="pnone" hidden>Ничего не нашлось.</p>';
+  openSheet('matpick', h, true);
+  const q = $('#mpQ');
+  q.addEventListener('input', () => {
+    const t = norm(q.value.trim());
+    let any = false;
+    for (const btn of document.querySelectorAll('#sheet .mpal .pb')) { const ok = !t || btn.dataset.n.includes(t); btn.hidden = !ok; if (ok) any = true; }
+    document.querySelector('#sheet .pnone').hidden = any;
+  });
 }
 function setGhostStyle(k) {
   if (!GHOST_STYLE[k]) return;
@@ -367,11 +449,15 @@ function showHelp() {
     + '<li>Левый джойстик — идти, правый — смотреть по сторонам (или ведите пальцем по экрану).</li>'
     + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
     + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
-  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
+  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li>'
+    + '<li>Стрелки на панели заготовки сдвигают её на клетку: ↑ — дальше от вас, ↓ — ближе, ещё выше и ниже. Сдвигать можно, пока по подсказке не поставлен ни один блок.</li>'
+    + '<li>«Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Коснитесь материала и выберите свой блок — подсказка перекрасится. Ступеньки и полублоки станут того же материала, если такие есть; уже построенное останется.</li>'
+    + '<li>Подсветка «По материалам» — каждый материал в подсказке своим цветом, как кружки в окне «Материалы».</li></ul>';
   if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
     + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
     + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
     + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>G</kbd> — справочник.</li>'
+    + '<li>Заготовка до первого блока: стрелки — сдвинуть, <kbd>PgUp</kbd> <kbd>PgDn</kbd> — выше и ниже.</li>'
     + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>⌘Z</kbd> — отменить.</li></ul>';
   h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
   openSheet('help', h);
@@ -389,7 +475,8 @@ function tipText(k) {
     case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
     case 'walk': return t ? 'Левый джойстик — идти, правый — смотреть (или ведите пальцем по экрану). ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
     case 'pads': return CAM.mode === 'walk' ? '' : 'Левый джойстик сдвигает мир, правый вращает и наклоняет. Выключить их в макете — в меню.';
-    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть, потом «Строить здесь».';
+    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть и сдвинуть стрелками на панели' + (t ? '' : ' (или стрелками и PgUp / PgDn на клавиатуре)') + ', потом «Строить здесь».';
+    case 'bpmat': return 'Кнопка «Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Там же можно строить своими блоками.';
     case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
     default: return '';
   }
@@ -482,7 +569,7 @@ async function onAct(act, el) {
     case 'create': {
       const name = ($('#nwName').value || '').trim() || 'Мой мир';
       el.disabled = true;
-      try { const r = await createWorld(name.slice(0, 40), UI.newType, UI.newSize); closeSheet(); await openWorld(r.id); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
+      try { await createAndOpen(name.slice(0, 40), UI.newType, UI.newSize); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
       break;
     }
     case 'open': closeSheet(); openWorld(id); break;
@@ -537,16 +624,28 @@ async function onAct(act, el) {
       const cv = R.cv, h = hitAt(cv.clientWidth / 2, cv.clientHeight / 2, true).hit;
       if (h) bpAt(h.x, h.y, h.z);
       setTool('place');
-      tip('bp');
+      tip('bp'); tip('bpmat');
       uiRot();
       break;
     }
     case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
-    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); uiRot(); } break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); tip('bpmat'); uiRot(); } break;
     case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
+    case 'bpmv': bpNudge(el.dataset.d); break;
+    case 'bpmat': showMats(); tipHide(); break;
+    case 'matpick': showMatPick(+id); break;
+    case 'matset': {
+      const k = +el.dataset.k, was = bpEff(k);
+      bpSub(k, +id); saveSoon(true);
+      if (was !== +id) { sfx('tick'); toast(BL[was].name + ' → ' + BL[+id].name, 1600); }
+      if (R.ghostStyle !== 'mat' && !store.get('ghost')) setGhostStyle('mat');
+      showMats();
+      break;
+    }
+    case 'matcol': { const on = R.ghostStyle !== 'mat'; setGhostStyle(on ? 'mat' : 'soft'); flip(el, on); uiBp(); break; }
     case 'bphl': { const k = Object.keys(GHOST_STYLE); setGhostStyle(k[(k.indexOf(R.ghostStyle) + 1) % k.length]); toast('Подсветка: ' + GHOST_STYLE[R.ghostStyle].name.toLowerCase()); uiBp(); break; }
     case 'ghost': setGhostStyle(el.dataset.v); for (const x of document.querySelectorAll('.ghsel button')) x.classList.toggle('on', x === el); break;
     default: break;

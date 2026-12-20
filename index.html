@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·b0acbc99">
-<meta name="app-version" content="3">
+<meta name="app-build" content="2026-12-20·83c2ba94">
+<meta name="app-version" content="4">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -134,8 +134,26 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .wb.big{width:68px;height:68px;border-radius:22px}
 .wb.big .ico{width:32px;height:32px}
 .wb.held{background:var(--glass-on);color:#16210F}
-.bppanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 84px);width:min(560px,calc(100% - 20px - var(--safe-l) - var(--safe-r)));background:rgba(18,22,26,.72);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);color:#fff;border-radius:18px;padding:10px 10px 10px 14px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.bppanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 84px);width:min(660px,calc(100% - 20px - var(--safe-l) - var(--safe-r)));background:rgba(18,22,26,.72);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);color:#fff;border-radius:18px;padding:10px 10px 10px 14px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.bppanel{flex-wrap:wrap;row-gap:8px}
 .bppanel .bt{flex:1;min-width:0}
+.bppanel .gb.mt{width:auto;padding:0 12px 0 10px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:#fff}
+.bppanel .bpmv{flex:1 1 100%;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
+.bppanel .bpmv span{margin-right:auto;font-size:14px;color:rgba(255,255,255,.78)}
+.bppanel .bpmv .gb .ico{transform:rotate(var(--a,0deg))}
+.bppanel .bpmv .gb.dn .ico{transform:rotate(180deg)}
+.mats{display:flex;flex-direction:column;margin-top:6px}
+.mrow{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 2px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;color:inherit;font:inherit}
+.mrow:last-child{border-bottom:0}
+.mrow img{width:44px;height:44px;flex:none;image-rendering:pixelated}
+.mrow .mdot{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.15) inset}
+.mrow .tx{flex:1;min-width:0}
+.mrow .tx b{display:block;font-size:17px;font-weight:600}
+.mrow small{display:block;color:var(--muted);font-size:14px}
+.mrow small.was{color:var(--acc)}
+.mrow .mn{text-align:right;font-size:15px;white-space:nowrap;color:var(--muted)}
+.mrow[disabled]{opacity:1}.mrow[disabled] .tx b{color:var(--muted)}
+.mpal{margin-top:10px}
 .bppanel .bt b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bppanel .bt small{display:block;font-size:14px;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bppanel .gb{width:44px;height:44px;border-radius:13px;background:rgba(255,255,255,.14);box-shadow:none}
@@ -143,6 +161,8 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .bppanel .gb.hl-soft{color:#bfe9ff}.bppanel .gb.hl-bright{color:#3fd3ff}.bppanel .gb.hl-yellow{color:#ffd23a}.bppanel .gb.hl-outline{color:#ffd23a;box-shadow:inset 0 0 0 2px #ffd23a}
 .ghsel button{display:flex;align-items:center;gap:8px}
 .gsw{width:18px;height:18px;border-radius:5px;flex:none;display:inline-block}
+.gsw-mat{background:conic-gradient(#3D8BFF 0 25%,#FFC21A 0 50%,#36C46A 0 75%,#E85BD8 0)}
+.bppanel .gb.hl-mat{color:#ffc21a}
 .gsw-soft{background:rgba(180,228,255,.55);box-shadow:inset 0 0 0 1px rgba(120,170,200,.6)}
 .gsw-bright{background:#3fd3ff}
 .gsw-yellow{background:#ffd23a}
@@ -150,10 +170,7 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .bppanel .go{min-height:44px;padding:0 14px;border-radius:13px;border:0;background:#5DB047;color:#0D140B;font-weight:700;font-size:16px;white-space:nowrap}
 .bppanel .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin-top:6px;overflow:hidden}
 .bppanel .bar i{display:block;height:100%;background:#7FD35F;border-radius:2px}
-@media (max-width:520px){ .bppanel{flex-wrap:wrap;row-gap:8px;padding:10px} .bppanel .bt{flex:1 1 100%;padding-left:4px} .bppanel .bt+*{margin-left:auto} }
-.loading{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:linear-gradient(#6FA4E6,#BFD9F5);color:#fff;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.3)}
-.spin{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin 0.9s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:520px){ .bppanel .gb.mt span,.bppanel .bpmv span{display:none} .bppanel .gb.mt{width:44px;padding:0;justify-content:center} .bppanel .bpmv{justify-content:center} .bppanel{flex-wrap:wrap;row-gap:8px;padding:10px} .bppanel .bt{flex:1 1 100%;padding-left:4px} .bppanel .bt+*{margin-left:auto} }
 html.locked .g-bot,html.locked .g-side{opacity:.6}
 
 /* телефон стоя: меньше подписей и ячеек */
@@ -272,6 +289,40 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 .bsec::-webkit-scrollbar{display:none}
 .bsec button{flex:none;white-space:nowrap}
 .bpc[hidden]{display:none}
+/* загрузочный экран (72-load.js): сцена из блоков, анимации только transform и opacity */
+.load{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(16px,4vh,36px);color:#fff;overflow:hidden;transition:opacity .35s;padding:calc(var(--safe-t) + 12px) 16px calc(var(--safe-b) + 16px)}
+.load.out{opacity:0;pointer-events:none}
+.ld-sky{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.ld-scene{position:relative;flex:none}
+.ld-b{position:absolute;display:block;height:auto;image-rendering:pixelated;opacity:0;animation:ldDrop .42s cubic-bezier(.2,.9,.3,1.25) var(--d) both;pointer-events:none}
+.ld-grow{transform-origin:50% 74%;animation-name:ldGrow;animation-duration:.5s}
+.ld-pop{animation-name:ldPop;animation-duration:.34s}
+.ld-on{animation-name:ldFade;animation-duration:.3s}
+.ld-flag{transform-origin:0 50%;animation:ldDrop .42s cubic-bezier(.2,.9,.3,1.25) var(--d) both,ldWave 1.6s ease-in-out calc(var(--d) + .5s) infinite}
+.ld-glow{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(255,226,140,.85),rgba(255,200,90,.35) 45%,rgba(255,190,80,0));opacity:0;animation:ldFade .4s var(--d) both,ldPulse 2.4s ease-in-out calc(var(--d) + .4s) infinite;pointer-events:none}
+.ld-cloud{position:absolute;left:-30%;width:110px;height:30px;border-radius:15px;background:rgba(255,255,255,.78);animation:ldCloud 16s linear var(--d) infinite;pointer-events:none}
+.ld-cloud::before,.ld-cloud::after{content:'';position:absolute;border-radius:50%;background:inherit}
+.ld-cloud::before{width:46px;height:46px;left:18px;top:-24px}.ld-cloud::after{width:34px;height:34px;left:54px;top:-15px}
+.ld-star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.3;animation:ldTw 2s ease-in-out var(--d) infinite alternate;pointer-events:none}
+.ld-petal{position:absolute;top:-20%;width:7px;height:5px;border-radius:4px 0;background:#FFB7D2;opacity:0;animation:ldPetal 3.4s linear var(--d) infinite;pointer-events:none;z-index:500}
+.ld-foot{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;text-shadow:0 1px 3px rgba(10,20,50,.4);background:rgba(18,32,64,.3);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:14px 22px 12px;border-radius:18px;max-width:calc(100vw - 32px)}
+.ld-t{font-size:clamp(20px,4.6vmin,28px);font-weight:800}
+.ld-bar{width:min(260px,62vw);height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
+.ld-bar i{display:block;height:100%;background:#fff;border-radius:3px;transform:scaleX(0);transform-origin:0 50%;transition:transform .3s ease-out}
+.ld-s{font-size:16px;font-weight:600;min-height:1.3em;opacity:.92}
+@keyframes ldDrop{from{opacity:0;transform:translateY(-26px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes ldGrow{from{opacity:0;transform:scale(.1)}60%{opacity:1}to{opacity:1;transform:none}}
+@keyframes ldPop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes ldFade{from{opacity:0}to{opacity:1}}
+@keyframes ldWave{0%,100%{transform:none}50%{transform:scaleX(.82) skewY(-6deg)}}
+@keyframes ldPulse{0%,100%{transform:none}50%{transform:scale(1.12)}}
+@keyframes ldCloud{from{transform:translateX(0)}to{transform:translateX(160vw)}}
+@keyframes ldTw{to{opacity:1}}
+@keyframes ldPetal{0%{opacity:0;transform:translate(0,0) rotate(0)}10%{opacity:1}100%{opacity:0;transform:translate(-40px,70vh) rotate(540deg)}}
+@media (max-height:500px){ .load{flex-direction:row;gap:28px} .ld-foot{max-width:40vw} }
+@media (prefers-reduced-motion: reduce){ .load *{animation:none!important;transition:none!important} .ld-b,.ld-glow{opacity:1} .ld-petal,.ld-cloud{position:absolute;left:-30%;width:110px;height:30px;border-radius:15px;background:rgba(255,255,255,.78);animation:ldCloud 16s linear var(--d) infinite;pointer-events:none}
+.ld-cloud::before,.ld-cloud::after{content:'';position:absolute;border-radius:50%;background:inherit}
+.ld-cloud::before{width:46px;height:46px;left:18px;top:-24px}.ld-cloud::after{width:34px;height:34px;left:54px;top:-15px} }
 </style>
 </head>
 <body>
@@ -337,7 +388,6 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
     <div class="hotbar" id="hotbar" role="listbox" aria-label="Блоки"></div>
     <button type="button" class="gb" data-act="palette" aria-label="Все блоки" title="Все блоки (E)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></button>
   </footer>
-  <div class="loading" id="loading" hidden><div class="spin"></div><span>Открываю мир…</span></div>
 </section>
 
 <div class="veil" id="veil" hidden></div>
@@ -1651,8 +1701,10 @@ function genFlat(w) {
   }
 }
 
-function genIsland(w) {
-  const B = BID, s = w.seed, f = fbm(s), warp = noise2(s + 7, 24), r = rng(s ^ 0x9e3779b9);
+function genIsland(w) { genIslandLife(w, genIslandLand(w)); }
+// рельеф: холмы, пляжи, вода
+function genIslandLand(w) {
+  const B = BID, s = w.seed, f = fbm(s), warp = noise2(s + 7, 24);
   const hmap = new Int16Array(W * D);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const dx = (x - W / 2 + 0.5) / (W / 2), dz = (z - D / 2 + 0.5) / (D / 2);
@@ -1680,6 +1732,11 @@ function genIsland(w) {
     }
     for (let y = h + 1; y <= SEA; y++) rawSet(w, x, y, z, B.water);
   }
+  return hmap;
+}
+// жизнь: деревья, цветы, камыш, кувшинки
+function genIslandLife(w, hmap) {
+  const B = BID, s = w.seed, r = rng(s ^ 0x9e3779b9);
   // деревья — рощами (шум «лес»), между ними открытые поляны: там удобно строить.
   // На склонах повыше — ели, в низинах — дубы и берёзы, кое-где — рощица сакур. Цветы — пятнами (шум «луг»).
   const trees = [], forest = noise2(s + 13, 20), sak = noise2(s + 29, 26), meadow = noise2(s + 41, 9), kind = noise2(s + 53, 12);
@@ -1770,6 +1827,16 @@ function growTree(w, x, y, z, kind, r) {
 function genWorld(type, seed, size) {
   const w = makeWorld(type, seed, size);
   if (type === 'flat') genFlat(w); else genIsland(w);
+  return w;
+}
+// то же по шагам (для загрузочного экрана): step(i) — перед шагом, ждём, пока страница нарисует подпись. Мир тот же, что у genWorld.
+async function genWorldSteps(type, seed, size, step) {
+  const w = makeWorld(type, seed, size);
+  await step(0);
+  if (type === 'flat') { genFlat(w); await step(1); return w; }
+  const hmap = genIslandLand(w);
+  await step(1);
+  genIslandLife(w, hmap);
   return w;
 }
 // высота поверхности: верхний твёрдый блок в столбце (для камеры и появления игрока)
@@ -4148,10 +4215,71 @@ function tickTimers(t) {
 }
 
 // ---------- заготовка ----------
-// G.bp = {id, rot, o: [x, y, z] — угол, cells — повернутые ячейки, layer, all — показывать все слои, placed — поставлена}
+// G.bp = {id, rot, o: [x, y, z] — угол, cells — повернутые ячейки, layer, all — показывать все слои, placed — поставлена,
+//         built — по подсказке уже поставлен хоть один блок (после этого заготовку не двигают),
+//         sub — замена материалов {номер в заготовке: свой блок}, alt — чем эта ячейка уже бывала (построенное прежним материалом — готово)}
 function bpStart(id) {
   const def = BP[id];
-  G.bp = { id, rot: 0, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false };
+  G.bp = { id, rot: 0, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
+  bpRefresh();
+}
+// ---------- свои материалы ----------
+// блок ячейки с учётом замены
+function bpEff(id) { const b = G.bp; return b && b.sub[id] !== undefined ? b.sub[id] : id; }
+// строка списка «Материалы»: ступеньки и полублоки — вместе со своим материалом
+function bpMatKey(id) { const b = BL[id]; return (b.shape === 'stairs' || b.shape === 'slab') && b.baseId ? b.baseId : id; }
+// что можно поставить вместо: та же форма и то же крепление; механизмы (ток, двери, лампы) не меняются
+function bpSubOK(b) { return b && b.id > 0 && !b.hidden && b.cat && !b.mech; }
+function bpCands(key, ids) {
+  const k = BL[key];
+  if (!bpSubOK(k)) return [];
+  const forms = ids.filter((id) => id !== key).map((id) => BL[id].shape);
+  if (k.shape === 'cube') {
+    // куб: любой куб; если в заготовке из материала только ступеньки или полублоки — только те, у кого они есть
+    const onlyForms = !ids.includes(key);
+    return BL.filter((b) => bpSubOK(b) && b.shape === 'cube' && (!onlyForms || forms.every((f) => bpForm(b.id, f) !== null)));
+  }
+  return BL.filter((b) => bpSubOK(b) && b.shape === k.shape && (b.attach || '') === (k.attach || '') && !!b.faced === !!k.faced && (b.on || '') === (k.on || ''));
+}
+// ступенька или полублок из материала id (null — такой нет)
+function bpForm(id, shape) {
+  const b = BL.find((x) => x.shape === shape && x.baseId === id && !x.hidden);
+  return b ? b.id : null;
+}
+// материалы заготовки: [{key, ids, all, left, col}] — сначала самые частые
+function bpMats(full) {
+  const b = G.bp; if (!b) return [];
+  const m = new Map();
+  for (const c of b.cells) {
+    const key = bpMatKey(c[3]);
+    let r = m.get(key);
+    if (!r) m.set(key, (r = { key, ids: [], all: 0, left: 0 }));
+    if (!r.ids.includes(c[3])) r.ids.push(c[3]);
+    r.all++;
+    if (b.o && !bpCellDone(c)) r.left++;
+  }
+  const list = [...m.values()].sort((p, q) => q.all - p.all || p.key - q.key);
+  list.forEach((r, i) => { r.col = i % MAT_COLS.length; r.now = bpEff(r.key); if (full) r.can = bpCands(r.key, r.ids).length > 1; });
+  return list;
+}
+// цвета подсветки «по материалам» (без красного — им показано «нельзя»)
+const MAT_COLS = ['#3D8BFF', '#FFC21A', '#36C46A', '#E85BD8', '#22D3E6', '#FF8A1F', '#8E6CFF', '#B6E61E', '#FF6FA3', '#14A894', '#F2F2F2', '#A0703C'];
+function bpColOf() {
+  const out = new Map();
+  for (const r of bpMats()) for (const id of r.ids) out.set(id, r.col);
+  return out;
+}
+// заменить материал key на свой блок to (to === key — вернуть как было). Уже построенное остаётся.
+function bpSub(key, to) {
+  const b = G.bp; if (!b) return;
+  const ids = [...new Set(b.cells.map((c) => c[3]).filter((id) => bpMatKey(id) === key))];
+  for (const id of ids) {
+    let nt = to;
+    if (id !== key) nt = to === key ? id : (bpForm(to, BL[id].shape) ?? id); // ступеньки и полублоки — того же материала, если есть
+    const was = bpEff(id);
+    if (was !== id) { (b.alt[id] = b.alt[id] || []); if (!b.alt[id].includes(was)) b.alt[id].push(was); }
+    if (nt === id) delete b.sub[id]; else b.sub[id] = nt;
+  }
   bpRefresh();
 }
 function bpSetRot(n) {
@@ -4167,15 +4295,24 @@ function bpAt(x, y, z) {
   b.o = [clamp(x - Math.floor(b.size[0] / 2), 0, Math.max(0, W - b.size[0])), clamp(y + 1, 1, Math.max(1, H - b.size[1])), clamp(z - Math.floor(b.size[2] / 2), 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
 }
+// сдвинуть на клетку (стрелки): пока не построен ни один блок по подсказке
+function bpMovable() { const b = G.bp; return !!(b && b.o && !b.built); }
 function bpMove(dx, dy, dz) {
-  const b = G.bp; if (!b || !b.o) return;
-  b.o = [clamp(b.o[0] + dx, 0, Math.max(0, W - b.size[0])), clamp(b.o[1] + dy, 1, Math.max(1, H - b.size[1])), clamp(b.o[2] + dz, 0, Math.max(0, D - b.size[2]))];
+  const b = G.bp; if (!b || !b.o) return false;
+  const o = [clamp(b.o[0] + dx, 0, Math.max(0, W - b.size[0])), clamp(b.o[1] + dy, 1, Math.max(1, H - b.size[1])), clamp(b.o[2] + dz, 0, Math.max(0, D - b.size[2]))];
+  if (o[0] === b.o[0] && o[1] === b.o[1] && o[2] === b.o[2]) return false;
+  b.o = o;
+  if (b.placed) b.layer = 0;
   bpRefresh();
+  return true;
 }
 function bpCellDone(c) {
   const b = G.bp, x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
   if (!inb(x, y, z)) return true; // за краем мира — не требуется
-  return G.w.id[idx(x, y, z)] === c[3];
+  const have = G.w.id[idx(x, y, z)];
+  if (have === c[3] || have === bpEff(c[3])) return true;
+  const a = b.alt[c[3]];
+  return !!(a && a.includes(have));
 }
 function bpLayers() { return G.bp ? G.bp.size[1] : 0; }
 function bpLeft(layer) {
@@ -4195,8 +4332,9 @@ function bpReady(x, y, z, id, meta) {
 function bpRefresh(stay) {
   G.ghost.clear();
   const b = G.bp;
+  const col = b ? bpColOf() : null;
   if (b && b.o && b.placed) {
-    const readyBelow = (L) => b.cells.some((c) => c[1] <= L && !bpCellDone(c) && inb(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]) && bpReady(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2], c[3], c[4]));
+    const readyBelow = (L) => b.cells.some((c) => c[1] <= L && !bpCellDone(c) && inb(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]) && bpReady(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2], bpEff(c[3]), c[4]));
     let guard = 0;
     if (!stay) while (b.layer < b.size[1] - 1 && !readyBelow(b.layer) && guard++ < 100) b.layer++;
     for (const c of b.cells) {
@@ -4204,13 +4342,14 @@ function bpRefresh(stay) {
       if (bpCellDone(c)) continue;
       const x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
       if (!inb(x, y, z)) continue;
-      const cur = c[1] <= b.layer && bpReady(x, y, z, c[3], c[4]) ? 1 : 0;
-      G.ghost.set(idx(x, y, z), [c[3], c[4], cur]);
+      const id = bpEff(c[3]);
+      const cur = c[1] <= b.layer && bpReady(x, y, z, id, c[4]) ? 1 : 0;
+      G.ghost.set(idx(x, y, z), [id, c[4], cur, col.get(c[3]) || 0]);
     }
   } else if (b && b.o) {
     for (const c of b.cells) {
       const x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
-      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [c[3], c[4], 1]);
+      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [bpEff(c[3]), c[4], 1, col.get(c[3]) || 0]);
     }
   }
   if (G.onBp) G.onBp();
@@ -4232,7 +4371,7 @@ function bpWithHanging(changes) {
 // ячейка заготовки в мировых координатах (даже если её слой ещё не показан)
 function bpGhostAt(x, y, z) {
   const b = G.bp; if (!b || !b.o) return null;
-  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [c[3], c[4], 0];
+  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [bpEff(c[3]), c[4], 0];
   return null;
 }
 // луч по «призраку» текущего слоя: первая призрачная ячейка ближе настоящего блока
@@ -4332,7 +4471,7 @@ void main(){
 
 const R = {
   gl: null, cv: null, ok: false, chunks: [], dpr: 1,
-  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'soft'),
+  dayMix: 1, ghostBuf: null, ghostN: 0, ghostWrongBuf: null, ghostWrongN: 0, ghostDim: null, ghostDimN: 0, ghostDirty: true, ghostStyle: store.get('ghost', 'mat'),
   prev: null, prevBuf: null, prevN: 0, prevDirty: false,
   sel: null, lost: false,
 };
@@ -4356,7 +4495,7 @@ function glInit(canvas) {
   if (!gl) return false;
   R.gl = gl;
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); R.lost = true; R.ok = false; }, false);
-  canvas.addEventListener('webglcontextrestored', () => { R.lost = false; glSetup(); for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k); R.ghostDirty = true; }, false);
+  canvas.addEventListener('webglcontextrestored', () => { R.lost = false; R.ghostMat = null; glSetup(); for (let k = 0; k < NCX * NCY * NCZ; k++) G.dirty.add(k); R.ghostDirty = true; }, false);
   glSetup();
   return R.ok;
 }
@@ -4451,13 +4590,16 @@ function ghostCell(out, x, y, z, id, meta, L, inf) {
   else if (b.shape === 'cross') crossMesh(out, x, y, z, TILE[b.tex.side], L);
   else shapeMesh(out, G.w, x, y, z, id, meta, L, null);
 }
-// «призрак» заготовки: ячейки как коробочки во весь свет
+// «призрак» заготовки: ячейки как коробочки во весь свет.
+// Подсветка «По материалам»: у каждого материала свой цвет (как кружки в окне «Материалы») — отдельный буфер на цвет.
 function ghostMesh() {
   const cur = new MeshBuf(), wrong = new MeshBuf(), dim = new MeshBuf(), edges = [];
-  const outline = R.ghostStyle === 'outline';
-  for (const [i, [id, meta, isCur]] of G.ghost) {
+  const outline = R.ghostStyle === 'outline', bymat = R.ghostStyle === 'mat';
+  const mc = bymat ? MAT_COLS.map(() => ({ cur: new MeshBuf(), dim: new MeshBuf() })) : null;
+  for (const [i, [id, meta, isCur, col]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
-    const out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    let out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    if (mc && out !== wrong) out = mc[col || 0][out === cur ? 'cur' : 'dim'];
     ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
     if (outline && out === cur) edges.push(selData([x, y, z, x + 1, y + 1, z + 1], 0.035));
   }
@@ -4467,6 +4609,12 @@ function ghostMesh() {
   upload(R.ghostBuf, cur.done()); R.ghostN = cur.n / VSTRIDE;
   upload(R.ghostWrongBuf, wrong.done()); R.ghostWrongN = wrong.n / VSTRIDE;
   upload(R.ghostDim, dim.done()); R.ghostDimN = dim.n / VSTRIDE;
+  if (!R.ghostMat) R.ghostMat = MAT_COLS.map((h) => ({ rgb: [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255], cb: R.gl.createBuffer(), db: R.gl.createBuffer(), cn: 0, dn: 0 }));
+  R.ghostMat.forEach((g, k) => {
+    if (mc) { upload(g.cb, mc[k].cur.done()); g.cn = mc[k].cur.n / VSTRIDE; upload(g.db, mc[k].dim.done()); g.dn = mc[k].dim.n / VSTRIDE; }
+    else if (g.cn || g.dn) { upload(g.cb, new Float32Array(0)); upload(g.db, new Float32Array(0)); g.cn = g.dn = 0; }
+  });
+  R.ghostMatN = R.ghostMat.reduce((a, g) => a + g.cn + g.dn, 0);
   R.ghostDirty = false;
 }
 // предпросмотр: что встанет (или что уберётся), пока палец на экране. p = {cells: [[x, y, z, id, meta]], kind: 'ok' | 'bad' | 'break'} или null
@@ -4511,6 +4659,7 @@ function boxVisible(pl, x0, y0, z0, x1, y1, z1) {
 // как подсвечивать заготовку (выбор в панели заготовки, хранится в sht:ghost): [прозрачность, оттенок] для «потом»,
 // [прозрачность, пульс, оттенок] для «сейчас»
 const GHOST_STYLE = {
+  mat: { name: 'По материалам', dim: [0.24, [1, 1, 1, 0.42]], cur: [0.58, 0.26, [1, 1, 1, 0.58]] },
   soft: { name: 'Мягкая', dim: [0.16, [0.75, 0.9, 1, 0.35]], cur: [0.42, 0.18, [0.7, 0.95, 1, 0.22]] },
   bright: { name: 'Яркая', dim: [0.26, [0.35, 0.8, 1, 0.5]], cur: [0.62, 0.28, [0.1, 0.8, 1, 0.62]] },
   yellow: { name: 'Жёлтая', dim: [0.24, [1, 0.9, 0.4, 0.45]], cur: [0.6, 0.28, [1, 0.82, 0.05, 0.62]] },
@@ -4594,7 +4743,7 @@ function glFrame(cam, opt) {
   gl.uniform1f(pb.u.uWater, 0);
   unbindBlock();
   // призрак заготовки
-  if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN) {
+  if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN || R.ghostMatN) {
     if (R.ghostDirty) ghostMesh();
     gl.enable(gl.CULL_FACE);
     const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
@@ -4602,6 +4751,11 @@ function glFrame(cam, opt) {
     const gs = GHOST_STYLE[R.ghostStyle] || GHOST_STYLE.soft;
     if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4fv(pb.u.uTint, gs.dim[1]); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
     if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4fv(pb.u.uTint, gs.cur[2]); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
+    if (R.ghostMatN) for (const g of R.ghostMat) {
+      const [r, gg, bb] = g.rgb;
+      if (g.dn) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4f(pb.u.uTint, r, gg, bb, gs.dim[1][3]); bindBlockAttribs(g.db); gl.drawArrays(gl.TRIANGLES, 0, g.dn); }
+      if (g.cn) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4f(pb.u.uTint, r, gg, bb, gs.cur[2][3]); bindBlockAttribs(g.cb); gl.drawArrays(gl.TRIANGLES, 0, g.cn); }
+    }
     if (R.ghostWrongN) { gl.uniform1f(pb.u.uAlpha, 0.5); gl.uniform4f(pb.u.uTint, 1, 0.15, 0.1, 0.55); bindBlockAttribs(R.ghostWrongBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostWrongN); }
     gl.uniform4f(pb.u.uTint, 0, 0, 0, 0); gl.uniform2fv(pb.u.uFogR, fogR);
     unbindBlock();
@@ -4811,6 +4965,7 @@ function doPlan(a) {
     return '';
   }
   if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
+  if (a.kind === 'place' && a.hit.ghost && G.bp) G.bp.built = true; // первый блок по подсказке — дальше заготовку не двигаем
   editCells(a.r.changes);
   if (a.kind === 'break') { sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
   sfx('place', BL[a.id].mat);
@@ -5054,6 +5209,9 @@ function onKey(e) {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
   if (mod) return;
+  // стрелки и PgUp / PgDn двигают заготовку, пока по ней ничего не построено
+  const BPK = { ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r', PageUp: 'u', PageDown: 'd' };
+  if (BPK[e.code] && typeof bpMovable === 'function' && bpMovable() && !ST.locked) { e.preventDefault(); bpNudge(BPK[e.code]); return; }
   ST.keys.add(e.code);
   if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (k < hotbarShown()) { ST.slot = k; ST.rot = 0; uiHotbar(); updatePreview(); blockTips(ST.hotbar[k]); } }
   else if (e.code === 'KeyV') setMode(CAM.mode === 'orbit' ? 'walk' : 'orbit');
@@ -5356,7 +5514,7 @@ function viewState() {
     mode: CAM.mode, t: CAM.t.slice(), yaw: CAM.yaw, pitch: CAM.pitch, dist: CAM.dist,
     p: { x: CAM.p.x, y: CAM.p.y, z: CAM.p.z, fly: CAM.p.fly }, wyaw: CAM.wyaw, wpitch: CAM.wpitch,
     hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool, night: ST.night,
-    bp: G.bp ? { id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed } : null,
+    bp: G.bp ? { id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
 function applyView(v) {
@@ -5377,7 +5535,11 @@ function applyView(v) {
   G.bp = null; G.ghost.clear();
   if (v.bp && BP[v.bp.id]) {
     bpStart(v.bp.id); bpSetRot(v.bp.rot | 0);
-    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed });
+    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed });
+    // своя замена материалов: только на существующие блоки
+    const okId = (n) => Number.isInteger(n) && BL[n] && BL[n].id > 0;
+    if (v.bp.sub && typeof v.bp.sub === 'object') for (const [k, t] of Object.entries(v.bp.sub)) if (okId(+k) && okId(t)) G.bp.sub[+k] = t;
+    if (v.bp.alt && typeof v.bp.alt === 'object') for (const [k, a] of Object.entries(v.bp.alt)) if (okId(+k) && Array.isArray(a)) G.bp.alt[+k] = a.filter(okId);
     bpRefresh();
   }
   if (CAM.mode === 'walk') {
@@ -5433,10 +5595,12 @@ function makeThumb() {
 }
 
 // ---------- создать, открыть, закрыть ----------
-async function createWorld(name, type, dim) {
+// step(i) — шаги для загрузочного экрана (0 — рельеф, 1 — деревья, 2 — сохранение)
+async function createWorld(name, type, dim, step) {
   const seed = (Math.random() * 4294967295) >>> 0;
   const id = newId();
-  const w = genWorld(type, seed, dim);
+  const w = step ? await genWorldSteps(type, seed, dim, step) : genWorld(type, seed, dim);
+  if (step) await step(2);
   await dbPut(id, packWorld(w));
   const l = worlds();
   l.unshift({ id, name, type, seed, dim: w.size, created: Date.now(), updated: Date.now(), view: null });
@@ -5582,30 +5746,58 @@ function iconMeta(b) {
   if (b.orient) return 4;
   return 2;
 }
+// вписать коробочки [[x, y, z, b16], …] в квадрат n × n с полями: масштаб k (не больше kmax) и начало ox, oy
+function isoFit(boxes, n, kmax) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y, z, b] of boxes) for (const X of [b[0], b[3]]) for (const Y of [b[1], b[4]]) for (const Z of [b[2], b[5]]) {
+    const [px, py] = isoP(x + X / 16, y + Y / 16, z + Z / 16, 1, 0, 0);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  const k = Math.min(kmax, (n - 8) / Math.max(0.01, x1 - x0), (n - 8) / Math.max(0.01, y1 - y0));
+  return [k, n / 2 - (x0 + x1) / 2 * k, n / 2 - (y0 + y1) / 2 * k];
+}
 function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
   const N = 96, [c, g] = iconCanvas(N), b = BL[id], S = iconAtlas();
   const flat = (tile, x, y, w, h) => { g.setTransform(1, 0, 0, 1, 0, 0); const tx = (tile % ATLAS_COLS) * TS, ty = Math.floor(tile / ATLAS_COLS) * TS; g.drawImage(S[0], tx, ty, TS, TS, x, y, w, h); };
   if (b.shape === 'cube' || b.shape === 'liquid') {
-    const k = 46;
+    const [k, ox, oy] = isoFit([[0, 0, 0, [0, 0, 0, 16, 16, 16]]], N, 46);
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
-    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, N / 2, N / 2 - k * 0.5 + 4);
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, ox, oy);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
   else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
   else if (b.shape === 'bed') {
-    const k = 34, ox = N / 2 + 8, oy = N / 2 + 6;
-    isoShape(g, 0, 0, -1, shapeBoxes(null, 0, 0, -1, id, 4 | UP), k, ox, oy);
-    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, 4), k, ox, oy);
+    const a = shapeBoxes(null, 0, 0, -1, id, 4 | UP), c2 = shapeBoxes(null, 0, 0, 0, id, 4);
+    const [k, ox, oy] = isoFit([...a.map((q) => [0, 0, -1, q.b || q.cross]), ...c2.map((q) => [0, 0, 0, q.b || q.cross])], N, 40);
+    isoShape(g, 0, 0, -1, a, k, ox, oy);
+    isoShape(g, 0, 0, 0, c2, k, ox, oy);
   }
   else if (b.shape === 'door') { flat(TILE.door_top, 27, 4, 42, 44); flat(TILE.door_bottom, 27, 48, 42, 44); }
   else if (b.shape === 'wire') { flat(TILE.wire_on, 10, 10, 76, 76); }
   else {
-    const k = 54;
-    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, iconMeta(b)), k, N / 2, N / 2 - k * 0.2 + 8);
+    const list = shapeBoxes(null, 0, 0, 0, id, iconMeta(b));
+    const [k, ox, oy] = isoFit(list.map((q) => [0, 0, 0, q.b || q.cross]), N, 80);
+    isoShape(g, 0, 0, 0, list, k, ox, oy);
   }
   const url = c.toDataURL();
   ICON.cache.set(id, url);
+  return url;
+}
+// блок в своей клетке (для сцен загрузки): все блоки в одном масштабе, точка (0, 0, 0) клетки — в середине картинки 96 × 96
+const CELL_K = 44;
+function cellIcon(id, meta) {
+  meta = meta || 0;
+  const key = 'c:' + id + ':' + meta;
+  if (ICON.cache.has(key)) return ICON.cache.get(key);
+  const N = 96, [c, g] = iconCanvas(N), b = BL[id], k = CELL_K, o = N / 2;
+  if (b.shape === 'cube' || b.shape === 'liquid') {
+    if (b.shape === 'liquid') g.globalAlpha = 0.8;
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, b.shape === 'liquid' ? 14 : 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), k, o, o);
+  } else if (b.shape === 'cross') isoCross(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], TILE[b.tex.side], k, o, o);
+  else isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, meta), k, o, o);
+  const url = c.toDataURL();
+  ICON.cache.set(key, url);
   return url;
 }
 // заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала.
@@ -5667,6 +5859,9 @@ const ICO = {
   trash: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
   help: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8M12 17.2v.1"/></svg>',
   open: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  mats: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="#3D8BFF" stroke="none"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="#FFC21A" stroke="none"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="#36C46A" stroke="none"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="#E85BD8" stroke="none"/></svg>',
+  ar: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  hi: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8M7 13l5-5 5 5"/></svg>',
   theme: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
 };
 const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -5735,14 +5930,18 @@ function showHome() {
 }
 
 // ---------- открыть мир ----------
+// Пока открывается — загрузочный экран (72-load.js) с шагами. cont — продолжаем экран создания мира (шаги уже идут).
 let glTried = false;
-async function openWorld(id) {
+const OPEN_STEPS = ['Достаю блоки', 'Включаю свет', 'Собираю мир'];
+async function openWorld(id, cont) {
   const info = worldInfo(id);
   if (!info) return;
   if (SV.id && SV.id !== id) await saveNow();
+  const base = cont ? cont.base : 0;
+  if (!cont) loadShow(info.name, OPEN_STEPS);
   SCREEN = 'game';
   closeSheet();
-  $('#home').hidden = true; $('#game').hidden = false; $('#loading').hidden = false;
+  $('#home').hidden = true; $('#game').hidden = false;
   document.documentElement.classList.add('in-game');
   if (!glTried) {
     glTried = true;
@@ -5750,10 +5949,11 @@ async function openWorld(id) {
     try { ok = glInit($('#cv')); } catch (e) { ok = false; }
     if (!ok) { R.ok = false; }
   }
-  if (!R.ok) { showHome(); toast('Это устройство не показывает 3D (WebGL) — игра здесь не откроется', 6000); return; }
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  if (!R.ok) { loadAbort(); showHome(); toast('Это устройство не показывает 3D (WebGL) — игра здесь не откроется', 6000); return; }
+  await loadStep(base);
   let w;
-  try { w = await loadWorld(id); } catch (e) { showHome(); toast('Не получилось открыть мир: ' + e.message, 6000); return; }
+  try { w = await loadWorld(id); } catch (e) { loadAbort(); showHome(); toast('Не получилось открыть мир: ' + e.message, 6000); return; }
+  await loadStep(base + 1);
   updatePower(w);
   relightAll(w);
   G.w = w; G.undo.length = 0; G.redo.length = 0; G.timers.clear(); G.bp = null; G.ghost.clear();
@@ -5765,13 +5965,28 @@ async function openWorld(id) {
   applyView(info.view);
   ST.dayMix = ST.night ? 0 : 1;
   glResize();
-  glRemesh(camNow().pos, 0);
-  $('#loading').hidden = true;
+  // куски мира — порциями, чтобы полоса загрузки двигалась
+  const all = G.dirty.size;
+  await loadStep(base + 2);
+  while (G.dirty.size) {
+    glRemesh(camNow().pos, 45);
+    if (G.dirty.size) await loadStep(base + 2, 1 - G.dirty.size / all);
+  }
   uiHotbar(); uiMode();
   need();
   startLoop();
   store.set('last', id); store.set('inGame', true);
+  await loadHide();
   setTimeout(() => tip('start'), 600);
+}
+// создать мир и сразу открыть — один загрузочный экран на всё
+async function createAndOpen(name, type, dim) {
+  const cs = type === 'flat' ? ['Выравниваю участок', 'Сею траву', 'Сохраняю мир'] : ['Поднимаю остров', 'Сажаю деревья и цветы', 'Сохраняю мир'];
+  loadShow(name, [...cs, ...OPEN_STEPS]);
+  let r;
+  try { r = await createWorld(name, type, dim, loadStep); } catch (e) { loadAbort(); throw e; }
+  closeSheet();
+  await openWorld(r.id, { base: cs.length });
 }
 async function leaveWorld() {
   if (SV.id) await saveNow(true);
@@ -5863,11 +6078,18 @@ function uiBp0() {
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
   const def = BP[b.id];
   el.hidden = false;
+  const matBtn = '<button type="button" class="gb mt" data-act="bpmat" aria-label="Материалы" title="Материалы: какие блоки нужны, свои блоки">' + ICO.mats + '<span>Материалы</span></button>';
+  // стрелки: сдвинуть на клетку — пока не поставлен ни один блок по подсказке. «Вперёд» — от вас
+  const mv = !b.o || !bpMovable() ? '' : '<div class="bpmv"><span>Сдвинуть</span>'
+    + [['l', 'Влево', 270], ['f', 'Дальше от вас', 0], ['b', 'Ближе к вам', 180], ['r', 'Вправо', 90]].map(([d, n, a]) => '<button type="button" class="gb" data-act="bpmv" data-d="' + d + '" aria-label="' + n + '" title="' + n + ' (стрелки)" style="--a:' + a + 'deg">' + ICO.ar + '</button>').join('')
+    + '<button type="button" class="gb" data-act="bpmv" data-d="u" aria-label="Выше" title="Выше (PgUp)">' + ICO.hi + '</button>'
+    + '<button type="button" class="gb dn" data-act="bpmv" data-d="d" aria-label="Ниже" title="Ниже (PgDn)">' + ICO.hi + '</button></div>';
   if (!b.placed) {
-    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть или коснуться другого места' : 'Коснитесь земли, где строить') + '</small></div>'
+    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть, сдвинуть или коснуться другого места' : 'Коснитесь земли, где строить') + '</small></div>'
       + '<button type="button" class="gb" data-act="bprot" aria-label="Повернуть" title="Повернуть (R)">' + ICO.rot + '</button>'
+      + matBtn
       + '<button type="button" class="go" data-act="bpgo"' + (b.o ? '' : ' disabled style="opacity:.45"') + '>Строить здесь</button>'
-      + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+      + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>' + mv;
     return;
   }
   const total = b.cells.length, left = bpLeft(), L = bpLayers();
@@ -5882,7 +6104,59 @@ function uiBp0() {
     + '<button type="button" class="gb" data-act="bpup" aria-label="Слой выше" title="Слой выше"' + (b.layer < L - 1 ? '' : ' disabled') + '>' + ICO.prev + '</button>'
     + '<button type="button" class="gb' + (b.all ? ' on' : '') + '" data-act="bpall" aria-label="Показать все слои" title="Все слои">' + ICO.layers + '</button>'
     + '<button type="button" class="gb hl hl-' + R.ghostStyle + '" data-act="bphl" aria-label="Подсветка: ' + GHOST_STYLE[R.ghostStyle].name + '" title="Подсветка">' + ICO.glow + '</button>'
-    + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>';
+    + matBtn
+    + '<button type="button" class="gb" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>' + mv;
+}
+// сдвинуть заготовку на клетку: стрелки — относительно экрана (↑ — дальше от вас), u/d — выше и ниже
+function bpNudge(d) {
+  if (!bpMovable()) return;
+  let v = [0, 0, 0];
+  if (d === 'u') v = [0, 1, 0];
+  else if (d === 'd') v = [0, -1, 0];
+  else {
+    const yaw = camNow().yaw, f = [-Math.sin(yaw), -Math.cos(yaw)], r = [Math.cos(yaw), -Math.sin(yaw)];
+    const a = d === 'f' ? f : d === 'b' ? [-f[0], -f[1]] : d === 'r' ? r : [-r[0], -r[1]];
+    v = Math.abs(a[0]) >= Math.abs(a[1]) ? [Math.sign(a[0]), 0, 0] : [0, 0, Math.sign(a[1])];
+  }
+  if (bpMove(v[0], v[1], v[2])) { sfx('tick'); saveSoon(true); } else { sfx('deny'); toast(v[1] ? (v[1] > 0 ? 'Выше нельзя — край мира' : 'Ниже нельзя') : 'Дальше край мира', 1200); }
+}
+// окно «Материалы»: какие блоки нужны заготовке, сколько осталось; касание — поставить вместо свой блок
+function showMats() {
+  const b = G.bp; if (!b) return;
+  const list = bpMats(true);
+  let h = head('Материалы · ' + BP[b.id].name);
+  h += '<p>' + (b.o ? 'Сколько блоков нужно и сколько осталось поставить. ' : '') + 'Коснитесь материала, чтобы строить своим блоком: подсказка перекрасится, уже построенное останется как есть.</p>';
+  h += swRow('matcol', ICO.mats, 'Подсветка по материалам', R.ghostStyle === 'mat', 'Каждый материал в подсказке — своим цветом, как кружки ниже');
+  h += '<div class="mats">';
+  for (const r of list) {
+    const now = BL[r.now], orig = BL[r.key];
+    const n = (b.o ? 'осталось ' + r.left + ' из ' + r.all : r.all + ' шт.');
+    const forms = r.ids.filter((id) => id !== r.key).map((id) => BL[id].shape === 'stairs' ? 'ступеньки' : 'полублоки');
+    const sub = r.now !== r.key ? '<small class="was">вместо: ' + esc(orig.name) + '</small>' : '';
+    const fm = forms.length ? '<small>' + (r.ids.includes(r.key) ? 'вместе со ' : 'только ') + [...new Set(forms)].join(' и ') + '</small>' : '';
+    h += '<button type="button" class="mrow" ' + (r.can ? 'data-act="matpick" data-id="' + r.key + '"' : 'disabled') + '><i class="mdot" style="background:' + MAT_COLS[r.col] + '"></i><img src="' + blockIcon(r.now) + '" alt=""><span class="tx"><b>' + esc(now.name) + '</b>' + sub + fm + '</span><span class="mn">' + n + (r.can ? '' : '<small>не меняется</small>') + '</span></button>';
+  }
+  h += '</div>';
+  openSheet('mats', h);
+}
+// выбор своего блока вместо материала key
+function showMatPick(key) {
+  const b = G.bp; if (!b) return;
+  const r = bpMats(true).find((x) => x.key === key); if (!r) return;
+  const cands = bpCands(key, r.ids);
+  let h = head('Вместо: ' + BL[key].name);
+  if (r.ids.some((id) => id !== key)) h += '<p>Ступеньки и полублоки станут того же материала, если у него такие есть.</p>';
+  h += '<label class="fld srch"><input id="mpQ" type="search" placeholder="Найти блок…" autocomplete="off" enterkeyhint="search"></label>';
+  h += '<div class="pal mpal">' + cands.map((x) => '<button type="button" class="pb' + (x.id === r.now ? ' on' : '') + '" data-act="matset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img src="' + blockIcon(x.id) + '" alt="" loading="lazy"><span>' + esc(x.id === key ? x.name + ' (как в заготовке)' : x.name) + '</span></button>').join('') + '</div>';
+  h += '<p class="pnone" hidden>Ничего не нашлось.</p>';
+  openSheet('matpick', h, true);
+  const q = $('#mpQ');
+  q.addEventListener('input', () => {
+    const t = norm(q.value.trim());
+    let any = false;
+    for (const btn of document.querySelectorAll('#sheet .mpal .pb')) { const ok = !t || btn.dataset.n.includes(t); btn.hidden = !ok; if (ok) any = true; }
+    document.querySelector('#sheet .pnone').hidden = any;
+  });
 }
 function setGhostStyle(k) {
   if (!GHOST_STYLE[k]) return;
@@ -6013,11 +6287,15 @@ function showHelp() {
     + '<li>Левый джойстик — идти, правый — смотреть по сторонам (или ведите пальцем по экрану).</li>'
     + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
     + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
-  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li></ul>';
+  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем.</li>'
+    + '<li>Стрелки на панели заготовки сдвигают её на клетку: ↑ — дальше от вас, ↓ — ближе, ещё выше и ниже. Сдвигать можно, пока по подсказке не поставлен ни один блок.</li>'
+    + '<li>«Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Коснитесь материала и выберите свой блок — подсказка перекрасится. Ступеньки и полублоки станут того же материала, если такие есть; уже построенное останется.</li>'
+    + '<li>Подсветка «По материалам» — каждый материал в подсказке своим цветом, как кружки в окне «Материалы».</li></ul>';
   if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
     + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
     + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
     + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>G</kbd> — справочник.</li>'
+    + '<li>Заготовка до первого блока: стрелки — сдвинуть, <kbd>PgUp</kbd> <kbd>PgDn</kbd> — выше и ниже.</li>'
     + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>⌘Z</kbd> — отменить.</li></ul>';
   h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
   openSheet('help', h);
@@ -6035,7 +6313,8 @@ function tipText(k) {
     case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
     case 'walk': return t ? 'Левый джойстик — идти, правый — смотреть (или ведите пальцем по экрану). ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
     case 'pads': return CAM.mode === 'walk' ? '' : 'Левый джойстик сдвигает мир, правый вращает и наклоняет. Выключить их в макете — в меню.';
-    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть, потом «Строить здесь».';
+    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть и сдвинуть стрелками на панели' + (t ? '' : ' (или стрелками и PgUp / PgDn на клавиатуре)') + ', потом «Строить здесь».';
+    case 'bpmat': return 'Кнопка «Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Там же можно строить своими блоками.';
     case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
     default: return '';
   }
@@ -6128,7 +6407,7 @@ async function onAct(act, el) {
     case 'create': {
       const name = ($('#nwName').value || '').trim() || 'Мой мир';
       el.disabled = true;
-      try { const r = await createWorld(name.slice(0, 40), UI.newType, UI.newSize); closeSheet(); await openWorld(r.id); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
+      try { await createAndOpen(name.slice(0, 40), UI.newType, UI.newSize); } catch (e) { el.disabled = false; toast('Не получилось создать мир: ' + e.message, 5000); }
       break;
     }
     case 'open': closeSheet(); openWorld(id); break;
@@ -6183,16 +6462,28 @@ async function onAct(act, el) {
       const cv = R.cv, h = hitAt(cv.clientWidth / 2, cv.clientHeight / 2, true).hit;
       if (h) bpAt(h.x, h.y, h.z);
       setTool('place');
-      tip('bp');
+      tip('bp'); tip('bpmat');
       uiRot();
       break;
     }
     case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
-    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); uiRot(); } break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); tip('bpmat'); uiRot(); } break;
     case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
+    case 'bpmv': bpNudge(el.dataset.d); break;
+    case 'bpmat': showMats(); tipHide(); break;
+    case 'matpick': showMatPick(+id); break;
+    case 'matset': {
+      const k = +el.dataset.k, was = bpEff(k);
+      bpSub(k, +id); saveSoon(true);
+      if (was !== +id) { sfx('tick'); toast(BL[was].name + ' → ' + BL[+id].name, 1600); }
+      if (R.ghostStyle !== 'mat' && !store.get('ghost')) setGhostStyle('mat');
+      showMats();
+      break;
+    }
+    case 'matcol': { const on = R.ghostStyle !== 'mat'; setGhostStyle(on ? 'mat' : 'soft'); flip(el, on); uiBp(); break; }
     case 'bphl': { const k = Object.keys(GHOST_STYLE); setGhostStyle(k[(k.indexOf(R.ghostStyle) + 1) % k.length]); toast('Подсветка: ' + GHOST_STYLE[R.ghostStyle].name.toLowerCase()); uiBp(); break; }
     case 'ghost': setGhostStyle(el.dataset.v); for (const x of document.querySelectorAll('.ghsel button')) x.classList.toggle('on', x === el); break;
     default: break;
@@ -6248,6 +6539,238 @@ function uiInit() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && SV.id) saveNow(); });
   window.addEventListener('pagehide', () => { if (SV.id) saveNow(); });
 }
+
+/* ===== js/72-load.js ===== */
+// ===================== Загрузочные экраны =====================
+// Пока мир открывается или создаётся — маленькая сцена из блоков игры, которая строится сама, и шаги загрузки с полосой.
+// Шесть сцен (LOAD_SCENES), случайная, но не та же, что в прошлый раз (sht:loadscene). Держится не меньше LOAD_MIN мс.
+// Сцена — картинки блоков (cellIcon) на своих местах; анимации только transform и opacity, поэтому идут и пока
+// главный поток занят подъёмом острова или светом. ?load=1…6 — нужная сцена (для проверок).
+const LOAD_MIN = 1500;
+const LOAD = { el: null, t0: 0, steps: [], i: 0, scene: -1, on: false };
+
+// помощники сцен: список ячеек {x, y, z, k (ключ блока), m (meta), t (когда появиться, с), a (как: drop, grow, pop, on)}
+function ldScene() {
+  const out = [];
+  const add = (x, y, z, k, t, a, m) => { out.push({ x, y, z, k, t, a: a || 'drop', m: m || 0 }); };
+  // плита: по диагонали от дальнего угла
+  const floor = (x0, z0, x1, z1, y, k, t0, dt) => { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) add(x, y, z, typeof k === 'function' ? k(x, z) : k, t0 + (x - x0 + z - z0) * dt); };
+  return { out, add, floor };
+}
+const LOAD_SCENES = [
+  {
+    name: 'Домик', sky: 'day', title: 'Строю домик',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 5, 5, 0, 'grass', 0, 0.025);
+      let t = 0.3;
+      for (let y = 1; y <= 2; y++) {
+        for (const [x, z] of [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [1, 3], [1, 4], [4, 2], [4, 3], [2, 4], [3, 4], [4, 4]]) {
+          if (x === 3 && z === 4) continue; // дверь
+          const corner = (x === 1 || x === 4) && (z === 1 || z === 4);
+          const win = y === 2 && ((x === 4 && z === 2) || (x === 2 && z === 4));
+          add(x, y, z, corner ? 'log_oak' : win ? 'glass' : 'planks_oak', t); t += 0.022;
+        }
+      }
+      add(3, 1, 4, 'door', 0.62, 'pop', 4); add(3, 2, 4, 'door', 0.64, 'pop', 4 | UP);
+      t = 0.82;
+      for (let x = 0; x <= 5; x++) { add(x, 3, 0, 'stairs_roof', t, 'drop', 5); add(x, 3, 5, 'stairs_roof', t + 0.01, 'drop', 4); t += 0.03; }
+      for (const x of [1, 4]) for (const z of [1, 2, 3, 4]) add(x, 3, z, 'planks_dark', t);
+      t += 0.08;
+      for (let x = 0; x <= 5; x++) { add(x, 4, 1, 'stairs_roof', t, 'drop', 5); add(x, 4, 4, 'stairs_roof', t + 0.01, 'drop', 4); t += 0.03; }
+      for (const x of [1, 4]) for (const z of [2, 3]) add(x, 4, z, 'planks_dark', t);
+      t += 0.08;
+      for (let x = 0; x <= 5; x++) { add(x, 5, 2, 'slab_roof', t); add(x, 5, 3, 'slab_roof', t + 0.01); t += 0.03; }
+      add(5, 1, 3, 'flower_red', 1.45, 'grow'); add(0, 1, 5, 'tulip', 1.5, 'grow'); add(5, 1, 0, 'bush', 1.42, 'grow'); add(2, 1, 5, 'daisy', 1.55, 'grow');
+      return out;
+    },
+  },
+  {
+    name: 'Дерево', sky: 'day', title: 'Сажаю дерево',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 4, 4, 0, (x, z) => ((x === 0 || x === 4) && (z === 0 || z === 4) ? 'sand' : 'grass'), 0, 0.03);
+      for (let y = 1; y <= 4; y++) add(2, y, 2, 'log_oak', 0.3 + y * 0.09, 'grow');
+      const lv = [];
+      for (let y = 3; y <= 6; y++) {
+        const r = y <= 4 ? 2 : 1;
+        for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) === r && Math.abs(dz) === r && (y === 4 || r === 1 || (dx + dz + y) % 2)) continue;
+          if (y === 6 && dx && dz) continue;
+          if (dx === 0 && dz === 0 && y <= 4) continue;
+          lv.push([2 + dx, y, 2 + dz, Math.hypot(dx, dz, (y - 4) * 0.8)]);
+        }
+      }
+      lv.sort((a, b) => a[3] - b[3]).forEach(([x, y, z], i) => add(x, y, z, 'leaves_oak', 0.75 + i * 0.012, 'pop'));
+      add(4, 1, 2, 'flower_red', 1.3, 'grow'); add(0, 1, 3, 'flower_yellow', 1.36, 'grow'); add(3, 1, 4, 'cornflower', 1.42, 'grow'); add(1, 1, 1, 'tallgrass', 1.25, 'grow'); add(4, 1, 0, 'pumpkin', 1.5, 'drop', 4);
+      return out;
+    },
+  },
+  {
+    name: 'Фонари', sky: 'night', title: 'Зажигаю фонари',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 6, 3, 0, (x, z) => (z === 2 ? 'cobble' : 'grass'), 0, 0.02);
+      let t = 0.3;
+      for (const x of [0, 3, 6]) { add(x, 1, 1, 'fence_oak', t); add(x, 2, 1, 'fence_oak', t + 0.06); add(x, 3, 1, 'lamp', t + 0.12); t += 0.18; }
+      add(1, 1, 3, 'flower_yellow', 0.85, 'grow'); add(4, 1, 0, 'bush', 0.9, 'grow'); add(5, 1, 3, 'daisy', 0.95, 'grow'); add(2, 1, 0, 'tallgrass', 0.88, 'grow');
+      [0, 3, 6].forEach((x, i) => add(x, 3, 1, 'lamp', 1.0 + i * 0.22, 'on', ON));
+      return out;
+    },
+  },
+  {
+    name: 'Башня', sky: 'morning', title: 'Поднимаю башню',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 4, 4, 0, 'grass', 0, 0.025);
+      let t = 0.25;
+      const ring = [[1, 1], [2, 1], [3, 1], [3, 2], [3, 3], [2, 3], [1, 3], [1, 2]];
+      for (let y = 1; y <= 5; y++) {
+        for (const [x, z] of ring) { const win = y === 3 && x === 3 && z === 2; add(x, y, z, win ? 'glass' : y === 1 ? 'mossy_cobble' : 'stonebricks', t); t += 0.012; }
+        t += 0.05;
+      }
+      for (const [x, z] of [[1, 1], [3, 1], [1, 3], [3, 3]]) add(x, 6, z, 'stonebricks', t), t += 0.04;
+      add(2, 6, 2, 'fence_oak', 1.22); add(2, 7, 2, 'fence_oak', 1.28); add(2, 8, 2, 'fence_oak', 1.34);
+      add(3, 8, 2, 'wool_red', 1.45, 'flag');
+      add(0, 1, 4, 'torch', 1.4, 'pop'); add(4, 1, 0, 'bush', 1.3, 'grow');
+      return out;
+    },
+  },
+  {
+    name: 'Сад', sky: 'day', title: 'Разбиваю сад',
+    make() {
+      const { out, add, floor } = ldScene();
+      const pond = (x, z) => x >= 3 && x <= 4 && z >= 1 && z <= 3;
+      floor(0, 0, 5, 4, 0, (x, z) => (pond(x, z) ? 'water' : 'grass'), 0, 0.03);
+      add(3, 1, 2, 'lily', 0.6, 'pop'); add(4, 1, 1, 'lily', 0.7, 'pop');
+      const fl = [['flower_red', 0, 0], ['tulip', 1, 0], ['peony', 2, 0], ['flower_yellow', 0, 1], ['cornflower', 1, 1], ['daisy', 2, 1], ['tulip', 0, 2], ['flower_red', 1, 3], ['daisy', 0, 4], ['cornflower', 2, 4], ['peony', 5, 4], ['flower_yellow', 5, 0]];
+      fl.forEach(([k, x, z], i) => add(x, 1, z, k, 0.55 + i * 0.07, 'grow'));
+      add(2, 1, 2, 'bush_flower', 1.25, 'grow'); add(5, 1, 2, 'reeds', 1.3, 'grow'); add(4, 1, 4, 'pumpkin', 1.38, 'drop', 4); add(1, 1, 2, 'tallgrass', 1.45, 'grow');
+      return out;
+    },
+  },
+  {
+    name: 'Сакура', sky: 'sunset', title: 'Сакура зацветает',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 4, 4, 0, 'grass', 0, 0.025);
+      floor(1, 1, 3, 3, 1, 'grass', 0.2, 0.03);
+      for (let y = 2; y <= 4; y++) add(2, y, 2, 'log_sakura', 0.35 + y * 0.08, 'grow');
+      const lv = [];
+      for (let y = 4; y <= 5; y++) {
+        const r = y === 4 ? 2 : 1.6;
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+          const d = Math.hypot(dx, dz);
+          if (d > r + 0.3 || (y === 4 && dx === 0 && dz === 0)) continue;
+          lv.push([2 + dx, y, 2 + dz, d + (y - 4)]);
+        }
+      }
+      lv.sort((a, b) => a[3] - b[3]).forEach(([x, y, z], i) => add(x, y, z, 'leaves_sakura', 0.8 + i * 0.014, 'pop'));
+      for (const [x, z] of [[0, 3], [4, 1], [1, 4]]) add(x, 1, z, 'carpet_pink', 1.35, 'pop');
+      add(4, 1, 4, 'flower_red', 1.42, 'grow');
+      return out;
+    },
+  },
+];
+const LOAD_SKY = {
+  day: 'linear-gradient(#5F98DF 0%,#A7CBF2 62%,#D9E9F8 100%)',
+  morning: 'linear-gradient(#7FA9E4 0%,#C9DDF3 55%,#F7E3C4 100%)',
+  sunset: 'linear-gradient(#4E5FA8 0%,#B27BB2 45%,#F4A36B 82%,#F8C98A 100%)',
+  night: 'linear-gradient(#070D22 0%,#15224A 60%,#2A3C6E 100%)',
+};
+
+function loadEl() {
+  if (LOAD.el) return LOAD.el;
+  const el = document.createElement('div');
+  el.id = 'load'; el.className = 'load'; el.hidden = true;
+  el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  el.innerHTML = '<div class="ld-sky"></div><div class="ld-scene" aria-hidden="true"></div>'
+    + '<div class="ld-foot"><b class="ld-t"></b><div class="ld-bar"><i></i></div><small class="ld-s"></small></div>';
+  document.body.appendChild(el);
+  return (LOAD.el = el);
+}
+function loadPickScene() {
+  const q = +(new URLSearchParams(location.search).get('load') || 0);
+  if (q >= 1 && q <= LOAD_SCENES.length) return q - 1;
+  const last = store.get('loadscene', -1);
+  let n = Math.floor(Math.random() * LOAD_SCENES.length);
+  if (n === last) n = (n + 1 + Math.floor(Math.random() * (LOAD_SCENES.length - 1))) % LOAD_SCENES.length;
+  store.set('loadscene', n);
+  return n;
+}
+// нарисовать сцену n в рамке box (w × h пикселей)
+function loadDraw(n) {
+  const el = loadEl(), S = LOAD_SCENES[n], host = el.querySelector('.ld-scene');
+  el.querySelector('.ld-sky').style.background = LOAD_SKY[S.sky];
+  el.classList.toggle('night', S.sky === 'night');
+  const list = S.make().map((c) => Object.assign(c, { id: BID[c.k] })).filter((c) => c.id);
+  const low = window.innerHeight < 500, bw = Math.min(window.innerWidth * (low ? 0.5 : 0.86), 440), bh = Math.min(window.innerHeight * (low ? 0.72 : 0.5), 360);
+  // рамка сцены при k = 1
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const c of list) for (const [a, b, d] of [[0, 1, 0], [1, 0, 1], [0, 0, 1], [1, 0, 0]]) {
+    const [px, py] = isoP(c.x + a, c.y + b, c.z + d, 1, 0, 0);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  const k = Math.min(bw / (x1 - x0), bh / (y1 - y0), 58);
+  const W0 = (x1 - x0) * k, H0 = (y1 - y0) * k, sz = 96 * k / CELL_K;
+  host.style.width = Math.ceil(W0) + 'px'; host.style.height = Math.ceil(H0) + 'px';
+  let h = '';
+  for (const c of list) {
+    const [px, py] = isoP(c.x, c.y, c.z, k, -x0 * k, -y0 * k);
+    const z = (c.x + c.y + c.z) * 10 + (c.a === 'on' ? 5 : 0);
+    const st = 'left:' + (px - sz / 2).toFixed(1) + 'px;top:' + (py - sz / 2).toFixed(1) + 'px;width:' + sz.toFixed(1) + 'px;z-index:' + z + ';--d:' + c.t.toFixed(2) + 's';
+    h += '<img class="ld-b ld-' + c.a + '" alt="" src="' + cellIcon(c.id, c.m) + '" style="' + st + '">';
+    if (c.a === 'on') {
+      const [gx, gy] = isoP(c.x + 0.5, c.y + 0.5, c.z + 0.5, k, -x0 * k, -y0 * k), r = sz * 1.4;
+      h += '<i class="ld-glow" style="left:' + (gx - r / 2).toFixed(1) + 'px;top:' + (gy - r / 2).toFixed(1) + 'px;width:' + r.toFixed(1) + 'px;height:' + r.toFixed(1) + 'px;z-index:' + (z + 1) + ';--d:' + c.t.toFixed(2) + 's"></i>';
+    }
+  }
+  // облака днём, звёзды ночью, лепестки у сакуры
+  let sky = '';
+  if (S.sky === 'night') for (let i = 0; i < 22; i++) sky += '<i class="ld-star" style="left:' + ((i * 37 + 5) % 100) + '%;top:' + (3 + ((i * 53) % 42)) + '%;--d:' + ((i % 5) * 0.4).toFixed(1) + 's"></i>';
+  else for (let i = 0; i < 3; i++) sky += '<i class="ld-cloud" style="top:' + (8 + i * 9) + '%;--d:' + (-i * 5.5) + 's"></i>';
+  el.querySelector('.ld-sky').innerHTML = sky;
+  if (S.name === 'Сакура') for (let i = 0; i < 9; i++) h += '<i class="ld-petal" style="left:' + (8 + ((i * 29) % 84)) + '%;--d:' + (1.2 + i * 0.37).toFixed(2) + 's"></i>';
+  host.innerHTML = h;
+  return S;
+}
+// показать: title — что делаем («Открываю мир»), steps — названия шагов по порядку
+function loadShow(title, steps) {
+  const el = loadEl();
+  LOAD.scene = loadPickScene();
+  const S = loadDraw(LOAD.scene);
+  el.querySelector('.ld-t').textContent = title || S.title;
+  LOAD.steps = steps || []; LOAD.i = 0; LOAD.t0 = now(); LOAD.on = true;
+  el.classList.remove('out');
+  el.hidden = false;
+  loadBar(0);
+  el.querySelector('.ld-s').textContent = (LOAD.steps[0] || '') + '…';
+}
+function loadBar(f) { const el = loadEl(); el.querySelector('.ld-bar i').style.transform = 'scaleX(' + clamp(f, 0, 1).toFixed(3) + ')'; }
+// следующий шаг: подпись, полоса — и дать странице нарисоваться
+async function loadStep(i, part) {
+  if (!LOAD.on) return;
+  const n = Math.max(1, LOAD.steps.length);
+  LOAD.i = i;
+  loadBar((i + (part || 0)) / n);
+  const s = LOAD.steps[i];
+  if (s) loadEl().querySelector('.ld-s').textContent = s + '…';
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+}
+// убрать: не раньше LOAD_MIN после показа, плавно
+async function loadHide() {
+  if (!LOAD.on) return;
+  loadBar(1);
+  const el = loadEl();
+  el.querySelector('.ld-s').textContent = 'Готово';
+  const wait = (window.__fastLoad ? 0 : LOAD_MIN) - (now() - LOAD.t0);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  LOAD.on = false;
+  el.classList.add('out');
+  setTimeout(() => { if (!LOAD.on) { el.hidden = true; el.querySelector('.ld-scene').innerHTML = ''; } }, 360);
+}
+// сразу убрать (ошибка)
+function loadAbort() { LOAD.on = false; const el = loadEl(); el.hidden = true; el.classList.remove('out'); }
 
 /* ===== js/90-splash.js ===== */
 // ===================== Заставка =====================
@@ -6497,6 +7020,7 @@ window.__app = {
   get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
   splashGone: () => splashGone, G, ST, CAM, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
   get screen() { return SCREEN; },
+  loaded: () => !LOAD.on, leaveWorld,
 };
 window.__upd = window.__app;
 boot();

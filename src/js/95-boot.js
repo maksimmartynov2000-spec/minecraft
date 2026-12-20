@@ -122,6 +122,7 @@ window.__app = {
   get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
   splashGone: () => splashGone, G, ST, CAM, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
   get screen() { return SCREEN; },
+  loaded: () => !LOAD.on, leaveWorld,
 };
 window.__upd = window.__app;
 boot();

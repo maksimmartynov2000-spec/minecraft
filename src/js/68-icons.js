@@ -64,30 +64,58 @@ function iconMeta(b) {
   if (b.orient) return 4;
   return 2;
 }
+// вписать коробочки [[x, y, z, b16], …] в квадрат n × n с полями: масштаб k (не больше kmax) и начало ox, oy
+function isoFit(boxes, n, kmax) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y, z, b] of boxes) for (const X of [b[0], b[3]]) for (const Y of [b[1], b[4]]) for (const Z of [b[2], b[5]]) {
+    const [px, py] = isoP(x + X / 16, y + Y / 16, z + Z / 16, 1, 0, 0);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  const k = Math.min(kmax, (n - 8) / Math.max(0.01, x1 - x0), (n - 8) / Math.max(0.01, y1 - y0));
+  return [k, n / 2 - (x0 + x1) / 2 * k, n / 2 - (y0 + y1) / 2 * k];
+}
 function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
   const N = 96, [c, g] = iconCanvas(N), b = BL[id], S = iconAtlas();
   const flat = (tile, x, y, w, h) => { g.setTransform(1, 0, 0, 1, 0, 0); const tx = (tile % ATLAS_COLS) * TS, ty = Math.floor(tile / ATLAS_COLS) * TS; g.drawImage(S[0], tx, ty, TS, TS, x, y, w, h); };
   if (b.shape === 'cube' || b.shape === 'liquid') {
-    const k = 46;
+    const [k, ox, oy] = isoFit([[0, 0, 0, [0, 0, 0, 16, 16, 16]]], N, 46);
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
-    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, N / 2, N / 2 - k * 0.5 + 4);
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, ox, oy);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
   else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
   else if (b.shape === 'bed') {
-    const k = 34, ox = N / 2 + 8, oy = N / 2 + 6;
-    isoShape(g, 0, 0, -1, shapeBoxes(null, 0, 0, -1, id, 4 | UP), k, ox, oy);
-    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, 4), k, ox, oy);
+    const a = shapeBoxes(null, 0, 0, -1, id, 4 | UP), c2 = shapeBoxes(null, 0, 0, 0, id, 4);
+    const [k, ox, oy] = isoFit([...a.map((q) => [0, 0, -1, q.b || q.cross]), ...c2.map((q) => [0, 0, 0, q.b || q.cross])], N, 40);
+    isoShape(g, 0, 0, -1, a, k, ox, oy);
+    isoShape(g, 0, 0, 0, c2, k, ox, oy);
   }
   else if (b.shape === 'door') { flat(TILE.door_top, 27, 4, 42, 44); flat(TILE.door_bottom, 27, 48, 42, 44); }
   else if (b.shape === 'wire') { flat(TILE.wire_on, 10, 10, 76, 76); }
   else {
-    const k = 54;
-    isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, iconMeta(b)), k, N / 2, N / 2 - k * 0.2 + 8);
+    const list = shapeBoxes(null, 0, 0, 0, id, iconMeta(b));
+    const [k, ox, oy] = isoFit(list.map((q) => [0, 0, 0, q.b || q.cross]), N, 80);
+    isoShape(g, 0, 0, 0, list, k, ox, oy);
   }
   const url = c.toDataURL();
   ICON.cache.set(id, url);
+  return url;
+}
+// блок в своей клетке (для сцен загрузки): все блоки в одном масштабе, точка (0, 0, 0) клетки — в середине картинки 96 × 96
+const CELL_K = 44;
+function cellIcon(id, meta) {
+  meta = meta || 0;
+  const key = 'c:' + id + ':' + meta;
+  if (ICON.cache.has(key)) return ICON.cache.get(key);
+  const N = 96, [c, g] = iconCanvas(N), b = BL[id], k = CELL_K, o = N / 2;
+  if (b.shape === 'cube' || b.shape === 'liquid') {
+    if (b.shape === 'liquid') g.globalAlpha = 0.8;
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, b.shape === 'liquid' ? 14 : 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, meta, f)), k, o, o);
+  } else if (b.shape === 'cross') isoCross(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], TILE[b.tex.side], k, o, o);
+  else isoShape(g, 0, 0, 0, shapeBoxes(null, 0, 0, 0, id, meta), k, o, o);
+  const url = c.toDataURL();
+  ICON.cache.set(key, url);
   return url;
 }
 // заготовка целиком: кубы с невидимыми гранями отброшенными, дальние — сначала.
