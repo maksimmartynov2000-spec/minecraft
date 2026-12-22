@@ -90,7 +90,7 @@ function areaCopy(q) {
   const w = G.w, out = [];
   for (const [x, y, z] of areaCells(q, 'fill')) {
     const id = getId(w, x, y, z); if (!id || BL[id].unbreak) continue;
-    const text = id === BID.sign ? w.signs.get(idx(x, y, z)) : '';
+    const text = BL[id].text ? w.signs.get(idx(x, y, z)) : '';
     out.push([x, y, z, id, restMeta(id, getMeta(w, x, y, z)), text]);
   }
   // половинки дверей и кроватей без пары не берём
@@ -107,17 +107,24 @@ function areaCopy(q) {
 function clipSet(cells, name) { BP._clip = { id: '_clip', name: name || 'Копия', note: '', clip: true, cells, size: bpSize(cells) }; return BP._clip; }
 
 // ---------- «Мои» заготовки ----------
-// Живут на устройстве (sht:mybp): [{id, name, c}], c — ячейки по 5 байт (x, y, z, блок, meta) в base64, t — тексты табличек {номер ячейки: текст}
+// Живут на устройстве (sht:mybp): [{id, name, v: 2, c, t}], c — ячейки по 6 байт (x, y, z, блок — два байта, meta) в base64,
+// t — тексты табличек и мелодии {номер ячейки: текст}. До версии 6 — по 5 байт (блок — один байт), без v.
 function minePack(cells) {
-  const u = new Uint8Array(cells.length * 5), t = {};
-  cells.forEach((c, i) => { u.set([c[0], c[1], c[2], c[3], c[4]], i * 5); if (c[5]) t[i] = c[5]; });
-  return { c: b64enc(u), t };
+  const u = new Uint8Array(cells.length * 6), t = {};
+  cells.forEach((c, i) => { u.set([c[0], c[1], c[2], c[3] & 255, c[3] >> 8, c[4]], i * 6); if (c[5]) t[i] = c[5]; });
+  return { v: 2, c: b64enc(u), t };
 }
 function mineUnpack(r) {
   try {
-    const u = b64dec(r.c), out = [];
-    if (!u.length || u.length % 5) return null;
-    for (let i = 0; i < u.length; i += 5) if (u[i + 3] && u[i + 3] < NBLOCKS && u[i + 1] < H) { const k = i / 5, c = [u[i], u[i + 1], u[i + 2], u[i + 3], u[i + 4]]; if (r.t && typeof r.t[k] === 'string') c.push(r.t[k].slice(0, 60)); out.push(c); }
+    const u = b64dec(r.c), out = [], two = r.v === 2, n = two ? 6 : 5;
+    if (!u.length || u.length % n) return null;
+    for (let i = 0; i < u.length; i += n) {
+      const id = two ? u[i + 3] | u[i + 4] << 8 : u[i + 3], k = i / n;
+      if (!id || !T_GRID[id] || u[i + 1] >= H) continue;
+      const c = [u[i], u[i + 1], u[i + 2], id, u[i + n - 1]];
+      if (r.t && typeof r.t[k] === 'string' && BL[id].text) c.push(r.t[k].slice(0, BL[id].text));
+      out.push(c);
+    }
     return out.length ? normBp(out) : null;
   } catch (e) { return null; }
 }

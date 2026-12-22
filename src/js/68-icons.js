@@ -45,7 +45,7 @@ function isoBox(g, x, y, z, b16, tile, k, ox, oy, hide) {
 function isoCross(g, x, y, z, b16, tile, k, ox, oy) {
   const [x0, y0, z0, x1, y1, z1] = b16.map((v) => v / 16);
   const P = (a, b, c) => isoP(x + a, y + b, z + c, k, ox, oy);
-  isoQuad(g, iconAtlas()[0], tile, 0, 16 - (y1 - y0) * 16, 16, 16, P(x0, y1, z1), P(x1, y1, z0), P(x0, y0, z1));
+  isoQuad(g, iconAtlas()[0], tile, 0, 0, 16, 16, P(x0, y1, z1), P(x1, y1, z0), P(x0, y0, z1));
 }
 // предмет из коробочек: дальние коробки — сначала
 function isoShape(g, x, y, z, list, k, ox, oy) {
@@ -80,6 +80,11 @@ const ITEM_ICON = {
   cat: [[[6, 0, 3, 7.4, 4, 4.4], 'cat_fur'], [[9, 0, 3, 10.4, 4, 4.4], 'cat_fur'], [[7.4, 6, 0, 8.8, 12, 1.4], 'cat_fur'], [[6, 3.4, 2, 10.4, 7.4, 11], 'cat_fur'], [[6, 0, 9.4, 7.4, 4, 10.8], 'cat_fur'], [[9, 0, 9.4, 10.4, 4, 10.8], 'cat_fur'], [[5.4, 6, 10, 11, 11, 15], { f: 'cat_face', a: 'cat_fur' }], [[5.6, 11, 12.6, 7.2, 12.8, 13.6], 'cat_fur'], [[9.2, 11, 12.6, 10.8, 12.8, 13.6], 'cat_fur']],
   hen: [[[6.4, 0, 7, 7.2, 3, 7.8], 'hen_yellow'], [[9, 0, 7, 9.8, 3, 7.8], 'hen_yellow'], [[6.4, 6, 2.6, 9.8, 10, 4.4], 'hen_body'], [[5.4, 2.8, 4, 10.6, 7.6, 11], 'hen_body'], [[10.6, 3.6, 5, 11.3, 6.8, 10], 'hen_body'], [[6.6, 6.4, 10, 9.6, 11.6, 13], { f: 'hen_face', a: 'hen_body' }], [[7.7, 11.6, 10.6, 8.5, 13, 12.6], 'comb_red'], [[7.4, 8.4, 13, 8.8, 9.6, 14.6], 'hen_yellow']],
   sheep: [[[5, 0, 3, 7, 5, 5], 'sheep_skin'], [[9.4, 0, 3, 11.4, 5, 5], 'sheep_skin'], [[3.4, 4.6, 1, 12.6, 13, 12], 'sheep_wool'], [[5, 0, 9.6, 7, 5, 11.6], 'sheep_skin'], [[9.4, 0, 9.6, 11.4, 5, 11.6], 'sheep_skin'], [[5.6, 8, 12, 10.6, 13.4, 16.4], { f: 'sheep_face', a: 'sheep_skin' }], [[5.4, 12.6, 11.6, 10.8, 14.8, 15], 'sheep_wool']],
+  man: [[[5, 0, 6.4, 7.8, 6, 9.6], 'jeans'], [[8.2, 0, 6.4, 11, 6, 9.6], 'jeans'], [[4.6, 6, 6, 11.4, 13, 10], 'wool_green'], [[2.4, 6.4, 6.6, 4.6, 12.8, 9.4], 'wool_green'], [[11.4, 6.4, 6.6, 13.6, 12.8, 9.4], 'wool_green'], [[5, 13, 5, 11, 19, 11], { f: 'face_a', a: 'skin_a' }], [[4.6, 18, 4.6, 11.4, 20, 11.4], 'wool_brown']],
+  woman: [[[5.6, 0, 6.8, 7.6, 3, 9.2], 'skin_b'], [[8.4, 0, 6.8, 10.4, 3, 9.2], 'skin_b'], [[4, 3, 5.4, 12, 7.4, 10.6], 'wool_magenta'], [[4.8, 7.4, 6, 11.2, 13, 10], 'wool_magenta'], [[2.8, 6.8, 6.6, 4.8, 12.8, 9.4], 'skin_b'], [[11.2, 6.8, 6.6, 13.2, 12.8, 9.4], 'skin_b'], [[4.6, 9, 4, 11.4, 19, 6], 'wool_black'], [[5, 13, 5, 11, 19, 11], { f: 'face_b', a: 'skin_b' }], [[4.6, 18, 4.6, 11.4, 20, 11.4], 'wool_black']],
+  kid: [[[5.8, 0, 6.8, 7.8, 4, 9.2], 'wool_blue'], [[8.2, 0, 6.8, 10.2, 4, 9.2], 'wool_blue'], [[5.2, 4, 6.2, 10.8, 9, 9.8], 'wool_yellow'], [[3.6, 4.2, 6.8, 5.2, 8.8, 9.2], 'wool_yellow'], [[10.8, 4.2, 6.8, 12.4, 8.8, 9.2], 'wool_yellow'], [[5, 9, 5, 11, 15, 11], { f: 'face_a', a: 'skin_a' }], [[4.6, 14, 4.6, 11.4, 16, 11.4], 'wool_orange']],
+  boat: [[[4, 0, -2, 12, 2, 18], 'planks_spruce'], [[2, 2, -2, 4, 6, 18], 'planks_oak'], [[4, 2, -4, 12, 6, -2], 'planks_oak'], [[4, 3.6, 3, 12, 4.8, 6], 'planks_birch'], [[4, 3.6, 11, 12, 4.8, 14], 'planks_birch'], [[12, 2, -2, 14, 6, 18], 'planks_oak'], [[4, 2, 18, 12, 6, 20], 'planks_oak']],
+  loco: [[[2, 0, 2, 3, 4, 6], 'darkiron'], [[2, 0, 10, 3, 4, 14], 'darkiron'], [[2, 3, 0, 14, 5, 17], 'darkiron'], [[2, 5, 0, 14, 14, 6], 'boards_red'], [[1.4, 14, -0.6, 14.6, 15.4, 7], 'darkiron'], [[4, 5, 6, 12, 12, 16], { f: 'loco_front', a: 'wool_green' }], [[6.6, 12, 12, 9.4, 17, 14.8], 'darkiron'], [[6, 17, 11.4, 10, 18.4, 15.4], 'gold'], [[7, 12, 8, 9, 14, 10], 'gold'], [[14, 0, 2, 15, 4, 6], 'darkiron'], [[14, 0, 10, 15, 4, 14], 'darkiron']],
   cart: [[[2, 0, 3, 3, 3, 6], 'darkiron'], [[2, 0, 10, 3, 3, 13], 'darkiron'], [[1.4, 2, 0.6, 14.6, 3.4, 15.4], { a: 'cart_side', t: 'cart_in' }], [[1.4, 3.4, 0.6, 2.6, 11, 15.4], 'cart_side'], [[2.6, 3.4, 0.6, 13.4, 11, 1.8], 'cart_side'], [[2.6, 3.4, 14.2, 13.4, 11, 15.4], 'cart_side'], [[13.4, 3.4, 0.6, 14.6, 11, 15.4], 'cart_side'], [[14.6, 0, 3, 15.2, 3, 6], 'darkiron'], [[14.6, 0, 10, 15.2, 3, 13], 'darkiron']],
 };
 function itemIcon(g, key, N) {
@@ -99,7 +104,7 @@ function blockIcon(id) {
   else if (b.shape === 'cube' || b.shape === 'liquid') {
     const [k, ox, oy] = isoFit([[0, 0, 0, [0, 0, 0, 16, 16, 16]]], N, 46);
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
-    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, ox, oy);
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, b.orient ? 4 : 0, f)), k, ox, oy);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
   else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
   else if (b.shape === 'bed') {
@@ -151,7 +156,7 @@ function bpIcon(bid) {
   const k = Math.min((N - 16) / wpx, (N - 16) / hpx);
   const ox = N / 2 + (size[2] - size[0]) * ISO_C * k / 2, oy = (N - hpx * k) / 2 + size[1] * k;
   const list = cells.slice().sort((a, b) => (a[0] + a[2] + a[1] * 0.001) - (b[0] + b[2] + b[1] * 0.001) || a[1] - b[1]);
-  if (!ICON_W || ICON_W.id.length !== W * H * D) ICON_W = { id: new Uint8Array(W * H * D), meta: new Uint8Array(W * H * D) };
+  if (!ICON_W || ICON_W.id.length !== W * H * D) ICON_W = { id: new Uint16Array(W * H * D), meta: new Uint8Array(W * H * D) };
   const sw = ICON_W, O = 2;
   for (const [x, y, z, id, meta] of cells) if (inb(x + O, y + O, z + O)) { const i = idx(x + O, y + O, z + O); sw.id[i] = id; sw.meta[i] = meta; }
   for (const [x, y, z, id, meta] of list) {

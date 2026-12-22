@@ -28,10 +28,13 @@ const todRate = (tod) => 24 / (DAY_MIN * 60) * (isDark(tod) ? 1.55 : 0.76);
 
 // Погода: 'clear' | 'rain' | 'snow'; режим 'auto' — меняется сама (чаще ясно). t — секунды с начала игры, seed — зерно мира
 const WX_NAMES = { auto: 'Сама', clear: 'Ясно', rain: 'Дождь', snow: 'Снег' };
-function autoWeather(t, seed) {
+// type — вид мира: на зимнем острове вместо дождя снег, в пустыне всегда ясно
+function autoWeather(t, seed, type) {
   const L = 420, k = Math.floor(t / L), r = hash3(k, 7, 3, seed | 0);
   if (k === 0 || (t % L) > 200) return 'clear';
-  return r < 0.36 ? 'rain' : r < 0.46 ? 'snow' : 'clear';
+  if (type === 'desert') return 'clear';
+  if (type === 'winter') return r < 0.55 ? 'snow' : 'clear';
+  return r < 0.36 ? 'rain' : r < 0.46 && type !== 'isles' ? 'snow' : 'clear';
 }
 const fmtHour = (h) => { const m = Math.floor(hourNorm(h) * 60 / 5) * 5; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 

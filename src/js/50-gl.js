@@ -96,12 +96,15 @@ const SH_PLAIN_V = `
 attribute vec3 aPos; uniform mat4 uMVP; varying vec3 vW;
 void main(){ vW = aPos; gl_Position = uMVP * vec4(aPos, 1.0); }`;
 const SH_PLAIN_F = HP + `
-uniform vec4 uCol; uniform float uDay; uniform vec3 uCam; uniform vec3 uFog; uniform vec2 uFogR; uniform float uTime; uniform float uWave; uniform sampler2D uTex; uniform vec4 uWT; uniform vec3 uWM;
+uniform vec4 uCol; uniform float uDay; uniform vec3 uCam; uniform vec3 uFog; uniform vec2 uFogR; uniform float uTime; uniform float uWave; uniform float uSnow; uniform sampler2D uTex; uniform vec4 uWT; uniform vec3 uWM;
 varying vec3 vW;
 void main(){
   float vDist = length(vW - uCam); // в каждой точке: у океана треугольники огромные, между углами расстояние не прямая
   vec3 c = uCol.rgb;
-  if (uWave > 0.5) { // океан — та же вода, что и у берега
+  if (uWave > 1.5) { // пески за краем пустыни — та же плитка, что и у блоков
+    vec2 a = (floor(fract(vW.xz) * 16.0) + 0.5) / 16.0;
+    c *= mix(mix(texture2D(uTex, uWT.xy + a * uWT.zw).rgb, uWM, smoothstep(30.0, 100.0, vDist)), vec3(0.9, 0.93, 0.98), 0.94 * uSnow);
+  } else if (uWave > 0.5) { // океан — та же вода, что и у берега
     vec2 g = vW.xz + vec2(vW.y * 0.7);
     vec2 a = (floor(fract(g + uTime * vec2(0.11, 0.07)) * 16.0) + 0.5) / 16.0, b = (floor(fract(g.yx * 0.5 - uTime * vec2(0.06, 0.09)) * 16.0) + 0.5) / 16.0;
     c *= mix(mix(texture2D(uTex, uWT.xy + a * uWT.zw), texture2D(uTex, uWT.xy + b * uWT.zw), 0.45).rgb, uWM, smoothstep(25.0, 90.0, vDist));
@@ -161,11 +164,11 @@ function glSetup() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  { const [u0, v0] = tileUV(TILE.water, 0, 0), [u1, v1] = tileUV(TILE.water, 1, 1); R.wt = [u0, v0, u1 - u0, v1 - v0];
-    // средний цвет воды — для дали
-    const A = getAtlas().data, m = [0, 0, 0], X = (TILE.water % ATLAS_COLS) * TS, Y = Math.floor(TILE.water / ATLAS_COLS) * TS;
+  for (const [tile, wt, wm] of [['water', 'wt', 'wm'], ['sand', 'st', 'sm']]) { const n = TILE[tile], [u0, v0] = tileUV(n, 0, 0), [u1, v1] = tileUV(n, 1, 1); R[wt] = [u0, v0, u1 - u0, v1 - v0];
+    // средний цвет воды и песка — для дали
+    const A = getAtlas().data, m = [0, 0, 0], X = (n % ATLAS_COLS) * TS, Y = Math.floor(n / ATLAS_COLS) * TS;
     for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) for (let k = 0; k < 3; k++) m[k] += A[((Y + y) * ATLAS_W + X + x) * 4 + k] / 255 / TS / TS;
-    R.wm = m; }
+    R[wm] = m; }
   // облака: шум 128 × 128, повторяется
   {
     const N = 128, r = rng(77), L = [32, 16, 8].map((p) => { const m = N / p, g = new Float32Array(m * m); for (let i = 0; i < g.length; i++) g[i] = r(); return (x, y) => { const fx = x / p, fy = y / p, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0), q = (a, b) => g[(a % m) + m * (b % m)]; return lerp(lerp(q(x0, y0), q(x0 + 1, y0), tx), lerp(q(x0, y0 + 1), q(x0 + 1, y0 + 1), tx), ty); }; });
@@ -404,7 +407,8 @@ function glFrame(cam, opt) {
   unbindBlock();
   // дно океана и океан
   const pp = R.pp;
-  const seaY = G.w.type === 'flat' ? FLAT_TOP + 0.55 : SEA + 0.875;
+  const dunes = wType(G.w).edge === 'sand'; // пустыня: за краем мира — пески, а не океан
+  const seaY = G.w.type === 'flat' ? FLAT_TOP + 0.55 : dunes ? SEA + 1 : SEA + 0.875;
   if (R.planeFor !== G.w.type + W) { upload(R.planeBuf, planeData(seaY)); upload(R.floorBuf, planeData(G.w.type === 'flat' ? 8 : 6)); R.planeFor = G.w.type + W; }
   gl.useProgram(pp.p);
   gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform3fv(pp.u.uCam, cam.pos); gl.uniform3fv(pp.u.uFog, fog); gl.uniform2fv(pp.u.uFogR, fogR); gl.uniform1f(pp.u.uTime, opt.time);
@@ -414,11 +418,19 @@ function glFrame(cam, opt) {
   gl.bindBuffer(gl.ARRAY_BUFFER, R.floorBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
   gl.disable(gl.CULL_FACE);
   gl.drawArrays(gl.TRIANGLES, 0, 24);
+  if (dunes) {
+    gl.uniform4fv(pp.u.uWT, R.st); gl.uniform3fv(pp.u.uWM, R.sm); const q = 1 - 0.16 * (opt.wet || 0);
+    gl.uniform4f(pp.u.uCol, lt[0] * q, lt[1] * q, lt[2] * q, 1); gl.uniform1f(pp.u.uWave, 2); gl.uniform1f(pp.u.uSnow, snow);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.planeBuf); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 24);
+  }
   // вода: сначала дальние куски
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-  gl.uniform4f(pp.u.uCol, lt[0], lt[1], lt[2], 0.78); gl.uniform1f(pp.u.uWave, 1);
-  gl.bindBuffer(gl.ARRAY_BUFFER, R.planeBuf); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
-  gl.drawArrays(gl.TRIANGLES, 0, 24);
+  if (!dunes) {
+    gl.uniform4f(pp.u.uCol, lt[0], lt[1], lt[2], 0.78); gl.uniform1f(pp.u.uWave, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.planeBuf); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 24);
+  }
   gl.disableVertexAttribArray(pp.a.aPos);
   gl.useProgram(pb.p);
   gl.uniform1f(pb.u.uAlpha, 0.78); gl.uniform1f(pb.u.uWater, 1);

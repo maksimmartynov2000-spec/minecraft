@@ -19,7 +19,7 @@ function makeWorld(type, seed, size) {
   const n = setWorldSize(size || 96);
   return {
     type, seed: seed >>> 0, size: n,
-    id: new Uint8Array(W * H * D),
+    id: new Uint16Array(W * H * D), // номера блоков бывают больше 255
     meta: new Uint8Array(W * H * D),
     light: new Uint8Array(W * H * D),
     mech: new Set(), // ячейки-механизмы (лампы, рычаги, провода, двери…)
@@ -67,7 +67,7 @@ function genFlat(w) {
   }
 }
 
-function genIsland(w) { genIslandLife(w, genIslandLand(w)); }
+// Виды миров и genWorld — в 16-worlds.js
 // рельеф: холмы, пляжи, вода
 function genIslandLand(w) {
   const B = BID, s = w.seed, f = fbm(s), warp = noise2(s + 7, 24);
@@ -139,18 +139,20 @@ function genIslandLife(w, hmap) {
 }
 function growTree(w, x, y, z, kind, r) {
   const B = BID;
+  if (kind === 'palm') { growPalm(w, x, y, z, r); return; }
   const set = (X, Y, Z, id) => { if (inb(X, Y, Z) && getId(w, X, Y, Z) === 0) rawSet(w, X, Y, Z, id); };
-  if (kind === 'spruce') {
+  if (kind === 'spruce' || kind === 'spruce_snow') {
+    const LS = kind === 'spruce' ? B.leaves_spruce : B.leaves_snow;
     // ель — конусом: широкие ярусы снизу, острая макушка
     const hgt = 7 + Math.floor(r() * 4), top = y + hgt;
     for (let yy = y + 2; yy <= top; yy++) {
       const k = top - yy, rad = k === 0 ? 0 : k < 2 ? 1 : (k % 2 ? 2 : 1) + (k > 5 ? 1 : 0);
       for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) {
         if (Math.abs(dx) + Math.abs(dz) > rad + (rad > 1 ? 1 : 0)) continue;
-        set(x + dx, yy, z + dz, B.leaves_spruce);
+        set(x + dx, yy, z + dz, LS);
       }
     }
-    set(x, top + 1, z, B.leaves_spruce);
+    set(x, top + 1, z, LS);
     for (let yy = y; yy < top; yy++) if (inb(x, yy, z)) rawSet(w, x, yy, z, B.log_spruce);
     rawSet(w, x, y - 1, z, B.dirt);
     return;
@@ -175,7 +177,7 @@ function growTree(w, x, y, z, kind, r) {
     }
     return;
   }
-  const log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : B.leaves_oak;
+  const log = kind === 'birch' ? B.log_birch : B.log_oak, lv = kind === 'birch' ? B.leaves_birch : kind === 'gold' ? B.leaves_gold : kind === 'maple' ? B.leaves_maple : kind === 'apple' ? B.leaves_apple : B.leaves_oak;
   const hgt = (kind === 'birch' ? 5 : 4) + Math.floor(r() * 3);
   const top = y + hgt;
   for (let yy = top - 3; yy <= top; yy++) {
@@ -190,21 +192,6 @@ function growTree(w, x, y, z, kind, r) {
   rawSet(w, x, y - 1, z, B.dirt);
 }
 
-function genWorld(type, seed, size) {
-  const w = makeWorld(type, seed, size);
-  if (type === 'flat') genFlat(w); else genIsland(w);
-  return w;
-}
-// то же по шагам (для загрузочного экрана): step(i) — перед шагом, ждём, пока страница нарисует подпись. Мир тот же, что у genWorld.
-async function genWorldSteps(type, seed, size, step) {
-  const w = makeWorld(type, seed, size);
-  await step(0);
-  if (type === 'flat') { genFlat(w); await step(1); return w; }
-  const hmap = genIslandLand(w);
-  await step(1);
-  genIslandLife(w, hmap);
-  return w;
-}
 // высота поверхности: верхний твёрдый блок в столбце (для камеры и появления игрока)
 function surfaceY(w, x, z) {
   x = clamp(Math.floor(x), 0, W - 1); z = clamp(Math.floor(z), 0, D - 1);
@@ -241,31 +228,37 @@ function rleDecode(bytes, len) {
   if (o !== len) throw new Error('не хватает данных');
   return out;
 }
-// мир → байты: «SHT1», длина id, id, meta (кнопки и плиты сохраняются отпущенными)
+// мир → байты: «SHT2», длины серий id (младший байт) и id (старший байт), сами серии, meta (кнопки и плиты — отпущенными).
+// До версии 6 — «SHT1»: номер блока — один байт; такие миры и файлы читаются по-прежнему.
 function packWorld(w) {
   if (w.ents.some((e) => e.k === 'lift' && !e.packing)) { // лифт в пути — на время упаковки снова блоки
     const l = w.ents.filter((e) => e.k === 'lift');
     l.forEach((e) => { e.packing = true; });
     try { return withLifts(w, () => packWorld(w)); } finally { l.forEach((e) => { e.packing = false; }); }
   }
-  const meta = w.meta.slice();
+  const meta = w.meta.slice(), n = w.id.length, lo = new Uint8Array(n), hi = new Uint8Array(n);
   for (const i of w.mech) { const id = w.id[i]; if (id === BID.button || id === BID.plate) meta[i] &= ~ON; }
-  const a = rleEncode(w.id), b = rleEncode(meta);
-  const out = new Uint8Array(8 + a.length + b.length);
-  out.set([83, 72, 84, 49]);
-  new DataView(out.buffer).setUint32(4, a.length, true);
-  out.set(a, 8); out.set(b, 8 + a.length);
+  for (let i = 0; i < n; i++) { lo[i] = w.id[i] & 255; hi[i] = w.id[i] >> 8; }
+  const a = rleEncode(lo), h = rleEncode(hi), b = rleEncode(meta);
+  const out = new Uint8Array(12 + a.length + h.length + b.length), dv = new DataView(out.buffer);
+  out.set([83, 72, 84, 50]);
+  dv.setUint32(4, a.length, true); dv.setUint32(8, h.length, true);
+  out.set(a, 12); out.set(h, 12 + a.length); out.set(b, 12 + a.length + h.length);
   return out;
 }
 function unpackWorld(bytes, type, seed, size) {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
-  if (bytes.length < 8 || bytes[0] !== 83 || bytes[1] !== 72 || bytes[2] !== 84 || bytes[3] !== 49) throw new Error('это не мир «Шахты»');
-  const la = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
-  if (8 + la > bytes.length) throw new Error('обрыв данных');
-  const w = makeWorld(type, seed, size);
-  w.id = rleDecode(bytes.subarray(8, 8 + la), W * H * D);
-  w.meta = rleDecode(bytes.subarray(8 + la), W * H * D);
-  for (let i = 0; i < w.id.length; i++) if (w.id[i] >= NBLOCKS) { w.id[i] = 0; w.meta[i] = 0; } // неизвестный блок (из будущей версии) — воздух
+  const v = bytes[3] - 48;
+  if (bytes.length < 12 || bytes[0] !== 83 || bytes[1] !== 72 || bytes[2] !== 84 || !(v >= 1 && v <= 9)) throw new Error('это не мир «Шахты»');
+  if (v > 2) throw new Error('мир из более новой версии — обновите приложение');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), p = v === 1 ? 8 : 12;
+  const la = dv.getUint32(4, true), lh = v === 1 ? 0 : dv.getUint32(8, true);
+  if (p + la + lh > bytes.length) throw new Error('обрыв данных');
+  const w = makeWorld(type, seed, size), n = W * H * D;
+  w.id.set(rleDecode(bytes.subarray(p, p + la), n));
+  if (v > 1) { const hi = rleDecode(bytes.subarray(p + la, p + la + lh), n); for (let i = 0; i < n; i++) if (hi[i]) w.id[i] |= hi[i] << 8; }
+  w.meta = rleDecode(bytes.subarray(p + la + lh), n);
+  for (let i = 0; i < n; i++) if (!T_GRID[w.id[i]]) { w.id[i] = 0; w.meta[i] = 0; } // неизвестный блок (из будущей версии) — воздух
   rebuildMech(w);
   return w;
 }

@@ -33,7 +33,7 @@ function sheetOpen() { return !!UI.sheet; }
 function openSheet(kind, html, wide) {
   const sh = $('#sheet');
   sh.className = 'sheet' + (wide ? ' wide' : '');
-  sh.innerHTML = '<div class="grab"></div>' + html;
+  sh.innerHTML = '<div class="grab"></div>' + html; sh.style.minHeight = '';
   sh.hidden = false; $('#veil').hidden = false;
   sh.scrollTop = 0;
   UI.sheet = kind; UI.kind = kind; UI.openAt = now();
@@ -41,7 +41,10 @@ function openSheet(kind, html, wide) {
   if (document.pointerLockElement) document.exitPointerLock();
   const inp = sh.querySelector('input[autofocus]');
   if (inp && !coarse()) setTimeout(() => inp.focus(), 50);
+  lazyIcons();
 }
+// раздел или поиск укоротил список — окно не прыгает, кнопки остаются под пальцем
+function keepHeight() { const sh = $('#sheet'); if (!sh.style.minHeight) sh.style.minHeight = 'min(' + sh.offsetHeight + 'px, 84vh)'; }
 function closeSheet() {
   if (!UI.sheet) return;
   $('#sheet').hidden = true; $('#veil').hidden = true; $('#sheet').innerHTML = '';
@@ -71,12 +74,12 @@ function fmtDate(t) {
 function renderHome() {
   const l = worlds(), el = $('#worlds');
   if (!l.length) {
-    el.innerHTML = '<div class="empty"><b>Здесь будут ваши миры</b>Нажмите «Новый мир» — остров с холмами и водой или ровный участок для стройки.</div>';
+    el.innerHTML = '<div class="empty"><b>Здесь будут ваши миры</b>Нажмите «Новый мир» — остров, горы, пустыня, архипелаг, пещеры или ровный участок для стройки.</div>';
     return;
   }
   el.innerHTML = l.map((w) => '<div class="wcard">'
-    + '<div class="th">' + (w.thumb ? '<img src="' + w.thumb + '" alt="">' : '<img class="ph" src="' + blockIcon(w.type === 'flat' ? BID.grass : BID.sand) + '" alt="">') + '</div>'
-    + '<div class="wi"><div class="wn">' + esc(w.name) + '</div><div class="wm">' + TYPE_NAME[w.type] + (w.dim === 160 ? ', большой' : '') + ' · ' + fmtDate(w.updated || w.created) + '</div></div>'
+    + '<div class="th">' + (w.thumb ? '<img src="' + w.thumb + '" alt="">' : '<img class="ph" src="' + blockIcon(BID[wType(w).icon]) + '" alt="">') + '</div>'
+    + '<div class="wi"><div class="wn">' + esc(w.name) + '</div><div class="wm">' + wType(w).name + (w.dim === 160 ? ', большой' : '') + ' · ' + fmtDate(w.updated || w.created) + '</div></div>'
     + '<button type="button" class="open" data-act="open" data-id="' + esc(w.id) + '" aria-label="Открыть мир ' + esc(w.name) + '"></button>'
     + '<button type="button" class="more" data-act="wmenu" data-id="' + esc(w.id) + '" aria-label="Действия с миром ' + esc(w.name) + '">' + ICO.dots + '</button>'
     + '</div>').join('');
@@ -142,7 +145,7 @@ async function openWorld(id, cont) {
 }
 // создать мир и сразу открыть — один загрузочный экран на всё
 async function createAndOpen(name, type, dim) {
-  const cs = type === 'flat' ? ['Выравниваю участок', 'Сею траву', 'Сохраняю мир'] : ['Поднимаю остров', 'Сажаю деревья и цветы', 'Сохраняю мир'];
+  const cs = [...WORLD_TYPES[type].cs, 'Сохраняю мир'];
   loadShow(name, [...cs, ...OPEN_STEPS]);
   let r;
   try { r = await createWorld(name, type, dim, loadStep); } catch (e) { loadAbort(); throw e; }
@@ -205,7 +208,7 @@ function uiMode() {
   const touch = coarse() || ST.touched;
   $('#walkpad').hidden = !walk || !touch || !!ST.ride;
   const pads = touch && (walk || ST.joyOrbit !== false);
-  $('#joyL').hidden = !pads || !!ST.ride; $('#joyR').hidden = !pads; // сидя и в вагонетке идти некуда
+  $('#joyL').hidden = !pads || !!(ST.ride && ST.ride.kind !== 'boat'); $('#joyR').hidden = !pads; // сидя и в вагонетке идти некуда
   $('#game').classList.toggle('pads', pads);
   if (!pads && (ST.pad.L || ST.pad.R)) padReset();
   $('#cross').hidden = !(walk && ST.locked);
@@ -317,7 +320,7 @@ function showMatPick(key) {
   let h = head('Вместо: ' + BL[key].name);
   if (r.ids.some((id) => id !== key)) h += '<p>Ступеньки и полублоки станут того же материала, если у него такие есть.</p>';
   h += '<label class="fld srch"><input id="mpQ" type="search" placeholder="Найти блок…" autocomplete="off" enterkeyhint="search"></label>';
-  h += '<div class="pal mpal">' + cands.map((x) => '<button type="button" class="pb' + (x.id === r.now ? ' on' : '') + '" data-act="matset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img src="' + blockIcon(x.id) + '" alt="" loading="lazy"><span>' + esc(x.id === key ? x.name + ' (как в заготовке)' : x.name) + '</span></button>').join('') + '</div>';
+  h += '<div class="pal mpal">' + cands.map((x) => '<button type="button" class="pb' + (x.id === r.now ? ' on' : '') + '" data-act="matset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img data-ic="' + x.id + '" alt=""><span>' + esc(x.id === key ? x.name + ' (как в заготовке)' : x.name) + '</span></button>').join('') + '</div>';
   h += '<p class="pnone" hidden>Ничего не нашлось.</p>';
   openSheet('matpick', h, true);
   const q = $('#mpQ');
@@ -356,7 +359,7 @@ const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
 // подходит ли название: есть все слова запроса, в любом порядке («красный ковёр» — «Ковёр: красный»)
 const qHit = (n, t) => t.split(/\s+/).every((w) => n.includes(w));
 function palBtn(b) {
-  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name)) + '"><img src="' + blockIcon(b.id) + '" alt="" loading="lazy"><span>' + esc(b.name) + '</span></button>';
+  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name)) + '"><img data-ic="' + b.id + '" alt=""><span>' + esc(b.name) + '</span></button>';
 }
 function showPalette() {
   const n = BL.filter((b) => b.cat && !b.hidden).length;
@@ -364,6 +367,8 @@ function showPalette() {
   h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
     + '<button type="button" class="ib favb" data-act="favedit" aria-pressed="false" aria-label="Собрать «Избранное»" title="Собрать «Избранное»">' + ICO.star + '</button></div>'
     + '<p class="note" id="favNote" hidden>Касайтесь блоков — они попадут в «Избранное» вверху палитры; ещё касание — уберёт. Готово — снова нажмите звёздочку.</p>';
+  const ps = UI.palSec = CATS.some((c) => c.id === UI.palSec) ? UI.palSec : 'all', chip = (id, name) => '<button type="button" data-act="psec" data-s="' + id + '" class="' + (id === ps ? 'on' : '') + '">' + esc(name) + '</button>';
+  h += '<div class="opts bsec psec">' + chip('all', 'Все') + CATS.map((c) => chip(c.id, c.chip || c.name)).join('') + '</div>';
   const fv = favs();
   if (fv.length) h += '<div class="pgrp" data-rec="1" id="favG"><div class="cat">Избранное</div><div class="pal">' + fv.map((id) => palBtn(BL[id])).join('') + '</div></div>';
   const rec = store.get('recent', []).filter((id) => BL[id] && !BL[id].hidden && BL[id].cat);
@@ -372,23 +377,32 @@ function showPalette() {
     const list = BL.filter((b) => b.cat === c.id && !b.hidden);
     // 48 цветов — тремя плитками; по одному они видны только в поиске
     const fams = FAMS.filter((f) => f.cat === c.id);
-    h += '<div class="pgrp"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + fams.map(famTile).join('') + list.map((b) => (b.fam ? palBtn(b).replace('class="pb', 'hidden data-solo="1" class="pb') : palBtn(b))).join('') + '</div></div>';
+    h += '<div class="pgrp" data-s="' + c.id + '"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + fams.map(famTile).join('') + list.map((b) => (b.fam ? palBtn(b).replace('class="pb', 'hidden data-solo="1" class="pb') : palBtn(b))).join('') + '</div></div>';
   }
   h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово.</p>';
   h += '<p style="margin-top:16px">Выбранный блок встаёт первым в нижней панели. Долгое касание блока в мире — взять такой же.</p>';
   openSheet('palette', h, true);
-  const q = $('#palQ');
-  q.addEventListener('input', () => {
-    const t = norm(q.value.trim());
+  $('#palQ').addEventListener('input', palFilter); if (ps !== 'all') palFilter();
+}
+// поиск идёт по всем разделам сразу; без слова — только выбранный раздел («Избранное» и «Недавние» — в «Все»)
+function palFilter() {
+    keepHeight();
+    const t = norm($('#palQ').value.trim()), sec = UI.palSec || 'all';
     let any = false;
     for (const g of document.querySelectorAll('#sheet .pgrp')) {
       let vis = 0;
       for (const btn of g.querySelectorAll('.pb')) { const ok = btn.dataset.solo ? !!t && qHit(btn.dataset.n, t) : btn.dataset.f ? !t : !t || qHit(btn.dataset.n, t); btn.hidden = !ok; if (ok) vis++; }
-      g.hidden = !vis || (t && g.dataset.rec);
-      if (vis && !(t && g.dataset.rec)) any = true;
+      g.hidden = !vis || (t && g.dataset.rec) || (!t && sec !== 'all' && g.dataset.s !== sec);
+      if (!g.hidden) any = true;
     }
     document.querySelector('#sheet .pnone').hidden = any;
-  });
+}
+// значки блоков рисуются, когда плитка показалась на экране: их больше четырёхсот
+function lazyIcons() {
+  const imgs = [...document.querySelectorAll('#sheet img[data-ic]:not([src])')], draw = (im) => { if (!im.getAttribute('src')) im.src = blockIcon(+im.dataset.ic); };
+  if (!window.IntersectionObserver) { imgs.forEach(draw); return; }
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '500px 0px' });
+  imgs.forEach((im) => io.observe(im));
 }
 function showBook() {
   const n = (d) => d.cells.length, mine = mineList(), all = mine.concat(BLUEPRINTS);
@@ -419,6 +433,7 @@ function bookIcons() {
 // фильтр справочника: раздел и слово вместе
 function bookFilter() {
   const q = $('#bpQ'); if (!q) return;
+  keepHeight();
   const t = norm(q.value.trim()), sec = UI.bookSec || 'all';
   let any = false;
   for (const b of document.querySelectorAll('#sheet .bpc')) { const ok = (sec === 'all' || b.dataset.sec === sec) && (!t || qHit(b.dataset.n, t)); b.hidden = !ok; if (b.parentNode.classList.contains('bpw')) b.parentNode.hidden = !ok; if (ok) any = true; }
@@ -466,13 +481,24 @@ function showHelp() {
   h += '<h3>Что можно трогать</h3><ul>'
     + '<li>Камин, плита, торшер, телевизор, фонари — касание спереди включает и выключает. Шкаф, сундук и холодильник открываются.</li>'
     + '<li>В прогулке: коснитесь стула — сесть, кровати — поспать до утра. Пианино — сыграть. Табличка — написать свой текст.</li>'
-    + '<li>Животных можно погладить и позвать с собой. Вагонетка ставится на рельсы: «Сесть» — и поехали.</li></ul>';
+    + '<li>Животных можно погладить и позвать с собой.</li></ul>';
+  h += '<h3>Жители</h3><ul>'
+    + '<li>Житель, жительница и ребёнок — в палитре, раздел «Жители и животные». Они гуляют по дорожкам, сидят на скамейках и стульях, болтают друг с другом.</li>'
+    + '<li>Ночью каждый идёт спать: поставьте в доме кровать. Двери и калитки они открывают и закрывают сами. Подъём на этаж — ступеньками: по приставной лестнице жители не лазают.</li>'
+    + '<li>Коснитесь жителя — поздоровается. Его можно позвать с собой и переодеть.</li></ul>';
+  h += '<h3>Поезд и лодка</h3><ul>'
+    + '<li>Паровозик и вагонетка ставятся на рельсы. Поставьте рядом — сцепятся в поезд (до 12 вагонов); ножницы на панели отцепляют.</li>'
+    + '<li>«Рельсы: стрелка» — развилка: касание, рычаг или кнопка рядом переводят путь. Фонарик: зелёный — прямо, рыжий — вбок.</li>'
+    + '<li>Лодка ставится на воду. «Сесть» — и плывите, куда смотрите.</li></ul>';
+  h += '<h3>Музыка</h3><ul>'
+    + '<li>Пианино: «Записать мелодию», сыграйте, «Сохранить». Мелодия останется на этом устройстве.</li>'
+    + '<li>Музыкальная шкатулка играет вашу мелодию или одну из готовых — от касания, кнопки, рычага или нажимной плиты.</li></ul>';
   h += '<h3>Механизмы</h3><ul>'
     + '<li>Ток идёт по проводу от рычага, кнопки, плиты, таймера или датчика ночи к лампам, дверям, воротам, фонтану, фейерверку, нотам и мебели, которая включается.</li>'
     + '<li>Таймер мигает сам — коснитесь его, чтобы выбрать, как часто. Логика «И», «ИЛИ», «НЕ»: входы сзади и с боков, выход — куда смотрит стрелка.</li>'
     + '<li>Лифт — площадка в шахте: касание или ток везёт её на следующий этаж, кнопка у шахты — вызывает.</li></ul>';
   h += '<h3>Мир вокруг и фото</h3><ul>'
-    + '<li>Меню → «Мир вокруг»: час, идёт ли время само, погода, животные, звуки природы и экономия батареи.</li>'
+    + '<li>Меню → «Мир вокруг»: час, идёт ли время само, погода, животные, жители, звуки природы и экономия батареи.</li>'
     + '<li>Меню → «Фоторежим»: кнопки исчезают, можно выбрать час, включить облёт и сделать снимок.</li></ul>';
   h += '<h3>Макет</h3><ul>'
     + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
@@ -514,7 +540,11 @@ function tipText(k) {
     case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
     case 'area': return 'Коснитесь двух углов: «Залить» — пол или куб, «Стены», «Коробка» — из блока, выбранного внизу. «Выделить» — чтобы копировать, заменить или сохранить постройку.';
     case 'clip': return 'Копия в руке: коснитесь места, поверните, отразите, сдвиньте — и «Поставить». Можно ставить много раз.';
-    case 'cart': return 'Коснитесь вагонетки: «Поехали» — она поедет сама, «Сесть» — прокатитесь.';
+    case 'cart': return 'Коснитесь вагонетки: «Поехали» — она поедет сама, «Сесть» — прокатитесь. Поставите рядом ещё одну — сцепятся в поезд.';
+    case 'train': return 'Вагонетки рядом сцепляются в поезд. Коснитесь его: «Поехали», «Развернуть», ножницы — отцепить.';
+    case 'boat': return 'Коснитесь лодки и нажмите «Сесть»: ' + (t ? 'левый джойстик — плыть туда, куда смотрите. ▲ — выйти на берег.' : 'W A S D — плыть, пробел — выйти на берег.');
+    case 'folk': return 'Жители гуляют по дорожкам и сидят на скамейках. Поставьте кровати в домах — ночью они пойдут спать.';
+    case 'music': return 'Свою мелодию можно записать на пианино — она появится в списке. Включить шкатулку может и кнопка, рычаг или плита.';
     case 'ride': return t ? 'Смотрите по сторонам правым джойстиком или пальцем. ▲ — выйти.' : 'Смотрите по сторонам мышью. Пробел или Esc — выйти.';
     case 'pet': return 'Животные гуляют сами. Коснитесь — погладить или позвать с собой.';
     case 'logic': return 'Коснитесь блока ещё раз — настроить. У логики входы сзади и с боков, выход — по стрелке.';
@@ -544,9 +574,8 @@ function showNew() {
   UI.newType = 'island'; UI.newSize = 96;
   let h = head('Новый мир');
   h += '<label class="fld"><span>Название</span><input id="nwName" maxlength="40" value="Мир ' + n + '" autocomplete="off" autofocus></label>';
-  h += '<div class="choice">'
-    + '<button type="button" class="ch on" data-act="ntype" data-t="island"><img src="' + blockIcon(BID.sand) + '" alt=""><b>Остров</b><small>Холмы, деревья, озёра и море вокруг</small></button>'
-    + '<button type="button" class="ch" data-act="ntype" data-t="flat"><img src="' + blockIcon(BID.grass) + '" alt=""><b>Плоский участок</b><small>Ровная трава — удобно строить</small></button>'
+  h += '<div class="choice wt">'
+    + Object.entries(WORLD_TYPES).map(([k, t]) => '<button type="button" class="ch' + (k === 'island' ? ' on' : '') + '" data-act="ntype" data-t="' + k + '"><img src="' + blockIcon(BID[t.icon]) + '" alt=""><b>' + t.name + '</b><small>' + t.note + '</small></button>').join('')
     + '</div>';
   h += '<div class="cat">Размер</div><div class="opts sz">'
     + '<button type="button" class="on" data-act="nsize" data-n="96">Обычный · 96 × 96</button>'
@@ -651,6 +680,7 @@ async function onAct(act, el) {
     case 'menu': showMenu(); break;
     case 'book': showBook(); break;
     case 'bsec': UI.bookSec = el.dataset.s; for (const x of document.querySelectorAll('.bsec button')) x.classList.toggle('on', x === el); bookFilter(); break;
+    case 'psec': UI.palSec = el.dataset.s; for (const x of document.querySelectorAll('.psec button')) x.classList.toggle('on', x === el); $('#palQ').value = ''; palFilter(); break;
     case 'palette': showPalette(); palFav(false); break;
     case 'pick':
       if (UI.favEdit) { const on = favFlip(+id); for (const x of document.querySelectorAll('#sheet .pb[data-id="' + id + '"]')) x.classList.toggle('fv', on); sfx('tick'); break; }

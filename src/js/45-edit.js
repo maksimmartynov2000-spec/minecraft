@@ -11,7 +11,7 @@ const G = {
   ghost: new Map(),       // ячейки «призрака» текущего слоя: ячейка → [id, meta]
   onEdit: null,           // после любой правки (сохранение, звук)
   onBp: null,             // изменилась заготовка (панель, призрак)
-  onFx: null,             // событие для глаз и ушей: ('note' | 'firework' | 'lift', x, y, z, данные)
+  onFx: null,             // событие для глаз и ушей: ('note' | 'firework' | 'lift' | 'music' | 'door', x, y, z, данные)
   onUse: null,            // коснулись того, у чего есть окно: ('sign' | 'timer' | 'logic' | 'note' | 'piano' | 'sit' | 'sleep' | 'nolift', x, y, z)
   ev: [],                 // куда только что пришёл ток: [ячейка, блок]
   dark: false,            // на улице темно (для датчика ночи) — ставит 52-life.js
@@ -58,7 +58,7 @@ function flushEv() {
   for (const [i, id] of list) {
     if (G.w.id[i] !== id) continue;
     const [x, y, z] = cellXYZ(i);
-    if (id === BID.lift) { if (liftGo(G.w, x, y, z) && G.onFx) G.onFx('lift', x, y, z); } else if (G.onFx) G.onFx(id === BID.note ? 'note' : 'firework', x, y, z, G.w.meta[i]);
+    if (id === BID.lift) { if (liftGo(G.w, x, y, z) && G.onFx) G.onFx('lift', x, y, z); } else if (G.onFx) G.onFx(id === BID.note ? 'note' : id === BID.musicbox ? 'music' : 'firework', x, y, z, G.w.meta[i]);
   }
 }
 
@@ -68,7 +68,7 @@ function editCells(changes, opt) {
   const touched = [];
   const setRec = (x, y, z, id, meta, text) => {
     const i = idx(x, y, z), was = w.signs.get(i) || '';
-    const nt = id === BID.sign ? text || '' : '';
+    const nt = BL[id].text ? text || '' : '';
     if (w.id[i] === id && w.meta[i] === meta && was === nt) return;
     rec.push([i, w.id[i], w.meta[i], id, meta, was, nt]);
     rawSet(w, x, y, z, id, meta);
@@ -98,7 +98,7 @@ function editCells(changes, opt) {
 function applyRec(rec, back) {
   const w = G.w, cells = [];
   if (rec.ent) { // вагонетка или животное: появилось или убрали
-    if (back === rec.add) w.ents = w.ents.filter((e) => e !== rec.ent); else w.ents.push(rec.ent);
+    entPut(w, rec.ent, back !== rec.add);
     if (G.onEdit) G.onEdit(null);
     return;
   }
@@ -118,8 +118,12 @@ function undo() { const r = G.undo.pop(); if (!r) return false; applyRec(r, true
 function redo() { const r = G.redo.pop(); if (!r) return false; applyRec(r, false); G.undo.push(r); return true; }
 
 // вагонетка или животное: добавить или убрать (с шагом в истории)
+function entPut(w, e, add) {
+  if (!add) { if (isCart(e)) trainDrop(w, e); if (isFolk(e)) folkFree(w, e); w.ents = w.ents.filter((q) => q !== e); return; }
+  w.ents.push(e); if (isCart(e)) trainJoin(w, e);
+}
 function entEdit(e, add) {
-  if (add) G.w.ents.push(e); else G.w.ents = G.w.ents.filter((q) => q !== e);
+  entPut(G.w, e, add);
   G.undo.push({ ent: e, add }); if (G.undo.length > UNDO_MAX) G.undo.shift(); G.redo.length = 0;
   if (G.onEdit) G.onEdit(null);
 }
@@ -149,6 +153,8 @@ function faceToward(x, z, cam) {
 }
 // hit — от raycast (или «призрак»: {ghost, x, y, z, meta}); cam — где камера; player — игрок (в прогулке) или null.
 // rot — поворот кнопкой ↻ (0…3) для блоков, которые «смотрят» на игрока. Возвращает {changes, cell} или {why}.
+// на чём растёт: «трава, земля, песок…» — три первых названия
+const onNames = (b) => b.on.slice(0, 3).map((k) => BL[BID[k]].name.toLowerCase()).join(', ') + (b.on.length > 3 ? '…' : '');
 function planPlace(hit, id, cam, player, rot) {
   const w = G.w, b = BL[id];
   if (b.item) return { why: b.name + ' — не блок' };
@@ -162,8 +168,8 @@ function planPlace(hit, id, cam, player, rot) {
   if (hit.ghost) { x = hit.x; y = hit.y; z = hit.z; }
   else if (BL[hit.id].replace && !hit.below) { x = hit.x; y = hit.y; z = hit.z; }
   else { const d = DIRS[hit.face]; x = hit.x + d[0]; y = hit.y + d[1]; z = hit.z + d[2]; }
-  // кувшинка — на поверхность воды (касание дна пруда тоже годится)
-  if (id === BID.lily && !hit.ghost) { let k = 0; while (getId(w, x, y, z) === BID.water && k++ < H) y++; }
+  // кувшинка и буй — на поверхность воды (касание дна пруда тоже годится)
+  if (b.on && b.on[0] === 'water' && !hit.ghost) { let k = 0; while (getId(w, x, y, z) === BID.water && k++ < H) y++; }
   if (!inb(x, y, z)) return { why: 'Здесь край мира' };
   const cur = getId(w, x, y, z);
   if (!hit.ghost && b.shape === 'slab' && cur === id) {
@@ -200,7 +206,7 @@ function planPlace(hit, id, cam, player, rot) {
     meta = f | (meta & ON);
   } else if (b.attach === 'floor') {
     if (b.shape === 'cross' || b.on) {
-      if (!plantOK(b, below, belowM)) return { why: id === BID.lily ? 'Кувшинка плавает на воде' : b.on === 'any' ? b.name + ' растёт на ровной опоре' : b.on ? b.name + ' растёт у воды: на траве, земле, песке или глине' : 'Растения сажают на траву или землю' };
+      if (!plantOK(b, below, belowM)) return { why: b.on && b.on[0] === 'water' ? b.name + ' плавает на воде' : b.on === 'any' ? b.name + ' ставится на ровную опору' : b.on ? b.name + ': нужна опора — ' + onNames(b) : 'Растения сажают на траву или землю' };
     } else if (!topOK(below, belowM)) return { why: b.name + ' ставится на пол' };
   } else if (b.attach === 'door') {
     if (hit.ghost && hit.meta & UP) { y -= 1; if (!inb(x, y, z) || !replaceable(getId(w, x, y, z))) return { why: 'Сначала нижняя половина двери' }; }
@@ -264,7 +270,7 @@ function useBlock(hit) {
   if (id === BID.note) { if (G.onFx) G.onFx('note', hit.x, hit.y, hit.z, m); open('note'); return 'none'; }
   if (id === BID.firework) { if (G.onFx) G.onFx('firework', hit.x, hit.y, hit.z, m); return 'button'; }
   if (id === BID.timer || id === BID.logic) { open(b.key); return 'button'; }
-  if (id === BID.sign || id === BID.piano) { open(b.key); return 'none'; }
+  if (id === BID.sign || id === BID.piano || id === BID.musicbox) { open(b.key); return 'none'; }
   if (b.sw === 'open') { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
   if (b.sw) { setMeta([[i, m ^ ON]]); return 'switch'; }
   if (SEAT[b.key]) { open('sit'); return 'none'; }
@@ -280,7 +286,7 @@ function setMetaPlain(i, m) {
 }
 // Что срабатывает от касания. У плиты, шкафа, камина — только передняя грань (на остальные можно ставить блоки),
 // у нотного блока — верх. Стул и кровать — только в прогулке (walk): в макете они не мешают строить.
-const USABLE = new Set(['lever', 'button', 'plate', 'door', 'trapdoor', 'sgate', 'lift', 'firework', 'timer', 'logic', 'sign', 'piano'].map((k) => BID[k]));
+const USABLE = new Set(['lever', 'button', 'plate', 'door', 'trapdoor', 'sgate', 'lift', 'firework', 'timer', 'logic', 'sign', 'piano', 'musicbox'].map((k) => BID[k]));
 function usable(id, hit, walk) {
   const b = BL[id];
   if (USABLE.has(id) || isGate(id)) return true;
@@ -303,8 +309,8 @@ function setNote(x, y, z, n) {
 }
 // текст таблички (до 60 знаков)
 function setSign(x, y, z, text) {
-  const i = idx(x, y, z); if (G.w.id[i] !== BID.sign) return null;
-  return editCells([[x, y, z, BID.sign, G.w.meta[i], String(text || '').slice(0, 60)]]);
+  const i = idx(x, y, z), id = G.w.id[i], n = BL[id].text; if (!n) return null;
+  return editCells([[x, y, z, id, G.w.meta[i], String(text || '').slice(0, n)]]);
 }
 // кнопка и плита: нажать и отпустить через ms
 function pressFor(i, ms, t) {

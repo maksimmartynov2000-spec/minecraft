@@ -127,6 +127,11 @@ function sfxPlay(c, name, mat) {
     case 'gate': noiseHit(t, { freq: 320, q: 2, peak: 0.4, a: 0.08, dec: 0.5, rate: 0.5 }); tone(t, { f: 90, f2: 130, type: 'sawtooth', peak: 0.06, a: 0.08, dec: 0.5 }); break;
     case 'lift': tone(t, { f: 110, f2: 165, type: 'sawtooth', peak: 0.05, a: 0.2, dec: 0.9 }); noiseHit(t, { freq: 700, q: 3, peak: 0.14, a: 0.1, dec: 0.6, rate: 0.6 }); tone(t + 0.05, { f: 988, peak: 0.1, dec: 0.35 }); break;
     case 'cart': noiseHit(t, { freq: 1700, q: 3, peak: 0.3, dec: 0.08 }); noiseHit(t + 0.12, { freq: 1500, q: 3, peak: 0.25, dec: 0.08 }); tone(t, { f: 1480, peak: 0.05, dec: 0.3 }); break;
+    case 'whistle': for (const [k, d] of [[0, 0.16], [0.26, 0.5]]) for (const f of [740, 932, 1108]) tone(t + k, { f: f * 0.98, f2: f, type: 'triangle', peak: 0.075, a: 0.03, dec: d }); break;
+    case 'couple': noiseHit(t, { freq: 1300, q: 3, peak: 0.4, dec: 0.06 }); noiseHit(t + 0.07, { freq: 900, q: 4, peak: 0.35, dec: 0.09 }); tone(t + 0.07, { f: 420, type: 'square', peak: 0.04, dec: 0.12 }); break;
+    case 'splash': noiseHit(t, { freq: 900, q: 0.8, type: 'lowpass', peak: 0.4, a: 0.02, dec: 0.3 }); noiseHit(t + 0.05, { freq: 2600, q: 0.8, peak: 0.16, a: 0.03, dec: 0.25 }); break;
+    case 'paddle': noiseHit(t, { freq: 700 * r, q: 0.9, type: 'lowpass', peak: 0.2, a: 0.06, dec: 0.3 }); noiseHit(t + 0.1, { freq: 2100 * r, q: 1, peak: 0.05, a: 0.05, dec: 0.25 }); break;
+    case 'hello': { const f = ({ man: 135, woman: 215, kid: 300 }[mat] || 180) * r, v = { man: 620, woman: 850, kid: 1100 }[mat] || 700; cry(t, 0.14, [[0, f], [1, f * 1.12]], { f0: v, q: 2.4, peak: 0.24 }); cry(t + 0.17, 0.22, [[0, f * 1.3], [0.5, f * 1.42], [1, f]], { f0: v * 1.4, q: 2.4, peak: 0.24 }); break; }
     case 'rail': for (const k of [0, 0.09]) noiseHit(t + k, { freq: 1250 * r, q: 2.4, peak: 0.16, dec: 0.045 }); break;
     case 'sit': matHit(t, 'wool', 0.8 * r, 0.7); break;
     case 'launch': noiseHit(t, { freq: 1900, q: 1.4, peak: 0.28, a: 0.05, dec: 0.75, rate: 1.3 }); tone(t, { f: 420, f2: 1500, peak: 0.05, a: 0.05, dec: 0.85 }); break;
@@ -160,7 +165,7 @@ function ambStop() { if (AMB.on && AMB.ctx === AU.ctx && AU.ctx) { const t = AU.
 // сколько воды вокруг (0…1)
 function seaNear() {
   const w = G.w, f = focusPt(); let n = 0;
-  for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, r = 5 + (k % 3) * 6, x = Math.floor(f[0] + Math.cos(a) * r), z = Math.floor(f[2] + Math.sin(a) * r); if (x < 0 || z < 0 || x >= W || z >= D ? w.type !== 'flat' : getId(w, x, topOf(w, x, z) - 1, z) === BID.water) n++; }
+  for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, r = 5 + (k % 3) * 6, x = Math.floor(f[0] + Math.cos(a) * r), z = Math.floor(f[2] + Math.sin(a) * r); if (x < 0 || z < 0 || x >= W || z >= D ? w.type !== 'flat' && !wType(w).edge : getId(w, x, topOf(w, x, z) - 1, z) === BID.water) n++; }
   return n / 24;
 }
 function ambTick(t) {
@@ -168,7 +173,7 @@ function ambTick(t) {
   AMB.at = t + 400;
   if (!AMB.on || AMB.ctx !== AU.ctx) { if (ST.nature === false) return; ambMake(); }
   const c = AU.ctx, on = ST.nature === false ? 0 : 1, orbit = CAM.mode === 'orbit', far = orbit ? clamp(1.25 - CAM.dist / 130, 0.25, 1) : 1;
-  AMB.near = lerp(AMB.near, seaNear(), 0.35);
+  AMB.near = lerp(AMB.near, Math.max(seaNear(), LIFE.falls.length ? 0.75 : 0), 0.35); // водопад рядом шумит как море
   const p = CAM.p, roof = !orbit && topOf(G.w, Math.floor(p.x), Math.floor(p.z)) > p.y + 1.9;
   const sea = on * far * clamp(AMB.near * 1.6, 0, 1) * (roof ? 0.4 : 1), T = c.currentTime;
   AMB.sea.gain.setTargetAtTime(sea * 0.085, T, 0.8); AMB.lfo.gain.setTargetAtTime(sea * 0.05, T, 0.8);

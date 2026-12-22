@@ -14,6 +14,11 @@ Object.assign(ICO, {
   star: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.8 2.5 5.3 5.8.7-4.3 4 1.2 5.7L12 16.6l-5.2 2.9L8 13.8l-4.3-4 5.8-.7z"/></svg>',
   paw: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2.8 0-5 2.5-5 4.8 0 1.5 1.1 2.4 2.5 2.4 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.4 0 2.5-.9 2.5-2.4C17 14.5 14.8 12 12 12z"/><circle cx="5.8" cy="11" r="1.4"/><circle cx="9.5" cy="6.8" r="1.5"/><circle cx="14.5" cy="6.8" r="1.5"/><circle cx="18.2" cy="11" r="1.4"/></svg>',
   wand: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 14.5 9.5M16.5 3v4M14.5 5h4M20 10v3M18.5 11.5h3M9 4v3M7.5 5.5h3"/></svg>',
+  folk: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="7" r="3"/><path d="M3 20v-3.5A4.5 4.5 0 0 1 7.5 12h2a4.5 4.5 0 0 1 4.5 4.5V20"/><circle cx="17" cy="9.5" r="2.3"/><path d="M17 14.5a4 4 0 0 1 4 4V20"/></svg>',
+  shirt: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4 3 7l2 4.5 2.5-1V20h9v-9.5l2.5 1L21 7l-5.5-3a3.5 3.5 0 0 1-7 0z"/></svg>',
+  play: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+  stop: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>',
+  note: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>',
   leaf: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="15" height="9" rx="2"/><path d="M20.5 11v3M9.5 10.5 7.5 13H11l-1.5 2.5"/></svg>',
   bird: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11c2.5-3.5 6-3.5 9 1 3-4.5 6.5-4.5 9-1"/><path d="M4 17.5c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0"/></svg>',
   share: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7l4-3.5L16 7M6.5 11H5.5A1.5 1.5 0 0 0 4 12.5v6A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-1"/></svg>',
@@ -75,7 +80,7 @@ function showSwapPick(key) {
   const r = areaMats(areaBox(G.area)).find((x) => x.key === key); if (!r) return;
   let h = head('Вместо: ' + BL[key].name);
   h += '<label class="fld srch"><input id="mpQ" type="search" placeholder="Найти блок…" autocomplete="off" enterkeyhint="search"></label>';
-  h += '<div class="pal mpal">' + bpCands(key, r.ids).filter((x) => x.id !== key).map((x) => '<button type="button" class="pb" data-act="aswapset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img src="' + blockIcon(x.id) + '" alt="" loading="lazy"><span>' + esc(x.name) + '</span></button>').join('') + '</div><p class="pnone" hidden>Ничего не нашлось.</p>';
+  h += '<div class="pal mpal">' + bpCands(key, r.ids).filter((x) => x.id !== key).map((x) => '<button type="button" class="pb" data-act="aswapset" data-k="' + key + '" data-id="' + x.id + '" data-n="' + esc(norm(x.name)) + '"><img data-ic="' + x.id + '" alt=""><span>' + esc(x.name) + '</span></button>').join('') + '</div><p class="pnone" hidden>Ничего не нашлось.</p>';
   openSheet('swappick', h, true);
   pickFilter($('#mpQ'));
 }
@@ -112,21 +117,34 @@ function ctxShow(kind, o) {
 }
 function ctxHide() { if (!UI.ctx) return; clearTimeout(ctxT); UI.ctx = null; uiBp(); }
 const uiCtx = () => { if (UI.ctx) ctxShow(UI.ctx.kind, UI.ctx); else uiBp(); };
-const cartName = (e) => (e.on ? (e.wait > 0 ? 'Стоит на остановке' : 'Едет') : 'Стоит');
+const cartName = (e0) => { const e = trainOf(e0), n = trainCars(e0).length; return (n > 1 ? n + ' ' + plural(n, 'вагон', 'вагона', 'вагонов') + '. ' : '') + cartSay(e); };
+const cartTitle = (e) => (trainCars(e).length > 1 ? 'Поезд' : e.loco ? 'Паровозик' : 'Вагонетка');
+const cartSay = (e) => (e.on ? (e.wait > 0 ? 'Стоит на остановке' : 'Едет') : 'Стоит');
 function ctxPanel(el) {
   const c = UI.ctx, r = ST.ride;
   const t = (b, s) => '<div class="bt"><b>' + esc(b) + '</b>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</div>';
   const seg = (act, list, cur) => '<div class="aseg">' + list.map(([v, n]) => '<button type="button" data-act="' + act + '" data-d="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   if (r) {
     el.innerHTML = r.kind === 'sit' ? t('Вы сидите', 'Можно смотреть по сторонам') + pGo('stand', 'Встать')
-      : t('Вагонетка', cartName(r.e)) + pGo('cartgo', r.e.on ? 'Стоп' : 'Поехали') + pBtn('cartturn', ICO.swap, 'Развернуть') + pGo('stand', 'Выйти', undefined, 'sec');
+      : r.kind === 'boat' ? t('Лодка', coarse() ? 'Плыть — левым джойстиком' : 'W A S D — плыть, мышь — смотреть') + pGo('stand', 'Выйти')
+      : t(cartTitle(r.e), cartName(r.e)) + pGo('cartgo', trainOf(r.e).on ? 'Стоп' : 'Поехали') + pBtn('cartturn', ICO.swap, 'Развернуть') + pGo('stand', 'Выйти', undefined, 'sec');
     return true;
   }
   if (!c) return false;
   const X = pBtn('ctxx', ICO.x, 'Закрыть').replace('class="gb', 'class="gb px');
   if (c.kind === 'cart') {
     if (!G.w.ents.includes(c.e)) { UI.ctx = null; return false; }
-    el.innerHTML = t('Вагонетка', cartName(c.e)) + pGo('cartride', 'Сесть') + pGo('cartgo', c.e.on ? 'Стоп' : 'Поехали', undefined, 'sec') + pBtn('cartturn', ICO.swap, 'Развернуть') + X;
+    el.innerHTML = t(cartTitle(c.e), cartName(c.e)) + pGo('cartride', 'Сесть') + pGo('cartgo', trainOf(c.e).on ? 'Стоп' : 'Поехали', undefined, 'sec') + pBtn('cartturn', ICO.swap, 'Развернуть') + (trainCars(c.e).length > 1 ? pBtn('cartcut', ICO.cut, 'Отцепить') : '') + X;
+  } else if (c.kind === 'boat') {
+    if (!G.w.ents.includes(c.e)) { UI.ctx = null; return false; }
+    el.innerHTML = t('Лодка', 'Можно поплавать') + pGo('boatride', 'Сесть') + pBtn('boatpaint', ICO.swap, 'Другой цвет') + X;
+  } else if (c.kind === 'folk') {
+    if (!G.w.ents.includes(c.e)) { UI.ctx = null; return false; }
+    el.innerHTML = t(folkName(c.e), c.say) + pGo('folktame', c.e.tame ? 'Гуляйте' : 'Пойдём со мной', undefined, c.e.tame ? 'sec' : '') + pBtn('folkwear', ICO.shirt, 'Другой наряд') + X;
+  } else if (c.kind === 'musicbox') {
+    const i = idx(c.x, c.y, c.z); if (G.w.id[i] !== BID.musicbox) { UI.ctx = null; return false; }
+    const s = boxSong(i);
+    el.innerHTML = t('Шкатулка: ' + s.name, MUS.play.has(i) ? 'Играет' + (s.rep ? ', по кругу' : '') : s.rep ? 'Играет по кругу' : 'Играет один раз') + pGo('mbplay', MUS.play.has(i) ? 'Стоп' : 'Играть') + pGo('mbpick', 'Мелодия', undefined, 'sec') + X;
   } else if (c.kind === 'pet') {
     const P = PETS[c.e.k];
     el.innerHTML = t(P.name, c.e.tame ? 'Ходит за вами в «Прогулке»' : 'Довольна') + pGo('pettame', c.e.tame ? 'Гуляй сама' : 'Пойдём со мной', undefined, c.e.tame ? 'sec' : '') + X;
@@ -158,10 +176,12 @@ function showPiano() {
     if (k < white - 1 && k % 7 !== 2 && k % 7 !== 6) b += '<i class="pk bk" data-s="' + (noteSemi(k) + 1) + '" style="--k:' + (k + 1) + '"></i>';
   }
   h += b + '</div>' + (coarse() ? '' : '<p class="note">На клавиатуре: A S D F… — белые клавиши, W E T Y U — чёрные.</p>');
-  openSheet('piano', h, true);
+  h += '<div class="pbar" id="pbar"></div>';
+  MUS.rec = MUS.take = null;
+  openSheet('piano', h, true); pianoBar();
   const el = $('#piano'), at = new Map();
   const hit = (e) => { const k = document.elementFromPoint(e.clientX, e.clientY); return k && k.closest ? k.closest('.pk') : null; };
-  const go = (e) => { const k = hit(e), was = at.get(e.pointerId); if (k === was) return; if (was) was.classList.remove('on'); at.set(e.pointerId, k); if (k) { k.classList.add('on'); playSemi(+k.dataset.s, 'piano'); } };
+  const go = (e) => { const k = hit(e), was = at.get(e.pointerId); if (k === was) return; if (was) was.classList.remove('on'); at.set(e.pointerId, k); if (k) { k.classList.add('on'); pianoHit(+k.dataset.s); } };
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.target.releasePointerCapture) try { e.target.releasePointerCapture(e.pointerId); } catch (er) { /* нет захвата */ } go(e); });
   el.addEventListener('pointermove', (e) => { if (at.has(e.pointerId)) go(e); });
   const up = (e) => { const k = at.get(e.pointerId); if (k) k.classList.remove('on'); at.delete(e.pointerId); };
@@ -169,7 +189,7 @@ function showPiano() {
 }
 function pianoKey(e) {
   const s = PIANO_KEYS.indexOf(e.code); if (s < 0 || e.repeat) return;
-  playSemi(s, 'piano');
+  pianoHit(s);
   const k = document.querySelector('.pk[data-s="' + s + '"]'); if (k) { k.classList.add('on'); setTimeout(() => k.classList.remove('on'), 160); }
 }
 
@@ -183,7 +203,8 @@ function showAround() {
   h += opts('tod', TOD_QUICK, -1);
   h += swRow('timego', ICO.moon, 'Время идёт само', ST.timeGo, 'Сутки — примерно ' + DAY_MIN + ' минуты. Выключите, чтобы час не менялся');
   h += '<div class="cat">Погода</div>' + opts('wx', Object.entries(WX_NAMES), ST.wx);
-  h += '<div style="height:8px"></div>' + swRow('pets', ICO.paw, 'Животные', ST.pets !== false, 'Гуляют сами; коснитесь — погладить. Новых — из палитры, раздел «Животные»');
+  h += '<div style="height:8px"></div>' + swRow('pets', ICO.paw, 'Животные', ST.pets !== false, 'Гуляют сами; коснитесь — погладить. Новых — из палитры, раздел «Жители и животные»');
+  h += swRow('folk', ICO.folk, 'Жители', ST.folk !== false, 'Гуляют по дорожкам, сидят на скамейках, ночью спят. Чтобы спали дома — поставьте там кровати');
   h += swRow('nature', ICO.bird, 'Звуки природы', ST.nature !== false, 'Море, птицы, сверчки, дождь');
   h += swRow('eco', ICO.leaf, 'Экономия батареи', eco(), 'Животные, вода и дым замирают, экран обновляется только когда что-то меняется');
   openSheet('around', h);
@@ -264,6 +285,7 @@ function palFav(on) {
 // ---------- нажатия ----------
 async function onAct5(act, el) {
   const d = el.dataset.d, c = UI.ctx, id = el.dataset.id, cart = ST.ride && ST.ride.kind === 'cart' ? ST.ride.e : c && c.kind === 'cart' ? c.e : null;
+  if (onMusic(act, el)) return;
   switch (act) {
     // область
     case 'area': areaMode(G.area ? null : 'fill'); sfx('tick'); if (G.area) { ctxHide(); tip('area'); } break;
@@ -305,8 +327,14 @@ async function onAct5(act, el) {
     case 'ctxx': ctxHide(); break;
     case 'stand': standUp(); break;
     case 'cartride': ctxHide(); rideCart(cart); tip('ride'); break;
-    case 'cartgo': cart.on = !cart.on; cart.wait = 0; sfx('cart'); uiCtx(); saveSoon(true); break;
-    case 'cartturn': cartTurn(cart); sfx('cart'); uiCtx(); break;
+    case 'cartgo': { const f = trainOf(cart); f.on = !f.on; f.wait = 0; if (f.on) trainGo(f); else sfx('cart'); uiCtx(); saveSoon(true); break; }
+    case 'cartturn': trainTurn(G.w, cart); sfx('cart'); uiCtx(); saveSoon(true); break;
+    case 'cartcut': trainCut(G.w, cart); sfx('couple'); uiCtx(); saveSoon(true); break;
+    case 'boatride': ctxHide(); rideBoat(c.e); tip('boat'); break;
+    case 'boatpaint': c.e.v = ((c.e.v | 0) + 1) % 4; sfx('tick'); need(); saveSoon(true); uiCtx(); break;
+    case 'folktame': c.e.tame = !c.e.tame; if (c.e.tame) { folkUp(G.w, c.e); c.e.goal = c.e.path = c.e.ask = null; if (!c.e.n) c.e.st = ''; c.e.wait = 0; c.say = CAM.mode === 'walk' ? 'Иду за вами!' : 'Пойду за вами — в «Прогулке»'; } else { c.e.home = c.e.c.slice(); c.say = 'Тогда я здесь погуляю'; } sfx('hello', c.e.k); uiCtx(); saveSoon(true); break;
+    case 'folkwear': c.e.v = ((c.e.v | 0) + 1) % FOLK_LOOKS; sfx('place', 'wool'); need(); saveSoon(true); uiCtx(); break;
+    case 'folk': ST.folk = ST.folk === false; flip(el, ST.folk); need(); saveSoon(true); break;
     case 'pettame': c.e.tame = !c.e.tame; if (!c.e.tame) c.e.home = [c.e.c[0], c.e.c[2]]; sfx(c.e.k); uiCtx(); saveSoon(true); break;
     case 'settimer': case 'setlogic': setKind(c.x, c.y, c.z, +d); sfx('switch'); uiCtx(); break;
     case 'noted': setNote(c.x, c.y, c.z, noteOf(getMeta(G.w, c.x, c.y, c.z)) + +d); G.onFx('note', c.x, c.y, c.z, getMeta(G.w, c.x, c.y, c.z)); uiCtx(); break;
