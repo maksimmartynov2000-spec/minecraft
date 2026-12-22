@@ -1,5 +1,6 @@
 // ===================== Блоки =====================
-// Номер блока — его место в BLOCKS (0 — воздух). Номера только дописываются: по ним хранятся миры и файлы миров.
+// Номер блока — по порядку в BLOCKS (0 — воздух). Порядок только дописывается: по номерам хранятся миры и файлы миров.
+// Блоки версий 1–5 — здесь (номера 0–249), с версии 6 — в 06-blocks6.js (номера с 272); таблицы и предметы — в 07-blocks-index.js.
 // shape: cube — обычный куб; cross — растение крестом; liquid — вода; остальные (torch, lever, button, plate, wire, door, trapdoor)
 //        рисуются коробочками (30-mesh.js, BOX_SHAPES).
 // opaque — непрозрачный куб: закрывает соседние грани и не пропускает свет. solid — твёрдый для ходьбы (целый куб).
@@ -253,11 +254,11 @@ BLOCKS.push(
 CATS.splice(5, 0, { id: 'yard', name: 'Улица, сад и праздник' });
 
 // ---------- с версии 5: табличка, таймер, логика, датчик ночи, лифт, ворота, фонтан… (только дописывать!) ----------
-// Место в байте кончается: свободны номера 250–254. Новое состояние — через meta (есть ещё биты 64 и 128), а не новым номером.
+// Новое состояние — через meta (есть ещё биты 64 и 128), а не новым номером.
 const TECH = { cat: 'mech', rm: 'cutout', opaque: false, solid: false };
 BLOCKS.push(
   // табличка: на стену или на пол (на полу сторону помнят биты UP и PW — signDir); текст хранит мир (w.signs)
-  { key: 'sign', name: 'Табличка с текстом', shape: 'sign', attach: 'wall', mat: 'wood', cat: 'yard', rm: 'cutout', opaque: false, solid: false },
+  { key: 'sign', name: 'Табличка с текстом', text: 60, shape: 'sign', attach: 'wall', mat: 'wood', cat: 'yard', rm: 'cutout', opaque: false, solid: false },
   // таймер: включается и выключается сам; период — биты UP и PW (TIMER_SEC)
   { key: 'timer', name: 'Таймер (мигалка)', shape: 'timer', attach: 'floor', mech: 'src', mat: 'click', ...TECH },
   // логика: вид — биты UP и PW (LOGIC_NAME); входы — сзади и с боков, выход — стрелка (сторона f ^ 1)
@@ -275,7 +276,7 @@ CATS.push({ id: 'pets', name: 'Животные' });
 // рельсы сами поворачивают и поднимаются к соседям (railOf в 30-mesh.js)
 Object.assign(BLOCKS.find((b) => b.key === 'rail'), { shape: 'rail', orient: 'h' });
 // Мебель и свет, которые можно включать и выключать (касанием или током). sw: 'off' — обычно работает, бит ON — выключено
-// (так старые миры выглядят по-прежнему); 'on' — обычно выключено; 'open' — открывается только рукой, ток не нужен.
+// (так старые миры выглядят по-прежнему); 'on' — обычно выключено; 'both' — два положения (светофор, стрелка), горит всегда; 'open' — открывается только рукой, ток не нужен.
 // texOn / modelOn — вид с битом ON.
 const SWITCHABLE = {
   fireplace: { sw: 'off', texOn: { top: 'bricks', side: 'bricks', bottom: 'bricks', front: 'fireplace_off' } },
@@ -291,85 +292,3 @@ const SWITCHABLE = {
 for (const b of BLOCKS) if (SWITCHABLE[b.key]) Object.assign(b, SWITCHABLE[b.key]);
 // на что можно сесть в прогулке: высота сиденья в шестнадцатых
 const SEAT = { chair: 9, armchair: 8, sofa_blue: 8, sofa_gray: 8, bench: 8, swing: 6.5 };
-
-// Предметы палитры, которые в мире живут не блоками, а сами по себе (44-ents.js): номера с 256 — в блоки мира не попадают.
-const ITEM0 = 256;
-const ITEMS = [
-  { key: 'cart', name: 'Вагонетка', cat: 'mech', item: 'cart', mat: 'metal' },
-  { key: 'cat', name: 'Кошка', cat: 'pets', item: 'cat', mat: 'wool' },
-  { key: 'hen', name: 'Курица', cat: 'pets', item: 'hen', mat: 'wool' },
-  { key: 'sheep', name: 'Овца', cat: 'pets', item: 'sheep', mat: 'wool' },
-];
-// цвета, свёрнутые в палитре в одну плитку: семейство → блоки по порядку WOOL
-const FAMS = [
-  { id: 'wool', name: 'Шерсть: 16 цветов', pre: 'wool_', cat: 'color' },
-  { id: 'concrete', name: 'Бетон: 16 цветов', pre: 'concrete_', cat: 'color' },
-  { id: 'carpet', name: 'Ковёр: 16 цветов', pre: 'carpet_', cat: 'color' },
-];
-for (const b of BLOCKS) { const f = FAMS.find((q) => b.key.startsWith(q.pre) && WOOL.some(([k]) => q.pre + k === b.key)); if (f) b.fam = f.id; }
-const NBLOCKS = BLOCKS.length;
-if (NBLOCKS > 255) throw new Error('номера блоков не помещаются в байт');
-
-// значения по умолчанию
-const BL = BLOCKS.map((b, i) => {
-  const d = Object.assign({ id: i, shape: 'cube', rm: 'solid', opaque: true, solid: true, filter: 0, light: 0, mat: 'stone' }, b);
-  if (d.sw && d.light) { const l = d.light, off = d.sw === 'off' ? ON : 0; d.light = (m) => ((m & ON) === off ? 0 : l); }
-  if (i === 0) { d.opaque = false; d.solid = false; }
-  if (d.model && !b.shape) d.shape = 'model'; // мебель и декор из коробочек (30-mesh.js, modelBoxes)
-  if (d.base && !d.tex) d.tex = b.base; // формы берут текстуру своего материала (ниже заменится на объект)
-  if (d.tex && typeof d.tex === 'string') d.tex = { top: d.tex, side: d.tex, bottom: d.tex };
-  if (d.texOn && typeof d.texOn === 'string') d.texOn = { top: d.texOn, side: d.texOn, bottom: d.texOn };
-  return d;
-});
-const BID = {};
-BL.forEach((b) => { BID[b.key] = b.id; });
-// предметы (не блоки) — с номера 256; между ними и блоками — пустые места, чтобы список был без дыр
-while (BL.length < ITEM0) BL.push({ id: BL.length, key: '_' + BL.length, name: 'Запас ' + BL.length, shape: 'none', hidden: true, opaque: false, solid: false, filter: 0, light: 0, mat: 'stone' });
-ITEMS.forEach((it, i) => { const id = ITEM0 + i; BL.push({ id, shape: 'none', opaque: false, solid: false, filter: 0, light: 0, ...it }); BID[it.key] = id; });
-// текстура формы — как у материала (с верхом и низом), id материала
-BL.forEach((b) => {
-  if (b.base) { b.baseId = BID[b.base]; if (b.tex.top === b.base) b.tex = BL[b.baseId].tex; }
-  // поворачивается ли блок (направление в meta): для поворота заготовок и кнопки ↻
-  b.faced = !!(b.orient || ['any', 'wall', 'side', 'hang', 'ceil', 'bed'].includes(b.attach) || b.shape === 'door' || b.shape === 'trapdoor' || b.shape === 'pane' || b.shape === 'rail');
-});
-
-// «особые» блоки — механизмы и всё, что светится: их список ведёт мир (w.mech), по нему считаются ток и свет
-const IS_MECH = new Uint8Array(256);
-BL.forEach((b) => { if (b.mech || b.light || b.sw) IS_MECH[b.id] = 1; });
-// таблицы для быстрых проверок в циклах
-const T_OPAQUE = new Uint8Array(256), T_FILTER = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_CUBE = new Uint8Array(256);
-BL.forEach((b) => {
-  T_OPAQUE[b.id] = b.opaque ? 1 : 0;
-  T_FILTER[b.id] = b.filter;
-  T_SOLID[b.id] = b.solid && (b.shape === 'cube') ? 1 : 0;
-  T_CUBE[b.id] = b.shape === 'cube' ? 1 : 0;
-});
-const lightOf = (id, meta) => { const l = BL[id].light; return typeof l === 'function' ? l(meta) : l; };
-// «опора»: к нему можно прикрепить рычаг, факел, провод, дверь — целый непрозрачный куб или стекло / листва
-const isSupport = (id) => T_CUBE[id] === 1 && id !== 0;
-// сверху ровно и твёрдо: можно поставить свечу, горшок, фонарь, ковёр (куб, стол, забор, колонна, верхний полублок…)
-// повернуть состояние блока на n четвертей (вместе с заготовкой) и отразить слева направо (0 ↔ 1)
-const signDir = (meta) => [4, 1, 5, 0][(meta & UP ? 1 : 0) + (meta & PW ? 2 : 0)];
-const signBits = (f) => { const k = [4, 1, 5, 0].indexOf(f); return (k & 1 ? UP : 0) | (k & 2 ? PW : 0); };
-function rotMeta(id, meta, n) {
-  const f = meta & FMASK;
-  if (BL[id].shape === 'sign' && f === 2) return 2 | signBits(rotFace(signDir(meta), n));
-  return BL[id].faced ? (meta & ~FMASK) | rotFace(f, n) : meta;
-}
-function mirMeta(id, meta) {
-  const f = meta & FMASK, m = (g) => (g === 0 ? 1 : g === 1 ? 0 : g);
-  if (BL[id].shape === 'sign' && f === 2) return 2 | signBits(m(signDir(meta)));
-  return BL[id].faced ? (meta & ~FMASK) | m(f) : meta;
-}
-// виды логического блока и таймера: два бита meta — UP и PW
-const bits2 = (meta) => (meta & UP ? 1 : 0) + (meta & PW ? 2 : 0);
-const setBits2 = (meta, k) => (meta & ~(UP | PW)) | (k & 1 ? UP : 0) | (k & 2 ? PW : 0);
-const TIMER_SEC = [1, 2, 4, 0.5];
-const LOGIC_NAME = ['И', 'ИЛИ', 'НЕ'];
-const topOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].vert && meta & UP)));
-// снизу можно подвесить фонарь или люстру
-const ceilOK = (id, meta) => isSupport(id) || !!(id && (BL[id].top || (BL[id].shape === 'slab' && meta & UP) || (BL[id].shape === 'stairs' && !(meta & UP))));
-
-// поворот грани вокруг вертикали на 90° по часовой (вид сверху): +x → +z → −x → −z → +x
-const ROT_F = [4, 5, 2, 3, 1, 0];
-const rotFace = (f, n) => { for (let i = 0; i < ((n % 4) + 4) % 4; i++) f = ROT_F[f]; return f; };

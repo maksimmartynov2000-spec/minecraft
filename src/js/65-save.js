@@ -50,7 +50,6 @@ function updWorld(id, patch) {
   return l[k];
 }
 const newId = () => 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-const TYPE_NAME = { island: 'Остров', flat: 'Плоский участок' };
 
 // ---------- состояние открытого мира ----------
 const SV = { id: null, timer: 0, busy: null, again: false, lastOk: 0, err: false };
@@ -59,8 +58,8 @@ function viewState() {
     mode: CAM.mode, t: CAM.t.slice(), yaw: CAM.yaw, pitch: CAM.pitch, dist: CAM.dist,
     p: { x: CAM.p.x, y: CAM.p.y, z: CAM.p.z, fly: CAM.p.fly }, wyaw: CAM.wyaw, wpitch: CAM.wpitch,
     hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool,
-    tod: Math.round(hourNorm(ST.photo ? ST.photo.tod : ST.todAnim ? ST.todAnim.to : ST.tod) * 100) / 100, go: ST.timeGo ? 1 : 0, wx: ST.wx, pets: ST.pets === false ? 0 : 1,
-    ents: entsSave(G.w), signs: [...G.w.signs].filter(([i, t]) => t && G.w.id[i] === BID.sign),
+    tod: Math.round(hourNorm(ST.photo ? ST.photo.tod : ST.todAnim ? ST.todAnim.to : ST.tod) * 100) / 100, go: ST.timeGo ? 1 : 0, wx: ST.wx, pets: ST.pets === false ? 0 : 1, folk: ST.folk === false ? 0 : 1,
+    ents: entsSave(G.w), signs: [...G.w.signs].filter(([i, t]) => t && BL[G.w.id[i]].text),
     bp: G.bp && !BP[G.bp.id].clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
@@ -69,15 +68,19 @@ function applyView(v) {
   ST.ride = null; ST.photo = null; ST.todAnim = null; G.area = null;
   // время и погода: в мирах до версии 5 была только «ночь»
   ST.tod = v && Number.isFinite(v.tod) ? hourNorm(v.tod) : v && v.night ? 22.5 : 10;
-  ST.timeGo = v && v.go !== undefined ? !!v.go : !window.__calm; ST.wx = v && WX_NAMES[v.wx] ? v.wx : window.__calm ? 'clear' : 'auto'; ST.pets = !(v && v.pets === 0);
+  ST.timeGo = v && v.go !== undefined ? !!v.go : !window.__calm; ST.wx = v && WX_NAMES[v.wx] ? v.wx : window.__calm ? 'clear' : 'auto'; ST.pets = !(v && v.pets === 0); ST.folk = !(v && v.folk === 0); musicStopAll();
   w.signs.clear();
-  if (v && Array.isArray(v.signs)) for (const s of v.signs) if (Array.isArray(s) && w.id[s[0]] === BID.sign && typeof s[1] === 'string') w.signs.set(s[0], s[1].slice(0, 60));
+  if (v && Array.isArray(v.signs)) for (const s of v.signs) if (Array.isArray(s) && w.id[s[0]] && BL[w.id[s[0]]].text && typeof s[1] === 'string') w.signs.set(s[0], s[1].slice(0, BL[w.id[s[0]]].text));
   wxJump(); lifeReset();
   if (!v) {
-    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist((w.type === 'flat' ? 56 : 80) * W / 96);
+    CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist(wType(w).dist * W / 96);
     ST.hotbar = DEFAULT_HOTBAR.map((k) => BID[k]); ST.slot = 0; ST.tool = 'place';
     G.bp = null; G.ghost.clear();
     w.ents = window.__calm ? [] : petsPopulate(w, W / 2, D / 2);
+    if (wType(w).hall) { // пещеры: начинаем внизу, в зале, — сверху их почти не видно
+      const s = hallSpot(w); CAM.t = [s[0], s[1], s[2]];
+      CAM.mode = 'walk'; Object.assign(CAM.p, { x: s[0], y: s[1], z: s[2], vx: 0, vy: 0, vz: 0, fly: false }); CAM.wyaw = 0.8; CAM.wpitch = 0.12;
+    }
     return;
   }
   CAM.mode = v.mode === 'walk' ? 'walk' : 'orbit';
@@ -177,9 +180,9 @@ async function deleteWorld(id) {
 }
 
 // ---------- файл мира ----------
-// {format: 'shahta-world', v: 1, name, type, seed, size: [W, H, D] (96 или 160 по x и z), saved, data: base64(packWorld)}
+// {format: 'shahta-world', v: 2 (до версии 6 — 1), name, type, seed, size: [W, H, D] (96 или 160 по x и z), saved, data: base64(packWorld)}
 function worldFile(info, bytes) {
-  return JSON.stringify({ format: 'shahta-world', v: 1, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
+  return JSON.stringify({ format: 'shahta-world', v: 2, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
 }
 // имя файла — латиницей: кириллицу в имени скачиваемого файла понимают не все браузеры
 const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -211,11 +214,11 @@ async function readWorldFile(file) {
   let j;
   try { j = JSON.parse(await file.text()); } catch (e) { throw new Error('это не файл мира «Шахты»'); }
   if (!j || j.format !== 'shahta-world') throw new Error('это не файл мира «Шахты»');
-  if (j.v > 1) throw new Error('файл из более новой версии — обновите приложение');
+  if (j.v > 2) throw new Error('файл из более новой версии — обновите приложение');
   if (!Array.isArray(j.size) || !WORLD_SIZES.includes(j.size[0]) || j.size[1] !== H || j.size[2] !== j.size[0]) throw new Error('мир другого размера — обновите приложение');
   let bytes;
   try { bytes = b64dec(j.data); } catch (e) { throw new Error('файл повреждён'); }
-  const type = j.type === 'flat' ? 'flat' : 'island';
+  const type = WORLD_TYPES[j.type] ? j.type : 'island';
   let w;
   try { w = unpackWorld(bytes, type, j.seed >>> 0, j.size[0]); } finally { if (G.w) setWorldSize(G.w.size); } // открытый мир не трогаем
   let blocks = 0;

@@ -1,8 +1,8 @@
 // ===================== Загрузочные экраны =====================
 // Пока мир открывается или создаётся — маленькая сцена из блоков игры, которая строится сама, и шаги загрузки с полосой.
-// Шесть сцен (LOAD_SCENES), случайная, но не та же, что в прошлый раз (sht:loadscene). Держится не меньше LOAD_MIN мс.
+// Восемь сцен (LOAD_SCENES), случайная, но не та же, что в прошлый раз (sht:loadscene). Держится не меньше LOAD_MIN мс.
 // Сцена — картинки блоков (cellIcon) на своих местах; анимации только transform и opacity, поэтому идут и пока
-// главный поток занят подъёмом острова или светом. ?load=1…6 — нужная сцена (для проверок).
+// главный поток занят подъёмом острова или светом. ?load=1…8 — нужная сцена (для проверок).
 const LOAD_MIN = 1500;
 const LOAD = { el: null, t0: 0, steps: [], i: 0, scene: -1, on: false };
 
@@ -125,6 +125,34 @@ const LOAD_SCENES = [
       lv.sort((a, b) => a[3] - b[3]).forEach(([x, y, z], i) => add(x, y, z, 'leaves_sakura', 0.8 + i * 0.014, 'pop'));
       for (const [x, z] of [[0, 3], [4, 1], [1, 4]]) add(x, 1, z, 'carpet_pink', 1.35, 'pop');
       add(4, 1, 4, 'flower_red', 1.42, 'grow');
+      return out;
+    },
+  },  {
+    name: 'Зима', sky: 'morning', title: 'Наряжаю ёлку',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 4, 4, 0, 'grass_snow', 0, 0.028);
+      add(2, 1, 2, 'log_spruce', 0.34, 'grow');
+      let t = 0.45;
+      for (let y = 2; y <= 6; y++) {
+        const r = [1.5, 2.3, 1.5, 1.1, 0.5][y - 2];
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = Math.hypot(dx, dz); if (d > r || (y < 4 && d < 0.5)) continue; add(2 + dx, y, 2 + dz, 'leaves_snow', t, 'pop'); t += 0.012; }
+      }
+      add(2, 7, 2, 'glow', t + 0.08, 'drop');
+      add(4, 1, 3, 'gift_red', 1.28, 'drop'); add(3, 1, 4, 'gift_blue', 1.36, 'drop'); add(0, 1, 4, 'snowman', 1.44, 'drop', 4);
+      return out;
+    },
+  },
+  {
+    name: 'Пальма', sky: 'day', title: 'Плыву к пальмам',
+    make() {
+      const { out, add, floor } = ldScene();
+      floor(0, 0, 5, 5, 0, (x, z) => (Math.hypot(x - 2, z - 2) < 2.4 ? 'sand' : 'water'), 0, 0.025);
+      for (let y = 1; y <= 4; y++) add(2, y, 2, 'log_palm', 0.36 + y * 0.09, 'grow');
+      add(2, 5, 2, 'leaves_palm', 0.82, 'pop');
+      let t = 0.86;
+      for (const r of [1, 2, 3]) for (const [dx, dz] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { add(2 + dx * r, r === 3 ? 4 : 5, 2 + dz * r, 'leaves_palm', t, 'pop'); t += 0.03; }
+      add(3, 4, 2, 'coconuts', 1.26, 'pop'); add(3, 1, 3, 'sunbed', 1.32, 'drop', 4); add(1, 1, 3, 'beachball', 1.4, 'drop'); add(0, 1, 2, 'seastar', 1.44, 'pop'); add(5, 1, 5, 'buoy', 1.48, 'pop');
       return out;
     },
   },

@@ -49,9 +49,9 @@ function canStay(w, x, y, z) {
 }
 
 // кому нужен ток: лампа, двери, ворота, лифт, ноты, фейерверк, остановка, всё с выключателем (кроме шкафа и сундука)
-const T_CONS = new Uint8Array(256);
-for (const k of ['lamp', 'door', 'trapdoor', 'note', 'lift', 'sgate', 'firework', 'rail_station']) T_CONS[BID[k]] = 1;
-BL.forEach((b) => { if (b.id < 256 && b.sw && b.sw !== 'open') T_CONS[b.id] = 1; });
+const T_CONS = new Uint8Array(NBLOCKS);
+for (const k of ['lamp', 'door', 'trapdoor', 'note', 'lift', 'sgate', 'firework', 'rail_station', 'musicbox']) T_CONS[BID[k]] = 1;
+BL.forEach((b) => { if (b.sw && b.sw !== 'open') T_CONS[b.id] = 1; });
 const isConsumer = (id) => T_CONS[id] === 1;
 const isGate = (id) => !!id && BL[id].shape === 'gate';
 const HF = [0, 1, 4, 5]; // горизонтальные грани
@@ -151,7 +151,7 @@ function updatePower(w, ev) {
       if (b === BID.lamp || b === BID.rail_station) nm = p ? m | ON : m & ~ON;
       else if (p === was) continue;
       else if (b === BID.door || b === BID.trapdoor || b === BID.sgate) nm = p ? m | PW | ON : (m & ~PW) & ~ON;
-      else if (sw) { nm = p ? m | PW : m & ~PW; nm = p === (sw === 'on') ? nm | ON : nm & ~ON; }
+      else if (sw) { nm = p ? m | PW : m & ~PW; nm = p === (sw !== 'off') ? nm | ON : nm & ~ON; }
       else { nm = p ? m | PW : m & ~PW; if (p && ev) ev.push([i, b]); }
     }
     if (nm !== m) { meta[i] = nm; changed.push(i); }

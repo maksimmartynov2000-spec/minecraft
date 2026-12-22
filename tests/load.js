@@ -4,7 +4,7 @@ const path = require('path');
 const vm = require('vm');
 const SRC = path.join(__dirname, '..', 'src', 'js');
 function load(upto) {
-  const files = fs.readdirSync(SRC).filter((f) => /^\d\d-.*\.js$/.test(f) && parseInt(f) <= (upto || 45)).sort();
+  const files = fs.readdirSync(SRC).filter((f) => /^\d\d[a-z]?-.*\.js$/.test(f) && parseInt(f) <= (upto || 45)).sort();
   const code = files.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n');
   const ls = new Map(); // хранилище — в памяти
   const ctx = { localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) }, console, performance: { now: () => Date.now() }, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') };

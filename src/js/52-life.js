@@ -3,7 +3,7 @@
 // только на экране (в мир не сохраняется). В режиме экономии батареи всё это замирает: кадр рисуется, только когда что-то изменилось.
 const WX = { cover: 0, rain: 0, snowf: 0, snow: 0, wet: 0, now: 'clear', wind: 0, t: 0 };
 const LIFE = {
-  dots: [], emit: [], emitAt: 0, bugs: [], fish: [], flies: [], findAt: 0, signTex: new Map(),
+  dots: [], emit: [], emitAt: 0, bugs: [], fish: [], flies: [], falls: [], findAt: 0, signTex: new Map(),
   buf: null, dotBuf: null, mesh: null, arr: new Float32Array(42 * 256), n: 0,
 };
 const DOT_MAX = 900;
@@ -29,7 +29,7 @@ function skyTick(dt) {
     if (Math.abs(ST.tod - (ST.todDrawn || 0)) > (eco() ? 0.1 : 0.01)) ch = true;
   }
   WX.t += dt;
-  const want = ST.wx === 'auto' ? autoWeather(WX.t, G.w ? G.w.seed : 1) : ST.wx;
+  const want = ST.wx === 'auto' ? autoWeather(WX.t, G.w ? G.w.seed : 1, G.w && G.w.type) : ST.wx;
   if (want !== WX.now) { WX.now = want; ch = true; }
   const go = (k, to, sp) => { const d = to - WX[k]; if (Math.abs(d) < 0.002) { if (d) { WX[k] = to; ch = true; } return; } WX[k] += clamp(d, -dt * sp, dt * sp); ch = true; };
   const wet = want !== 'clear';
@@ -87,7 +87,7 @@ function dotsStep(dt) {
 
 // ---------- что вокруг: где дымит, где цветы, вода и трава ----------
 function focusPt() { return CAM.mode === 'walk' ? [CAM.p.x, CAM.p.y + 1, CAM.p.z] : [CAM.t[0], CAM.t[1], CAM.t[2]]; }
-const FLOWERS = new Set(BL.filter((b) => b.shape === 'cross' && /tulip|daisy|cornflower|peony|flower|lavender|poppy|rose/.test(b.key)).map((b) => b.id));
+const FLOWERS = new Set(BL.filter((b) => b.shape === 'cross' && /tulip|daisy|cornflower|peony|flower|lavender|rose|snowdrop|dandelion/.test(b.key)).map((b) => b.id));
 function lifeFind(t) {
   const w = G.w, f = focusPt(), S = WX;
   if (t > LIFE.emitAt) {
@@ -95,12 +95,14 @@ function lifeFind(t) {
     const list = [];
     for (const i of w.mech) {
       const id = w.id[i], on = !!(w.meta[i] & ON);
-      const k = id === BID.fireplace || id === BID.grill ? (on ? '' : 'smoke') : id === BID.fountain ? (on ? 'water' : '') : id === BID.stove ? (on ? 'steam' : '') : '';
+      const k = id === BID.fireplace || id === BID.grill ? (on ? '' : 'smoke') : id === BID.fountain ? (on ? 'water' : '') : id === BID.stove ? (on ? 'steam' : '') : BL[id].fx === 'smoke' ? (BL[id].sw && on ? '' : 'smoke') : '';
       if (!k) continue;
       const [x, y, z] = cellXYZ(i), d = Math.hypot(x - f[0], z - f[2]);
       if (d < 90) list.push({ k, id, x, y, z, d, a: Math.random() });
     }
     list.sort((p, q) => p.d - q.d); LIFE.emit = list.slice(0, 16);
+    fallsFind(f);
+    for (const o of LIFE.falls) LIFE.emit.push({ k: 'fall', id: BID.water, x: o[0], y: o[1], z: o[2], a: Math.random() });
   }
   if (t < LIFE.findAt) return;
   LIFE.findAt = t + 500;
@@ -117,14 +119,32 @@ function lifeFind(t) {
     if (LIFE.fish.length < 12 && id === BID.water && getId(w, x, y - 1, z) === BID.water && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].every(([q, s]) => getId(w, x + q, y - 1, z + s) === BID.water)) LIFE.fish.push({ x: x + 0.5, y: y - rnd(0.3, 0.7), z: z + 0.5, p: Math.random() * 99, r: rnd(0.5, 1), s: Math.random() < 0.5 ? 1 : -1, v: Math.floor(Math.random() * 2) });
   }
 }
+// водопад: столб воды в три блока и выше с открытым боком; брызги — там, где он падает. Ищем наугад, найденное помним
+function fallFoot(w, x, z) {
+  let y = topOf(w, x, z) - 1; if (getId(w, x, y, z) !== BID.water) return -1;
+  const open = (Y) => HF.some((g) => { const X = x + DIRS[g][0], Z = z + DIRS[g][2]; return inb(X, Y, Z) && getId(w, X, Y, Z) === 0; });
+  y--; let n = 0;
+  while (y > 0 && getId(w, x, y, z) === BID.water && open(y)) { y--; n++; }
+  return n >= 3 ? y + 1 : -1;
+}
+function fallsFind(f) {
+  const w = G.w, l = LIFE.falls = LIFE.falls.filter((o) => Math.hypot(o[0] - f[0], o[2] - f[2]) < 80 && fallFoot(w, o[0], o[2]) === o[1]);
+  for (let n = 0; n < 60 && l.length < 8; n++) {
+    const near = l.length && Math.random() < 0.5 ? l[0] : null, r = near ? 3 : rnd(0, 60), a = Math.random() * 6.283;
+    const x = Math.floor((near ? near[0] : f[0]) + Math.cos(a) * r), z = Math.floor((near ? near[2] : f[2]) + Math.sin(a) * r);
+    if (x < 1 || z < 1 || x > W - 2 || z > D - 2 || l.some((o) => o[0] === x && o[2] === z)) continue;
+    const y = fallFoot(w, x, z); if (y > 0) l.push([x, y, z]);
+  }
+}
 function emitStep(dt) {
   for (const e of LIFE.emit) {
-    e.a += dt * (e.k === 'water' ? 34 : e.k === 'steam' ? 1.4 : 2.4);
+    e.a += dt * (e.k === 'fall' ? 12 : e.k === 'water' ? 34 : e.k === 'steam' ? 1.4 : 2.4);
     while (e.a >= 1) {
       e.a -= 1;
+      if (e.k === 'fall') { const a = Math.random() * 6.283, v = rnd(0.3, 1.1); dot({ x: e.x + 0.5 + Math.cos(a) * 0.55, y: e.y + 0.1, z: e.z + 0.5 + Math.sin(a) * 0.55, vx: Math.cos(a) * v, vy: rnd(0.8, 2.4), vz: Math.sin(a) * v, g: 4, life: 0, max: rnd(0.6, 1.1), s0: 0.06, s1: 0.16, c: [0.92, 0.97, 1], a: 0.55 }); continue; }
       if (e.k === 'water') { const a = Math.random() * 6.283, v = rnd(0.5, 1.05); dot({ x: e.x + 0.5, y: e.y + 0.86, z: e.z + 0.5, vx: Math.cos(a) * v, vy: rnd(3, 3.7), vz: Math.sin(a) * v, g: 9.5, life: 0, max: 1.4, s0: 0.05, s1: 0.045, c: Math.random() < 0.4 ? [0.85, 0.94, 1] : [0.45, 0.68, 0.95], a: 0.85, floor: e.y + 0.42 }); }
       else if (e.id === BID.fireplace) smokeAt(e.x + 0.5, topOf(G.w, e.x, e.z) + 0.05, e.z + 0.5, 1);
-      else smokeAt(e.x + 0.5, e.y + 1.02, e.z + 0.5, 0.55);
+      else smokeAt(e.x + 0.5, e.y + (e.id === BID.firepit ? 0.7 : 1.02), e.z + 0.5, e.id === BID.stove || e.id === BID.grill ? 0.55 : 0.9);
     }
   }
 }
@@ -132,13 +152,15 @@ function emitStep(dt) {
 function lifeTick(dt, t) {
   const w = G.w, who = CAM.mode === 'walk' ? CAM.p : null, live = !eco();
   w.petsOff = ST.pets === false;
-  let mv = entsStep(w, dt, who, { pets: live && !w.petsOff });
+  w.folkOff = ST.folk === false;
+  const h = ST.tod;
+  let mv = entsStep(w, dt, who, { pets: live && !w.petsOff, folk: live && !w.folkOff, night: h >= 20.8 || h < 6.3, rain: WX.rain > 0.5 });
   if (LIFE.dots.length) { dotsStep(dt); mv = true; }
   if (!live) return mv;
-  lifeFind(t); emitStep(dt);
+  lifeFind(t); emitStep(dt); entsFx(dt);
   return true;
 }
-function lifeReset() { LIFE.dots.length = 0; LIFE.emit = []; LIFE.bugs = []; LIFE.fish = []; LIFE.flies = []; LIFE.emitAt = LIFE.findAt = 0; }
+function lifeReset() { LIFE.dots.length = 0; LIFE.emit = []; LIFE.bugs = []; LIFE.fish = []; LIFE.flies = []; LIFE.falls = []; LIFE.emitAt = LIFE.findAt = 0; }
 
 // ---------- рисунок: коробочки с поворотом ----------
 function lifeSetup() { const gl = R.gl; LIFE.buf = gl.createBuffer(); LIFE.dotBuf = gl.createBuffer(); LIFE.signTex.clear(); LIFE.signBuf = gl.createBuffer(); }
@@ -203,10 +225,81 @@ function cartMesh(out, e) {
   const p = cartPos(G.w, e), T = tAt(p.x, p.y, p.z, p.yaw), S = { a: 'cart_side' };
   e.tilt = lerp(e.tilt || 0, p.slope * Math.PI / 4, 0.25);
   T.rx = e.tilt; T.py = 0.1;
+  if (e.lead) part(out, T, [-0.05, 0.2, -0.64, 0.05, 0.27, -0.42], 'darkiron'); // сцепка
+  if (e.loco) { if (e.flip) { T.c = -T.c; T.s = -T.s; T.rx = -T.rx; } locoMesh(out, T); return; }
   for (const [x, z] of [[-0.36, -0.28], [0.3, -0.28], [-0.36, 0.28], [0.3, 0.28]]) part(out, T, [x, 0, z - 0.1, x + 0.06, 0.2, z + 0.1], 'darkiron');
   part(out, T, [-0.42, 0.12, -0.48, 0.42, 0.2, 0.48], { a: 'cart_side', t: 'cart_in' });
   part(out, T, [-0.42, 0.2, -0.48, -0.35, 0.66, 0.48], S); part(out, T, [0.35, 0.2, -0.48, 0.42, 0.66, 0.48], S);
   part(out, T, [-0.35, 0.2, -0.48, 0.35, 0.66, -0.41], S); part(out, T, [-0.35, 0.2, 0.41, 0.35, 0.66, 0.48], S);
+}
+// паровозик: труба впереди, будка сзади; кузов смотрит вперёд (−z), а если едет задом — flip
+function locoMesh(out, T) {
+  const P = (b, t) => part(out, T, b, t), K = 'darkiron';
+  for (const [x, z] of [[-0.42, -0.3], [0.34, -0.3], [-0.42, 0.02], [0.34, 0.02], [-0.42, 0.33], [0.34, 0.33]]) P([x, 0, z - 0.11, x + 0.08, 0.24, z + 0.11], K);
+  P([-0.38, 0.16, -0.5, 0.38, 0.28, 0.5], K); P([-0.32, 0.06, -0.58, 0.32, 0.2, -0.48], 'boards_red');
+  P([-0.25, 0.28, -0.46, 0.25, 0.74, 0.12], { f: 'loco_front', a: 'wool_green' }); P([-0.27, 0.3, -0.26, 0.27, 0.76, -0.2], 'gold'); P([-0.27, 0.3, -0.02, 0.27, 0.76, 0.04], 'gold');
+  P([-0.08, 0.74, -0.38, 0.08, 1.02, -0.22], K); P([-0.12, 1.02, -0.42, 0.12, 1.1, -0.18], 'gold'); P([-0.07, 0.74, -0.08, 0.07, 0.86, 0.06], 'gold');
+  P([-0.38, 0.28, 0.12, 0.38, 0.62, 0.48], 'boards_red'); for (const [x, z] of [[-0.38, 0.12], [0.31, 0.12], [-0.38, 0.41], [0.31, 0.41]]) P([x, 0.62, z, x + 0.07, 1.14, z + 0.07], 'boards_red');
+  P([-0.45, 1.14, 0.04, 0.45, 1.21, 0.56], K);
+}
+const BOAT_T = [['planks_oak', 'planks_spruce'], ['boards_red', 'planks_birch'], ['wool_lightblue', 'planks_birch'], ['planks_birch', 'planks_oak']];
+function boatMesh(out, e, t) {
+  const sp = e.sp || 0, T = tAt(e.x, e.y + 0.88 + Math.sin(t * 1.5 + e.x) * 0.02, e.z, e.yaw), [A, B] = BOAT_T[(e.v | 0) % 4], P = (b, k, rx, py, pz) => part(out, T, b, k, rx, py, pz);
+  T.rx = -Math.min(0.06, sp * 0.012); T.py = 0;
+  P([-0.36, -0.12, -0.66, 0.36, 0.07, 0.7], B);
+  P([-0.45, -0.06, -0.62, -0.36, 0.32, 0.7], A); P([0.36, -0.06, -0.62, 0.45, 0.32, 0.7], A);
+  P([-0.36, -0.06, 0.62, 0.36, 0.32, 0.72], A); P([-0.36, -0.06, -0.74, 0.36, 0.34, -0.6], A); P([-0.24, -0.02, -0.88, 0.24, 0.37, -0.74], A); P([-0.1, 0.04, -1.0, 0.1, 0.4, -0.88], A);
+  P([-0.36, 0.15, 0.06, 0.36, 0.21, 0.32], B); P([-0.36, 0.15, -0.42, 0.36, 0.21, -0.24], B);
+  const row = sp > 0.3 ? Math.sin(e.anim * 4.2) * 0.42 : 0.18;
+  for (const x of [-0.53, 0.47]) { P([x, 0.31, -0.62, x + 0.06, 0.36, 0.55], 'planks_dark', row, 0.33, 0); P([x - 0.03, 0.29, -0.86, x + 0.09, 0.4, -0.56], A, row, 0.33, 0); }
+}
+// ---------- жители ----------
+// наряды: [верх, низ, волосы, кожа, шляпа]
+const LOOK = {
+  man: [['wool_green', 'jeans', 'wool_brown', 'a'], ['wool_red', 'wool_gray', 'wool_black', 'b'], ['wool_lightblue', 'jeans', 'wool_yellow', 'a', 'hay_side'], ['wool_orange', 'wool_brown', 'wool_lightgray', 'a'], ['wool_white', 'wool_blue', 'wool_black', 'c'], ['wool_purple', 'wool_gray', 'wool_brown', 'b', 'wool_black']],
+  woman: [['wool_magenta', 'wool_magenta', 'wool_black', 'b'], ['wool_lightblue', 'wool_white', 'wool_yellow', 'a'], ['wool_green', 'wool_lime', 'wool_orange', 'a'], ['wool_red', 'wool_red', 'wool_brown', 'a', 'hay_side'], ['wool_yellow', 'wool_orange', 'wool_black', 'c'], ['wool_white', 'wool_purple', 'wool_lightgray', 'b']],
+  kid: [['wool_yellow', 'wool_blue', 'wool_orange', 'a'], ['wool_red', 'jeans', 'wool_brown', 'a'], ['wool_lime', 'wool_brown', 'wool_yellow', 'b'], ['wool_pink', 'wool_magenta', 'wool_black', 'a'], ['wool_cyan', 'wool_gray', 'wool_black', 'c'], ['wool_white', 'jeans', 'wool_red', 'a', 'wool_red']],
+};
+function folkMesh(out, e) {
+  const P0 = FOLK[e.k], K = P0.k, [top, low, hair, sk, hat] = LOOK[e.k][(e.v | 0) % FOLK_LOOKS], skin = 'skin_' + sk, dress = e.k === 'woman' || (e.k === 'kid' && e.nm % 2 === 1);
+  const T = tAt(e.x, e.y, e.z, e.yaw), sit = e.st === 'sit', lie = e.st === 'sleep', mv = e.walk > 0 && !sit && !lie, sw = mv ? Math.sin(e.anim * 7.5) * 0.62 : 0, br = Math.sin(e.anim * 1.6) * 0.012;
+  if (sit) T.y -= 0.64 * K;
+  if (lie) { T.y += 0.13; T.rx = Math.PI / 2; T.py = 0; }
+  const P = (b, t, rx, py, pz) => part(out, T, b.map((v) => v * K), t, rx, (py || 0) * K, (pz || 0) * K), kk = e.k === 'kid' ? 1.18 : 1, hd = (b, t) => { const c = 1.28; P([b[0] * kk, c + (b[1] - c) * kk, b[2] * kk, b[3] * kk, c + (b[4] - c) * kk, b[5] * kk], t, nod, 1.3, 0); };
+  const nod = lie ? 0 : e.talk > 0 ? Math.sin(e.anim * 4) * 0.07 : 0;
+  // ноги: сидя — вперёд и вниз
+  for (const [x, s] of [[-0.18, sw], [0.02, -sw]]) {
+    const leg = dress ? skin : low;
+    if (sit) { P([x, 0.58, -0.44, x + 0.16, 0.74, 0.09], dress ? low : leg); P([x, 0.1, -0.44, x + 0.16, 0.58, -0.28], leg); P([x - 0.01, 0.04, -0.52, x + 0.17, 0.12, -0.26], 'planks_dark'); }
+    else { P([x, 0.07, -0.08, x + 0.16, 0.74, 0.08], leg, s, 0.74, 0); P([x - 0.01, 0, -0.14, x + 0.17, 0.09, 0.09], 'planks_dark', s, 0.74, 0); }
+  }
+  if (dress && !sit) P([-0.25, 0.36, -0.18, 0.25, 0.78, 0.18], low);
+  P([-0.21, 0.7, -0.12, 0.21, 1.28 + br, 0.12], top);
+  const wave = e.hi > 0 && !lie, arm = (x, a) => { P([x, 0.92, -0.07, x + 0.12, 1.26, 0.07], top, a, 1.2, 0); P([x + 0.01, 0.66, -0.06, x + 0.11, 0.92, 0.06], skin, a, 1.2, 0); };
+  arm(-0.33, sit ? 0.55 : e.talk > 0 ? 0.5 + Math.sin(e.anim * 5) * 0.3 : -sw * 0.9); arm(0.21, wave ? 2.75 + Math.sin(e.anim * 11) * 0.3 : sit ? 0.55 : sw * 0.9);
+  hd([-0.19, 1.28, -0.19, 0.19, 1.67, 0.19], { f: 'face_' + sk, a: skin });
+  if (lie) { // глаза закрыты, сверху одеяло
+    hd([-0.15, 1.43, -0.2, 0.15, 1.53, -0.18], skin); for (const x of [-0.12, 0.04]) hd([x, 1.45, -0.206, x + 0.08, 1.462, -0.19], 'wool_brown');
+    const q = e.bed && BL[getId(G.w, e.bed[0], e.bed[1], e.bed[2])]; if (q && q.wool) P([-0.36 / K, -0.03, -0.17, 0.36 / K, 1.02, 0.1], q.wool);
+  }
+  hd([-0.205, 1.58, -0.2, 0.205, 1.74, 0.205], hair); hd([-0.205, 1.36, 0.09, 0.205, 1.6, 0.21], hair);
+  if (dress) hd([-0.2, 1.04, 0.12, 0.2, 1.6, 0.225], hair); else if (e.k === 'man' && e.nm % 3 === 0) hd([-0.17, 1.24, -0.215, 0.17, 1.38, -0.17], hair);
+  if (hat) { hd([-0.32, 1.66, -0.32, 0.32, 1.71, 0.32], hat); hd([-0.17, 1.71, -0.17, 0.17, 1.86, 0.17], hat); }
+}
+// дым паровоза, след лодки, сон
+function entsFx(dt) {
+  for (const e of G.w.ents) {
+    if (e.k === 'cart' && e.loco) {
+      const f = trainOf(e); if (!f.on || f.wait > 0 || (ST.ride && ST.ride.e === e)) continue; // едете в паровозике сами — дым не закрывает вид
+      e.puff = (e.puff || 0) + dt * 4.5; if (e.puff < 1) continue; e.puff = 0;
+      const p = cartPos(G.w, e), s = e.flip ? -1 : 1; smokeAt(p.x - Math.sin(p.yaw) * 0.3 * s, p.y + 1.15, p.z - Math.cos(p.yaw) * 0.3 * s, 0.7);
+    } else if (e.k === 'boat' && e.sp > 0.8) {
+      e.puff = (e.puff || 0) + dt * e.sp * 5; while (e.puff > 1) { e.puff--; const q = rnd(-0.4, 0.4), s = Math.sin(e.yaw), c = Math.cos(e.yaw); dot({ x: e.x + s * 0.8 + c * q, y: e.y + 0.9, z: e.z + c * 0.8 - s * q, vx: rnd(-0.2, 0.2), vy: rnd(0.2, 0.7), vz: rnd(-0.2, 0.2), g: 2.5, life: 0, max: 0.8, s0: 0.05, s1: 0.1, c: [0.9, 0.96, 1], a: 0.7 }); }
+    } else if (e.st === 'sleep' && !G.w.folkOff) {
+      e.puff = (e.puff || 0) + dt / 2.6; if (e.puff < 1) continue; e.puff = 0;
+      const d = DIRS[e.bf ^ 1], h = FOLK[e.k].h; glyphDot('zzz', e.x + d[0] * h, e.y + 0.55, e.z + d[2] * h, [0.75, 0.88, 1], CAM.mode === 'orbit' ? 0.03 : 0.022);
+    }
+  }
 }
 function smallLife(out, t) {
   // бабочки: две створки крыльев над цветком
@@ -238,6 +331,8 @@ function lifeSolid(cam, opt) {
   for (const e of w.ents) {
     if (isPet(e)) { if (!w.petsOff && Math.hypot(e.x - cam.pos[0], e.z - cam.pos[2]) < cam.fogFar) petMesh(out, e); }
     else if (e.k === 'cart') cartMesh(out, e);
+    else if (e.k === 'boat') boatMesh(out, e, eco() ? 0 : opt.time);
+    else if (isFolk(e)) { if (!w.folkOff && Math.hypot(e.x - cam.pos[0], e.z - cam.pos[2]) < cam.fogFar) folkMesh(out, e); }
     else if (e.k === 'lift') for (const [x, z] of e.cells) { const T = tAt(x + 0.5, e.y, z + 0.5, 0); T.sky = Math.max(T.sky, 0.3); part(out, T, [-0.5, 0, -0.5, 0.5, 3 / 16, 0.5], { a: 'iron', t: 'lift_top' }); }
   }
   if (!eco()) smallLife(out, opt.time);
@@ -365,5 +460,7 @@ G.onFx = (k, x, y, z, m) => {
   if (k === 'note') { playNote(noteOf(m), noteVoice(getId(G.w, x, y - 1, z)), CAM.mode === 'orbit' ? 0 : d); glyphDot('note', x + 0.5, y + 1.25, z + 0.5, [0.35, 0.75, 1], CAM.mode === 'orbit' ? 0.08 : 0.05); }
   else if (k === 'firework') { sfx('launch', null, d); fireworkAt(x, y, z); }
   else if (k === 'lift') sfx('lift', null, d);
+  else if (k === 'door') { if (d < 26) sfx(m ? 'door_open' : 'door_close', null, d + 6); }
+  else if (k === 'music') musicStart(x, y, z, true);
   need();
 };

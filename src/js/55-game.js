@@ -14,8 +14,8 @@ const DEFAULT_HOTBAR = ['planks_oak', 'cobble', 'bricks', 'glass', 'log_oak', 'r
 const ST = {
   tool: 'place', slot: 0, hotbar: DEFAULT_HOTBAR.map((k) => BID[k]),
   tod: 10, timeGo: true, todAnim: null, wx: 'auto', // час, идёт ли время само, погода (21-sky.js, 52-life.js)
-  pets: true, nature: true, eco: false, sound: true,
-  ride: null,      // {kind: 'sit' | 'cart', …} — сидим на стуле или едем в вагонетке
+  pets: true, folk: true, nature: true, eco: false, sound: true,
+  ride: null,      // {kind: 'sit' | 'cart' | 'boat', …} — сидим на стуле, едем в вагонетке, плывём в лодке
   photo: null,     // фоторежим: {back: вид до него, spin: идёт облёт}
   need: true, sel: null, selUntil: 0, time: 0, last: 0,
   keys: new Set(), pad: { L: null, R: null }, jump: false, up: false, down: false,
@@ -58,7 +58,7 @@ function spawnNear(tx, tz) {
     const x = x0 + dx, z = z0 + dz;
     if (x < 1 || z < 1 || x > W - 2 || z > D - 2) continue;
     const y = surfaceY(w, x, z), id = getId(w, x, y, z);
-    if (id === BID.water || id === BID.leaves_oak || id === BID.leaves_birch || id === BID.log_oak || id === BID.log_birch) continue;
+    if (id === BID.water || /^(leaves|log)_/.test(BL[id].key) || BL[id].key === 'cactus') continue;
     return [x + 0.5, z + 0.5];
   }
   return [x0 + 0.5, z0 + 0.5];
@@ -140,6 +140,7 @@ function planAt(sx, sy, secondary) {
   if (usable(hit.id, hit, CAM.mode === 'walk') && !shift) return { kind: 'use', hit };
   const id = ST.hotbar[ST.slot];
   if (!id) return { kind: 'none' };
+  if (BL[id].item === 'boat') { const hw = hitAt(sx, sy, true).hit; return { kind: 'item', hit: hw, id, r: planItem(G.w, hw, 'boat', CAM.mode === 'walk' ? CAM.wyaw : CAM.yaw) }; }
   if (BL[id].item) return { kind: 'item', hit, id, r: planItem(G.w, hit, BL[id].item, CAM.mode === 'walk' ? CAM.wyaw : CAM.yaw) };
   return { kind: 'place', hit, id, r: planPlace(hit, id, cam.pos, player, ST.rot) };
 }
@@ -165,11 +166,14 @@ function doPlan(a) {
   if (!a) return '';
   if (a.kind === 'area') return areaTap(a.cell);
   if (a.kind === 'ent') { useEnt(a.e); return 'ent'; }
-  if (a.kind === 'entdel') { entEdit(a.e, false); if (ST.ride && ST.ride.e === a.e) standUp(); sfx('break', 'wool'); toast(a.e.k === 'cart' ? 'Вагонетка убрана' : PETS[a.e.k].name + ': пока-пока', 1200); need(); return 'ent'; }
+  if (a.kind === 'entdel') { entEdit(a.e, false); if (ST.ride && ST.ride.e === a.e) standUp(); sfx('break', 'wool'); toast(a.e.k === 'cart' ? (a.e.loco ? 'Паровозик убран' : 'Вагонетка убрана') : a.e.k === 'boat' ? 'Лодка убрана' : (isFolk(a.e) ? folkName(a.e) : PETS[a.e.k].name) + ': пока-пока', 1200); need(); return 'ent'; }
   if (a.kind === 'item') {
     if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
     entEdit(a.r.ent, true); rememberBlock(a.id);
-    if (a.id === BID.cart) { sfx('place', 'metal'); tip('cart'); } else { sfx(BL[a.id].item); tip('pet'); }
+    const it = BL[a.id].item;
+    if (it === 'cart' || it === 'loco') { sfx('place', 'metal'); if (trainCars(a.r.ent).length > 1) { sfx('couple'); tip('train'); } else tip('cart'); }
+    else if (it === 'boat') { sfx('splash'); tip('boat'); }
+    else if (FOLK[it]) { sfx('hello', it); toast(folkName(a.r.ent) + ' теперь живёт здесь', 1600); tip('folk'); } else { sfx(it); tip('pet'); }
     need();
     return 'ent';
   }
@@ -222,7 +226,6 @@ const cnt5 = (n, a, b, c) => n + ' ' + plural(n, a, b, c);
 const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c);
 
 // ---------- сесть, поехать, поспать, погладить ----------
-const yawOf = (f) => [-Math.PI / 2, Math.PI / 2, 0, 0, Math.PI, 0][f];
 function sitAt(x, y, z) {
   const id = getId(G.w, x, y, z), f = getMeta(G.w, x, y, z) & FMASK, h = SEAT[BL[id].key] / 16, d = DIRS[f] || DIRS[4];
   Object.assign(CAM.p, { x: x + 0.5 + d[0] * 0.05, y: y + h - 0.45, z: z + 0.5 + d[2] * 0.05, vx: 0, vy: 0, vz: 0, fly: false });
@@ -235,12 +238,24 @@ function rideCart(e) {
   const q = cartPos(G.w, e);
   ST.ride = { kind: 'cart', e, yaw: q.yaw, eye: 1.28 };
   CAM.wyaw = q.yaw; CAM.wpitch = -0.12; CAM.p.fly = false;
-  e.on = true;
+  trainOf(e).on = true; if (trainCars(e).some((c) => c.loco)) setTimeout(() => sfx('whistle'), 250);
+  sfx('sit'); uiMode(); need();
+}
+function rideBoat(e) {
+  if (CAM.mode !== 'walk') setMode('walk');
+  ST.ride = { kind: 'boat', e, eye: 1.02 };
+  CAM.wyaw = e.yaw; CAM.wpitch = -0.1; CAM.p.fly = false;
   sfx('sit'); uiMode(); need();
 }
 function standUp(quiet) {
   const r = ST.ride; if (!r) return;
   ST.ride = null;
+  if (r.kind === 'boat') { // на берег, если он рядом, иначе — в воду у борта
+    const s = boatShore(G.w, r.e), p = CAM.p;
+    if (s) Object.assign(p, { x: s[0], y: s[1] + 0.02, z: s[2] }); else Object.assign(p, { x: r.e.x + Math.cos(r.e.yaw) * 0.9, y: r.e.y + 0.2, z: r.e.z - Math.sin(r.e.yaw) * 0.9 });
+    p.x = clamp(p.x, 0.4, W - 0.4); p.z = clamp(p.z, 0.4, D - 0.4); p.vx = p.vy = p.vz = 0;
+    if (!quiet) { sfx(s ? 'tick' : 'splash'); uiMode(); } need(); return;
+  }
   const p = CAM.p, x = r.kind === 'sit' ? r.x + 0.5 : p.x, z = r.kind === 'sit' ? r.z + 0.5 : p.z, y0 = r.kind === 'sit' ? r.y : Math.floor(p.y + 0.3);
   // встать рядом, где свободно
   const f = [-Math.sin(CAM.wyaw), -Math.cos(CAM.wyaw)];
@@ -268,8 +283,18 @@ async function sleepNow() {
   setTimeout(() => { v.hidden = true; sleeping = false; }, 900);
   sfx('morning'); toast('Доброе утро!', 1800);
 }
+// поезд тронулся: свисток, если есть паровозик
+function trainGo(e) { sfx(trainCars(e).some((c) => c.loco) ? 'whistle' : 'cart'); }
 function useEnt(e) {
-  if (e.k === 'cart') { ctxShow('cart', { e }); if (!e.on && CAM.mode === 'orbit') { e.on = true; sfx('cart'); } uiCtx(); return; }
+  if (e.k === 'cart') { const f = trainOf(e); ctxShow('cart', { e }); if (!f.on && CAM.mode === 'orbit') { f.on = true; trainGo(e); } uiCtx(); return; }
+  if (e.k === 'boat') { ctxShow('boat', { e }); return; }
+  if (isFolk(e)) {
+    const c = camNow().pos;
+    e.hi = e.st === 'sleep' ? 0 : 2.4; e.face = Math.atan2(-(c[0] - e.x), -(c[2] - e.z));
+    if (e.st !== 'sleep') sfx('hello', e.k);
+    ctxShow('folk', { e, say: folkSays(e, { night: ST.tod >= 20.8 || ST.tod < 6.3, rain: WX.rain > 0.5, snow: WX.snow > 0.5, tod: ST.tod }) });
+    need(); return;
+  }
   e.pet = 1.3;
   sfx(e.k);
   for (let k = 0; k < 3; k++) setTimeout(() => glyphDot('heart', e.x + rnd(-0.2, 0.2), e.y + PETS[e.k].h + 0.15, e.z + rnd(-0.2, 0.2), [1, 0.32, 0.42], CAM.mode === 'orbit' ? 0.055 : 0.03), k * 160);
@@ -282,6 +307,7 @@ G.onUse = (k, x, y, z) => {
   else if (k === 'sleep') sleepNow();
   else if (k === 'sign') showSign(x, y, z);
   else if (k === 'piano') showPiano();
+  else if (k === 'musicbox') musicTap(x, y, z);
   else if (k === 'nolift') toast('Лифту некуда ехать: нужна шахта и второй этаж', 2600);
   else ctxShow(k, { x, y, z });
 };
@@ -506,7 +532,7 @@ function sameTarget(L, sx, sy) {
   if (raycastGhost(cam.pos, d, reach, hit ? hit.t : undefined)) return false;
   return !!hit && L.cells.has(idx(hit.x, hit.y, hit.z));
 }
-const ONCE = new Set(['note', 'firework', 'lift', 'timer', 'logic', 'sign', 'piano'].map((k) => BID[k]));
+const ONCE = new Set(['note', 'firework', 'lift', 'timer', 'logic', 'sign', 'piano', 'musicbox', 'rail_switch'].map((k) => BID[k]));
 const DBL_MS = 320, DBL_PX = 28;
 function pan(dx, dy) {
   const k = CAM.dist * 0.0016 * (R.cv ? 900 / Math.max(500, R.cv.clientHeight) : 1);
@@ -676,8 +702,13 @@ function frame(t) {
       if (Math.abs(d) > Math.PI / 2) d -= Math.sign(d) * Math.PI; // вагонетка пошла назад — смотрим, куда смотрели
       CAM.wyaw += d; r.yaw = q.yaw;
       P0.x = q.x; P0.y = q.y; P0.z = q.z;
-      if (r.e.on) { draw = true; r.snd = (r.snd || 0) + dt; if (r.snd > 0.34 && !(r.e.wait > 0)) { r.snd = 0; sfx('rail'); } }
+      const F = trainOf(r.e);
+      if (F.on) { draw = true; r.snd = (r.snd || 0) + dt; if (r.snd > 0.34 && !(F.wait > 0)) { r.snd = 0; sfx('rail'); } }
       if (inp.jump || inp.up || !G.w.ents.includes(r.e)) standUp();
+    } else if (r.kind === 'boat') {
+      const e = r.e; e.inp = { mx: inp.mx, mz: inp.mz }; P0.x = e.x; P0.z = e.z; P0.y = e.y + 0.78 + Math.sin(ST.time * 1.5 + e.x) * 0.02; draw = true;
+      if (e.sp > 0.8) { r.snd = (r.snd || 0) + dt; if (r.snd > 1.45) { r.snd = 0; sfx('paddle'); } }
+      if (inp.jump || inp.up || !G.w.ents.includes(e)) standUp();
     } else if (inp.jump || inp.up || Math.hypot(inp.mx, inp.mz) > 0.5 || getId(G.w, r.x, r.y, r.z) !== r.id) standUp();
   } else if (walk) {
     const inp = walkInput();
@@ -695,6 +726,7 @@ function frame(t) {
   if (tickTimers(now())) draw = true;
   if (skyTick(dt)) draw = true;
   if (tickAuto(now())) draw = true;
+  if (musicTick()) draw = true;
   if (typeof ambTick === 'function') ambTick(t);
   const cam = camNow();
   if (glRemesh(cam.pos, 7)) draw = true;

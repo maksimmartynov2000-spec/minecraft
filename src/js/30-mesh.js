@@ -252,7 +252,13 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       const out = [];
       if (!straight || above) out.push(B([4, 0, 4, 12, 16, 12]));
       const arm = { 0: [8, 0, 5, 16, 14, 11], 1: [0, 0, 5, 8, 14, 11], 4: [5, 0, 8, 11, 14, 16], 5: [5, 0, 0, 11, 14, 8] };
-      for (const g of ls) out.push(B(arm[g]));
+      for (const g of ls) {
+        if (!b.bal) { out.push(B(arm[g])); continue; }
+        // балюстрада: низ, перила и две точёные балясины
+        const a = arm[g], ax = g < 2 ? 0 : 2, near = [8, 0, 8, 0, 8, 0][g], bx = (lo, hi, y0, y1, h) => { const q = [8 - h, y0, 8 - h, 8 + h, y1, 8 + h]; q[ax] = lo; q[ax + 3] = hi; return B(q); };
+        out.push(B([a[0], 0, a[2], a[3], 2, a[5]]), B([a[0], 13, a[2], a[3], 16, a[5]]));
+        for (const c of [near + 2, near + 5.4]) out.push(bx(c - 0.8, c + 0.8, 2, 13, 0.8), bx(c - 1.4, c + 1.4, 4, 8, 1.4));
+      }
       return out;
     }
     case 'column': {
@@ -382,6 +388,12 @@ function railOf(w, x, y, z) {
   }
   if (ups.length) return { a: ups[0] ^ 1, b: ups[0], up: ups[0] };
   const m = hface(getMeta(w, x, y, z));
+  // стрелка: рельсы с трёх (или четырёх) сторон. stem — общий конец, fwd — прямо, side — вбок; ON — путь вбок
+  if (con.length >= 3 && getId(w, x, y, z) === BID.rail_switch) {
+    const lone = con.length === 3 ? con.find((f) => !con.includes(f ^ 1)) : con.find((f) => f >> 1 !== m >> 1), ax = con.filter((f) => f >> 1 !== lone >> 1);
+    const stem = ax.includes(m) ? m : ax[0];
+    return { a: stem, b: getMeta(w, x, y, z) & ON ? lone : stem ^ 1, up: -1, stem, fwd: stem ^ 1, side: lone };
+  }
   if (con.length >= 2) {
     const pr = [[0, 1], [4, 5]].filter(([p, q]) => con.includes(p) && con.includes(q));
     if (pr.length) { const p = pr.find((q) => q.includes(m)) || pr[0]; return { a: p[0], b: p[1], up: -1 }; }
@@ -391,7 +403,18 @@ function railOf(w, x, y, z) {
   return { a: g, b: g ^ 1, up: -1 };
 }
 function railMesh(out, w, x, y, z, id, l) {
-  const r = railOf(w, x, y, z), straight = (r.a ^ 1) === r.b;
+  const r = railOf(w, x, y, z);
+  if (r.stem !== undefined) { // стрелка: оба пути, рабочий — сверху; фонарик у бокового пути: зелёный — прямо, рыжий — вбок
+    const on = r.b === r.side, at = [0.5 + DIRS[r.side][0] * 0.36 + DIRS[r.stem][0] * 0.4, 0.5 + DIRS[r.side][2] * 0.36 + DIRS[r.stem][2] * 0.4];
+    railQuad(out, x, y, z, r.a, on ? r.fwd : r.side, -1, BID.rail, l, 0.035); railQuad(out, x, y, z, r.a, r.b, -1, BID.rail, l, 0.085);
+    const X = at[0] * 16, Z = at[1] * 16;
+    boxMesh(out, x, y, z, [X - 1, 0, Z - 1, X + 1, 4, Z + 1], () => TILE.darkiron, l); boxMesh(out, x, y, z, [X - 1.4, 4, Z - 1.4, X + 1.4, 6.8, Z + 1.4], () => (on ? TILE.tip_on : TILE.wool_lime), l);
+    return;
+  }
+  railQuad(out, x, y, z, r.a, r.b, r.up, id, l, 0.0625);
+}
+function railQuad(out, x, y, z, a, b, up, id, l, y0) {
+  const r = { a, b, up }, straight = (a ^ 1) === b;
   let n = 0, tile = TILE[BL[id].tex.side];
   if (straight) n = r.a < 2 ? 1 : 0;
   else { tile = TILE.rail_curve; while (n < 4) { const p = rotFace(4, n), q = rotFace(0, n); if ((p === r.a && q === r.b) || (p === r.b && q === r.a)) break; n++; } }
@@ -402,7 +425,7 @@ function railMesh(out, w, x, y, z, id, l) {
     let cx = px - 0.5, cz = pz - 0.5; // обратный поворот точки к «образцовой» плитке
     for (let k = 0; k < n % 4; k++) { const t = cx; cx = cz; cz = -t; }
     const [tu, tv] = tileUV(tile, clamp(cx + 0.5, 0, 1), clamp(cz + 0.5, 0, 1));
-    return [x + px, y + 0.0625 + h, z + pz, tu, tv, sky, blk, -1];
+    return [x + px, y + y0 + h, z + pz, tu, tv, sky, blk, -1];
   };
   const p = [pt(0, 1), pt(1, 1), pt(1, 0), pt(0, 0)];
   out.quad(p, false);
@@ -416,7 +439,7 @@ function modelBoxes(b, f, on) {
     for (const k of ['f', 't', 'b']) if (!(k in o)) o[k] = o.s;
     return { box: m.slice(0, 6), o };
   });
-  return b._mt.map((m) => {
+  return b._mt.filter((m) => !(m.cross && on && b.modelOn && b.modelOn[m.name] === 'void')).map((m) => {
     if (m.cross) return { cross: rotBox(m.cross, f), tile: one(m.name) };
     const n = (k) => (m.o[k] ? TILE[(on && b.modelOn && b.modelOn[m.o[k]]) || m.o[k]] : -1);
     const ts = n('s'), tf = n('f'), tt = n('t'), tb = n('b');

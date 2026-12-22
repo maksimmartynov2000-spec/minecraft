@@ -19,6 +19,8 @@ if (PART.length < 2 && !ONLY) {
 const { load } = require('./load.js');
 const K = load();
 let fails = 0, n = 0, secN = 0;
+// массивы совпадают (номера блоков — по два байта)
+const same = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 const ok = (c, what) => { n++; if (!c) { fails++; console.log('  ✗ ' + what); } };
 const [PK, PN] = PART.length === 2 ? PART : [1, 1];
 // раздел проверок: all — делится между частями сам (внутри, по mine(i)), остальные достаются частям по очереди
@@ -48,9 +50,9 @@ if (sec('Упаковка мира')) {
   }
   const w = K.genWorld('island', 777);
   const w2 = K.unpackWorld(K.packWorld(w), 'island', 777);
-  ok(Buffer.compare(Buffer.from(w.id), Buffer.from(w2.id)) === 0 && Buffer.compare(Buffer.from(w.meta), Buffer.from(w2.meta)) === 0, 'мир туда-обратно');
+  ok(same(w.id, w2.id) && same(w.meta, w2.meta), 'мир туда-обратно');
   const w3 = K.genWorld('island', 777);
-  ok(Buffer.compare(Buffer.from(w.id), Buffer.from(w3.id)) === 0, 'мир по одному зерну одинаковый');
+  ok(same(w.id, w3.id), 'мир по одному зерну одинаковый');
   let bad = false; try { K.unpackWorld(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), 'flat', 1); } catch (e) { bad = true; }
   ok(bad, 'чужие байты не читаются');
   let cut = false; const p = K.packWorld(w); try { K.unpackWorld(p.subarray(0, p.length - 3), 'island', 1); } catch (e) { cut = true; }
@@ -154,9 +156,9 @@ if (sec('Ток: рычаг, провод, лампы, кнопка, плита,
   ok(K.getId(w, 50, T + 1, 50) === 0, 'рычаг упал вместе с опорой');
   K.undo(); ok(K.getId(w, 50, T + 1, 50) === K.BID.lever && K.getId(w, 50, T, 50) === K.BID.stone, 'отмена вернула и опору, и рычаг');
   K.undo(); K.undo();
-  ok(Buffer.compare(Buffer.from(before), Buffer.from(w.id)) === 0 && Buffer.compare(Buffer.from(beforeM), Buffer.from(w.meta)) === 0, 'три отмены — мир как был');
+  ok(same(before, w.id) && same(beforeM, w.meta), 'три отмены — мир как был');
   K.redo(); ok(K.getId(w, 50, T, 50) === K.BID.stone, 'повтор');
-  const lc = w.light.slice(); K.relightAll(w); ok(Buffer.compare(Buffer.from(lc), Buffer.from(w.light)) === 0, 'после всех правок свет верный');
+  const lc = w.light.slice(); K.relightAll(w); ok(same(lc, w.light), 'после всех правок свет верный');
 }
 
 if (sec('Правила установки')) {
@@ -279,7 +281,7 @@ if (sec('Формы версии 2: ступеньки, полублоки, за
   }
   ok(!bad, 'каждый блок рисуется ' + bad);
   ok(K.BL.filter((b) => !b.hidden).length >= 150, 'блоков в палитре не меньше 150 (' + K.BL.filter((b) => !b.hidden).length + ')');
-  ok(K.NBLOCKS <= 255, 'номера блоков помещаются в байт (' + K.NBLOCKS + ')');
+  ok(K.NBLOCKS <= 4096 && K.BID.stairs_planks_oak < 250, 'номеров хватает, старые — на своих местах (' + K.NBLOCKS + ')');
   // ступеньки смотрят на игрока, ↻ поворачивает
   const hit = (x, y, z, face, fy) => ({ x, y, z, id: K.getId(w, x, y, z), meta: K.getMeta(w, x, y, z), face, fy: fy === undefined ? 0.3 : fy });
   const st = B.stairs_planks_oak;
@@ -427,7 +429,7 @@ if (sec('Версия 3: справочник, механизмы заготов
   ok(w.size === 160 && w.id.length === 160 * 64 * 160, 'большой мир 160 × 160 × 64');
   const bytes = K.packWorld(w);
   const w2 = K.unpackWorld(bytes, 'island', 9, 160);
-  ok(Buffer.compare(Buffer.from(w.id), Buffer.from(w2.id)) === 0 && Buffer.compare(Buffer.from(w.meta), Buffer.from(w2.meta)) === 0, 'большой мир: упаковка туда-обратно (' + Math.round(bytes.length / 1024) + ' КБ, ' + (Date.now() - t0) + ' мс)');
+  ok(same(w.id, w2.id) && same(w.meta, w2.meta), 'большой мир: упаковка туда-обратно (' + Math.round(bytes.length / 1024) + ' КБ, ' + (Date.now() - t0) + ' мс)');
   const wf = K.genWorld('flat', 3, 160); K.relightAll(wf); K.G.w = wf; K.G.undo.length = 0;
   K.bpStart('castle'); K.bpAt(140, K.FLAT_TOP, 140); K.G.bp.placed = true; K.bpRefresh();
   const o = K.G.bp.o;
@@ -539,7 +541,7 @@ const put5 = (id, x = 40, z = 40, rot = 0, mir = false) => {
   const r = K.bpBuild(), o = K.G.bp.o; K.G.bp = null; K.bpRefresh(); return [w, o, r];
 };
 const onCount = (w, id) => { let c = 0; for (let i = 0; i < w.id.length; i++) if (w.id[i] === id && w.meta[i] & K.ON) c++; return c; };
-const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+
 const flat5 = () => { const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0; K.G.redo.length = 0; K.G.timers.clear(); K.G.bp = null; return w; };
 
 if (sec('Версия 5 (v5): достроить сразу — каждая заготовка, прямо и в зеркале; отмена возвращает мир', true)) for (const [di, def] of K.BLUEPRINTS.entries()) {
@@ -623,7 +625,7 @@ if (sec('Версия 5 (v5): вагонетка и животные')) {
   { const [w, o] = put5('coaster'), e = K.planItem(w, { x: o[0] + 1, y: o[1] + 1, z: o[2] + 1, face: 2, id: B.rail }, 'cart', 0).ent; w.ents.push(e); e.on = true; let my = 0; const xs = new Set(); for (let i = 0; i < 60 * 20; i++) { K.entsStep(w, 1 / 60, null, {}); my = Math.max(my, K.cartPos(w, e).y - o[1]); xs.add(e.x); } ok(my > 3.5 && xs.size > 14, 'горка: вагонетка поднимается и съезжает'); }
   {
     const w = K.genWorld('island', 7); K.relightAll(w); K.G.w = w; w.ents = K.petsPopulate(w, 48, 48);
-    ok(w.ents.length >= 6 && new Set(w.ents.map((e) => e.k)).size === 3, 'на острове живут кошка, куры и овцы (' + w.ents.length + ')');
+    ok(w.ents.length >= 6 && new Set(w.ents.map((e) => e.k)).size === 5 && w.ents.filter(K.isFolk).length === 2, 'на острове живут кошка, куры, овцы и двое жителей (' + w.ents.length + ')');
     const st = w.ents.map((e) => [e.x, e.z]); let bad = 0; for (let i = 0; i < 60 * 90; i++) { K.entsStep(w, 1 / 60, null, { pets: true }); if (i % 200 === 0) for (const e of w.ents) if (!e.n && K.standY(w, Math.floor(e.x), e.c[1], Math.floor(e.z)) === null) bad++; }
     ok(!bad, 'животные не проваливаются и не стоят в стенах'); ok(w.ents.filter((e, i) => Math.hypot(e.x - st[i][0], e.z - st[i][1]) > 0.5).length >= w.ents.length / 2, 'животные гуляют');
     const cat = w.ents.find((e) => e.k === 'cat'), k = w.ents.length; K.entsLoad(w, JSON.parse(JSON.stringify(K.entsSave(w)))); ok(w.ents.length === k, 'животные сохраняются с миром');
@@ -661,13 +663,113 @@ if (sec('Версия 5 (v5): повороты и зеркало блоков'))
   ok(K.BL.filter((b) => b && b.fam).length === 48 && K.FAMS.every((f) => K.BL.filter((b) => b.fam === f.id).length === 16), 'цвета: три семейства по 16');
 }
 
+// ---------- версия 6 ----------
+const on6 = (w, x, y, z, id) => ({ x, y, z, face: 2, id });
+const put6 = (w, x, y, z, it, yaw = Math.PI / 2) => { const r = K.planItem(w, on6(w, x, y, z, K.getId(w, x, y, z)), it, yaw); if (r.why) { ok(false, it + ': ' + r.why); return null; } K.entEdit(r.ent, true); return r.ent; };
+const run6 = (w, sec6, opt = {}, who = null, fn = null) => { for (let i = 0; i < 60 * sec6; i++) { K.entsStep(w, 1 / 60, who, opt); if (fn) fn(i / 60); } };
+
+if (sec('Версия 6 (v6): хранение — старые миры, большие номера, неизвестные блоки')) {
+  const w = K.genWorld('island', 777), n = w.id.length;
+  // «SHT1»: номер блока — один байт (так хранили версии 1–5)
+  const a = K.rleEncode(Uint8Array.from(w.id)), b = K.rleEncode(w.meta), old = new Uint8Array(8 + a.length + b.length);
+  ok(w.id.every((v) => v < 256), 'на острове — только прежние номера'); old.set([83, 72, 84, 49]); new DataView(old.buffer).setUint32(4, a.length, true); old.set(a, 8); old.set(b, 8 + a.length);
+  const o = K.unpackWorld(old, 'island', 777); ok(same(o.id, w.id) && same(o.meta, w.meta), 'мир прежнего формата читается один в один');
+  const big = K.BL.filter((q) => q && K.T_GRID[q.id] && q.id > 255); ok(big.length > 150, 'новых блоков — ' + big.length);
+  big.forEach((q, k) => { w.id[k * 3 + 60 * 96 * 96] = q.id; }); const p = K.packWorld(w), r = K.unpackWorld(p, 'island', 777); ok(same(r.id, w.id), 'номера больше 255 — туда и обратно');
+  w.id[5] = K.NBLOCKS + 7; w.id[6] = 256; ok(((q) => !q.id[5] && !q.id[6])(K.unpackWorld(K.packWorld(w), 'island', 777)), 'неизвестный блок и предмет — воздух, мир открывается');
+  let why = ''; const fut = p.slice(); fut[3] = 51; try { K.unpackWorld(fut, 'island', 1); } catch (e) { why = e.message; } ok(/обновите/.test(why), 'мир из будущей версии: ' + why);
+  let bad = 0; for (const k of [12, 40, p.length >> 1, p.length - 2]) { try { K.unpackWorld(p.subarray(0, k), 'island', 1); } catch (e) { bad++; } } ok(bad === 4, 'обрезанный мир не читается');
+  // свои заготовки: записи версии 5 (5 байт на ячейку) и новые
+  const cells = [[0, 0, 0, K.BID.stone, 0], [1, 0, 0, K.BID.stairs_planks_oak, 1], [0, 1, 0, K.BID.sign, 2, 'Привет']], u = new Uint8Array(15); cells.forEach((c, i) => u.set(c.slice(0, 5), i * 5));
+  ok(JSON.stringify(K.mineUnpack({ c: K.b64enc(u), t: { 2: 'Привет' } })) === JSON.stringify(cells), 'своя заготовка из версии 5 читается');
+  const nc = [[0, 0, 0, K.BID.timber, 0], [0, 1, 0, K.BID.musicbox, 4]]; ok(JSON.stringify(K.mineUnpack(K.minePack(nc))) === JSON.stringify(nc), 'и с новыми блоками тоже');
+}
+
+if (sec('Версия 6 (v6): новые миры', true)) {
+  const types = Object.keys(K.WORLD_TYPES).filter((t) => t !== 'flat'); let k = 0;
+  ok(Object.keys(K.WORLD_TYPES).length === 7, 'семь видов мира');
+  for (const type of types) for (const [seed, size] of [[11, 96], [2024, 96], [5, 160]]) {
+    if (!mine(k++)) continue;
+    const w = K.genWorld(type, seed, size), name = `${type} ${seed} (${size})`; ok(same(K.genWorld(type, seed, size).id, w.id), name + ': по одному зерну — один мир');
+    let loose = 0, first = '', solid = 0; const W = size;
+    for (let i = 0; i < w.id.length; i++) if (w.id[i]) { solid++; const x = i % W, z = Math.floor(i / W) % W, y = Math.floor(i / W / W); if (!K.canStay(w, x, y, z)) { loose++; first = first || K.BL[w.id[i]].key + ' ' + [x, y, z]; } }
+    ok(!loose, `${name}: ничего не висит без опоры (${loose} ${first})`); ok(solid > size * size * 8, name + ': земля есть');
+    const s = K.WORLD_TYPES[type].spawn ? K.WORLD_TYPES[type].spawn(w) : [size / 2 + 0.5, K.surfaceY(w, size / 2, size / 2) + 1, size / 2 + 0.5]; ok(s.every(Number.isFinite) && !K.T_SOLID[K.getId(w, Math.floor(s[0]), Math.floor(s[1]), Math.floor(s[2]))], name + ': на старте не в стене (' + s + ')');
+    const r = K.unpackWorld(K.packWorld(w), type, seed, size); ok(same(r.id, w.id) && r.type === type, name + ': упаковка туда-обратно');
+    const has = (...ks) => ks.every((q) => w.id.includes(K.BID[q]));
+    ok({ winter: () => has('grass_snow', 'ice', 'leaves_snow'), desert: () => has('sand', 'cactus', 'log_palm', 'water'), mount: () => has('stone', 'snow', 'water', 'leaves_spruce'), isles: () => has('sand', 'log_palm', 'water', 'coral_red'), caves: () => has('crystal_violet', 'crystal_blue', 'water'), island: () => has('grass', 'water', 'log_oak') }[type](), name + ': в мире есть то, что обещано');
+  }
+}
+
+if (sec('Версия 6 (v6): поезд, стрелка, лодка')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  { const w = flat5(), ring = []; for (let x = 20; x <= 30; x++) ring.push([x, T, 20, B.rail, 0], [x, T, 28, B.rail, 0]); for (let z = 21; z < 28; z++) ring.push([20, T, z, B.rail, 0], [30, T, z, B.rail, 0]); K.editCells(ring);
+    const a = put6(w, 24, T, 20, 'cart'); put6(w, 25, T, 20, 'cart'); put6(w, 26, T, 20, 'cart'); const l = put6(w, 23, T, 20, 'loco');
+    ok(K.trainCars(a).length === 4 && K.trainOf(a) === l, 'четыре вагона сцепились, впереди паровозик'); K.undo(); ok(w.ents.length === 3, 'вагон отменяется'); K.redo(); ok(w.ents.length === 4 && K.trainCars(w.ents[0]).length === 4, 'и возвращается в поезд');
+    const f = K.trainOf(w.ents[0]); f.on = true; let lo = 9, hi = 0, jump = 0, last = null; const seen = new Set();
+    run6(w, 40, {}, null, () => { const P = K.trainCars(f).map((e) => K.cartPos(w, e)); for (let k = 1; k < P.length; k++) { const d = dist(P[k], P[k - 1]); lo = Math.min(lo, d); hi = Math.max(hi, d); } if (last) P.forEach((p, k) => { jump = Math.max(jump, dist(p, last[k])); }); last = P; seen.add(f.x + ',' + f.z); });
+    ok(seen.size === ring.length, `поезд проехал всё кольцо (${seen.size} из ${ring.length})`); ok(lo > 0.65 && hi < 1.2, `вагоны не слипаются и не отстают (${lo.toFixed(2)}–${hi.toFixed(2)})`); ok(jump < 0.2, 'без рывков (' + jump.toFixed(2) + ')');
+    const was = K.trainCars(f).map((e) => K.cartPos(w, e)); K.entsLoad(w, JSON.parse(JSON.stringify(K.entsSave(w)))); const g = w.ents.find((e) => e.cars && e.cars.length), P2 = K.trainCars(g).map((e) => K.cartPos(w, e)); ok(P2.length === 4 && P2.every((p, i) => dist(p, was[i]) < 0.15), 'поезд сохраняется с миром');
+    const c = K.trainCut(w, K.trainCars(g)[2]); ok(K.trainCars(g).length === 2 && K.trainCars(c).length === 2, 'расцепить пополам');
+    const e = K.trainCars(c)[1]; K.editCells([[e.x, e.y, e.z, 0, 0]]); run6(w, 0.2); ok(w.ents.length >= 3 && w.ents.every((q) => K.trainCars(q).length <= 2), 'убрали рельс под вагоном — остальные целы');
+  }
+  { const w = flat5(), L = []; for (let x = 20; x <= 40; x++) L.push([x, T, 20, B.rail, 0]); K.editCells(L); for (const x of [24, 25, 26]) put6(w, x, T, 20, 'cart'); K.trainOf(w.ents[0]).on = true; let jump = 0, last = null, mn = 99, mx = 0;
+    run6(w, 30, {}, null, () => { const P = w.ents.map((e) => K.cartPos(w, e)); if (last) P.forEach((p, k) => { jump = Math.max(jump, dist(p, last[k])); }); last = P; for (const p of P) { mn = Math.min(mn, p.x); mx = Math.max(mx, p.x); } });
+    ok(mn < 21.5 && mx > 39.5 && mn >= 20 && mx <= 41 && jump < 0.2 && K.trainCars(w.ents[0]).length === 3, `тупик: поезд едет туда и обратно (${mn.toFixed(1)}–${mx.toFixed(1)}, рывок ${jump.toFixed(2)})`); }
+  { const w = flat5(), L = []; for (let x = 20; x <= 40; x++) if (x !== 30) L.push([x, T, 20, B.rail, 0]); for (let z = 21; z < 30; z++) L.push([30, T, z, B.rail, 0]); L.push([30, T, 20, B.rail_switch, 0]); K.editCells(L);
+    const flip = () => K.useBlock({ x: 30, y: T, z: 20, id: B.rail_switch, face: 2 });
+    // куда уезжает вагонетка, если пустить её к стрелке по пути side: 'x-', 'x+' или 'z+'
+    const go = (side) => { w.ents = []; const [x, z, to] = { 'x-': [25, 20, 0], 'x+': [35, 20, 1], 'z+': [30, 25, 5] }[side], e = K.planItem(w, on6(w, x, T, z, B.rail), 'cart', 0).ent; if (e.b !== to) K.cartTurn(e); w.ents.push(e); e.on = true; let out = '', was = false; run6(w, 3, {}, null, () => { if (e.x === 30 && e.z === 20) was = true; else if (was && !out) out = e.z > 20 ? 'z+' : e.x < 30 ? 'x-' : 'x+'; }); return out; };
+    const all = () => ['x-', 'x+', 'z+'].map(go), p0 = all(); flip(); const p1 = all(); flip(); const p2 = all();
+    const stem = p0.findIndex((q, i) => q !== p1[i]); ok(p0.join() === p2.join() && stem >= 0 && stem < 2 && [p0[stem], p1[stem]].sort().join() === (stem ? 'x-,z+' : 'x+,z+'), `стрелка переводит путь: ${p0} → ${p1}`);
+    ok(p0.every((q) => q) && p1.every((q) => q), 'с любой стороны поезд проезжает стрелку, а не застревает');
+    w.ents = []; const path = () => JSON.stringify(K.railOf(w, 30, T, 20)), a0 = path(); K.editCells([[30, T, 19, B.lever, 2]]); K.useBlock({ x: 30, y: T, z: 19, id: B.lever, face: 2 }); ok(path() !== a0, 'рычаг рядом тоже переводит стрелку'); K.useBlock({ x: 30, y: T, z: 19, id: B.lever, face: 2 }); ok(path() === a0, 'и возвращает'); }
+  { const w = flat5(), L = []; for (let x = 20; x <= 40; x++) for (let z = 20; z <= 30; z++) L.push([x, T - 1, z, B.water, 0]); K.editCells(L); const e = put6(w, 24, T - 1, 25, 'boat', 0);
+    ok(!!K.planItem(w, on6(w, 50, T - 1, 50, B.grass), 'boat', 0).why, 'на траву лодка не ставится'); let out = 0; run6(w, 12, {}, null, () => { e.inp = { mx: 1, mz: 0 }; if (K.getId(w, Math.floor(e.x), T - 1, Math.floor(e.z)) !== B.water) out++; });
+    ok(e.x > 38 && !out, `лодка плывёт и не вылезает на берег (x = ${e.x.toFixed(1)})`); const s = K.boatShore(w, e); ok(!!s && K.getId(w, Math.floor(s[0]), T - 1, Math.floor(s[2])) !== B.water, 'с лодки сходят на берег');
+    K.entsLoad(w, JSON.parse(JSON.stringify(K.entsSave(w)))); ok(w.ents.length === 1 && w.ents[0].k === 'boat' && Math.abs(w.ents[0].x - e.x) < 0.1, 'лодка сохраняется'); }
+}
+
+if (sec('Версия 6 (v6): жители')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, w = flat5(), C = [];
+  for (let x = 30; x <= 36; x++) for (let z = 30; z <= 36; z++) for (let y = 0; y < 4; y++) if (y === 3 || x === 30 || x === 36 || z === 30 || z === 36) C.push([x, T + y, z, B.planks_oak, 0]);
+  K.editCells(C); K.editCells([[33, T, 30, 0, 0], [33, T + 1, 30, 0, 0]]); K.editCells([[33, T, 30, B.door, 5], [33, T + 1, 30, B.door, 5 | K.UP]]);
+  for (const x of [34, 32]) K.editCells(K.planPlace({ x, y: T - 1, z: 34, id: B.grass, meta: 0, face: 2, fy: 1 }, B.bed_red, [x + 0.5, T + 1, 31], null, 0).changes);
+  for (let z = 20; z < 30; z++) K.editCells([[33, T - 1, z, B.paving, 0]]); K.editCells([[35, T, 24, B.chair, 1], [35, T, 26, B.chair, 1]]);
+  const m = K.folkNew(w, 'man', 33, T, 22, 0, 0), g = K.folkNew(w, 'woman', 33, T, 25, 1, 1); w.ents.push(m, g); const day = { folk: true, night: false }, night = { folk: true, night: true };
+  const st = {}; let sank = 0; const keep = K.G.onFx; let doors = 0; K.G.onFx = (k) => { if (k === 'door') doors++; };
+  run6(w, 200, day, null, () => { st[m.st] = 1; st[g.st] = 1; for (const e of [m, g]) if (e.st !== 'sit' && K.T_SOLID[K.getId(w, Math.floor(e.x), Math.floor(e.y + 0.6), Math.floor(e.z))] && K.BL[K.getId(w, Math.floor(e.x), Math.floor(e.y + 0.6), Math.floor(e.z))].shape === undefined) sank++; });
+  ok(st.go && st.sit, 'днём гуляют и садятся на стулья (' + Object.keys(st).join() + ')'); ok(!sank, 'сквозь стены не ходят (' + sank + ')');
+  let both = -1; run6(w, 120, night, null, (t) => { if (both < 0 && m.st === 'sleep' && g.st === 'sleep') both = t; });
+  ok(both >= 0, `ночью оба спят в доме (через ${both.toFixed(0)} с)`); ok(doors > 1 && !(K.getMeta(w, 33, T, 30) & K.ON), 'дверь открыли и закрыли за собой'); ok(m.bed && g.bed && m.bed.join() !== g.bed.join(), 'у каждого своя кровать');
+  K.entsLoad(w, JSON.parse(JSON.stringify(K.entsSave(w)))); const [a, b] = w.ents; ok(w.ents.length === 2 && a.bed && a.bed.join() === m.bed.join() && a.nm === m.nm && a.v === m.v, 'имя, наряд и кровать запоминаются');
+  run6(w, 40, day); ok(a.st !== 'sleep' && b.st !== 'sleep', 'утром встают');
+  a.tame = true; const who = { x: 50.5, y: T, z: 25.5 }; run6(w, 40, day, who); ok(Math.hypot(a.x - who.x, a.z - who.z) < 5, 'позванный житель идёт следом');
+  K.editCells([[...b.c, B.stone, 0]]); run6(w, 5, day); ok(w.ents.length === 2 && !K.T_SOLID[K.getId(w, Math.floor(b.x), Math.floor(b.y + 0.5), Math.floor(b.z))], 'житель не остаётся в поставленном блоке');
+  for (let k = 0; k < 60; k++) { const r = K.planItem(w, on6(w, 60 + (k % 10), T - 1, 60 + Math.floor(k / 10), B.grass), 'kid', 0); if (!r.why) w.ents.push(r.ent); } ok(w.ents.length === K.FOLK_MAX, 'жителей не больше ' + K.FOLK_MAX);
+  const p = performance.now(); run6(w, 20, night); const ms = (performance.now() - p) / 1200; ok(ms < 4, `сорок жителей — ${ms.toFixed(2)} мс на кадр`); K.G.onFx = keep;
+}
+
+if (sec('Версия 6 (v6): музыка и новые заготовки')) {
+  const M = load(47);
+  for (const s of M.TUNES) ok(s.notes.length > 12 && s.notes.every(([t, n], i) => n >= 0 && n <= 24 && (!i || t >= s.notes[i - 1][0])), 'мелодия «' + s.n + '»: ноты по порядку и в двух октавах');
+  for (const s of M.TUNES) { const r = M.songRead(M.songPack(s.notes)); ok(r.length === s.notes.length && r.every(([t, n], i) => n === s.notes[i][1] && Math.abs(t - s.notes[i][0]) <= 10), '«' + s.n + '»: запись текстом туда-обратно'); }
+  const q = M.boxParse(M.boxText('Моя | песня', 'harp', true, [[0, 0], [250, 24], [900, 12]])); ok(q.name === 'Моя   песня' && q.voice === 'harp' && q.rep && q.notes.length === 3 && q.notes[2][0] === 900, 'шкатулка хранит название, голос, повтор и ноты');
+  ok(M.boxParse('').notes.length > 12 && M.boxParse('x|нет|1|мусор..!!').notes.length > 12, 'пустая и испорченная шкатулка играют «Звёздочку»');
+  const long = Array.from({ length: 900 }, (_, i) => [i * 300, i % 25]); ok(M.songRead(M.songPack(long)).length === M.SONG_NOTES && M.boxText('д', 'bell', 0, long).length <= M.BL[M.BID.musicbox].text, 'длинная запись помещается целиком');
+  // плита в «Музыкальной беседке» включает шкатулку
+  { const [w] = put5('musicbower'); let n = 0; const keep = K.G.onFx; K.G.onFx = (k) => { if (k === 'music') n++; }; for (let i = 0; i < w.id.length; i++) if (w.id[i] === K.BID.plate) { const x = i % 96, z = Math.floor(i / 96) % 96, y = Math.floor(i / 9216); K.useBlock({ x, y, z, id: K.BID.plate, meta: 0, face: 2 }); break; } K.G.onFx = keep; ok(n > 0, 'музыкальная беседка: плита включает шкатулку'); }
+  // железные дороги новых заготовок: поезд проходит без схода с рельсов
+  for (const id of ['platform', 'railfork', 'mineshaft']) { const [w] = put5(id); const i = w.id.indexOf(K.BID.rail), x = i % 96, z = Math.floor(i / 96) % 96, y = Math.floor(i / 9216), e = put6(w, x, y, z, 'cart'); e.on = true; const s = new Set(); let off = 0; run6(w, 30, {}, null, () => { s.add(e.x + ',' + e.z); if (!K.isRail(K.getId(w, e.x, e.y, e.z))) off++; }); ok(s.size > 5 && !off, `${id}: вагонетка едет (${s.size} рельсов)`); }
+}
+
 (async () => {
   if (sec('Мир по шагам — тот же, что сразу')) {
     for (const [type, seed, size] of [['island', 31, 96], ['flat', 4, 96], ['island', 8, 160]]) {
       const a = K.genWorld(type, seed, size);
       const steps = [];
       const bb = await K.genWorldSteps(type, seed, size, async (i) => { steps.push(i); });
-      ok(Buffer.compare(Buffer.from(a.id), Buffer.from(bb.id)) === 0 && Buffer.compare(Buffer.from(a.meta), Buffer.from(bb.meta)) === 0, 'мир по шагам совпадает: ' + type + ' ' + size + ' (шаги ' + steps.join(',') + ')');
+      ok(same(a.id, bb.id) && same(a.meta, bb.meta), 'мир по шагам совпадает: ' + type + ' ' + size + ' (шаги ' + steps.join(',') + ')');
     }
     K.genWorld('flat', 1);
   }
