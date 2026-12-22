@@ -12,6 +12,8 @@ function bpMake(fn) {
     disk(cx, cz, r, y, key, inner) { for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) { const d = Math.hypot(x - cx, z - cz); if (d <= r && (inner === undefined || d > inner)) S.set(x, y, z, key); } },
     door(x, y, z, f) { S.set(x, y, z, 'door', f); S.set(x, y + 1, z, 'door', f | UP); },
     get: (x, y, z) => m.get(x + ',' + y + ',' + z),
+    // табличка с текстом: f = 2 — стоит на полу лицом к dir, иначе — висит на стене
+    sign(x, y, z, f, text, dir) { m.set(x + ',' + y + ',' + z, [x, y, z, BID.sign, f === 2 ? 2 | signBits(dir === undefined ? 5 : dir) : f, text]); },
     // ступеньки лицом (низкой стороной) к f; up — перевёрнутые
     st(x, y, z, mat, f, up) { S.set(x, y, z, 'stairs_' + mat, f | (up ? UP : 0)); },
     sl(x, y, z, mat, up) { S.set(x, y, z, 'slab_' + mat, up ? UP : 0); },
@@ -69,7 +71,7 @@ function bpMake(fn) {
 function normBp(cells) {
   let mx = 1e9, my = 1e9, mz = 1e9;
   for (const c of cells) { mx = Math.min(mx, c[0]); my = Math.min(my, c[1]); mz = Math.min(mz, c[2]); }
-  const out = cells.map((c) => [c[0] - mx, c[1] - my, c[2] - mz, c[3], c[4]]);
+  const out = cells.map((c) => (c[5] ? [c[0] - mx, c[1] - my, c[2] - mz, c[3], c[4], c[5]] : [c[0] - mx, c[1] - my, c[2] - mz, c[3], c[4]])); // c[5] — текст таблички
   out.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
   return out;
 }
@@ -82,12 +84,13 @@ function bpSize(cells) {
 function bpRotate(cells, n) {
   n = ((n % 4) + 4) % 4;
   if (!n) return cells.slice();
-  return normBp(cells.map(([x, y, z, id, meta]) => {
+  return normBp(cells.map(([x, y, z, id, meta, text]) => {
     for (let k = 0; k < n; k++) { const t = x; x = -z; z = t; }
-    const f = meta & FMASK, keep = meta & ~FMASK;
-    return [x, y, z, id, BL[id].faced ? keep | rotFace(f, n) : meta];
+    return [x, y, z, id, rotMeta(id, meta, n), text];
   }));
 }
+// отразить слева направо (вместе с направлением дверей, ступенек, табличек)
+const bpMirror = (cells) => normBp(cells.map(([x, y, z, id, meta, text]) => [-x, y, z, id, mirMeta(id, meta), text]));
 
 // Грани: 0 +x, 1 −x, 4 +z, 5 −z. Перёд построек — сторона −z (z = 0), дверь смотрит наружу (5).
 // Растения стоят на своей траве или земле внутри заготовки, кувшинки — на своей воде: так заготовку можно достроить где угодно.
@@ -471,6 +474,8 @@ const BP_SECS = [
   { id: 'home', name: 'Дома' }, { id: 'town', name: 'Город' }, { id: 'nature', name: 'Природа и море' }, { id: 'castle', name: 'Замки' },
   { id: 'fairy', name: 'Сказка и Восток' }, { id: 'mech', name: 'Механизмы' }, { id: 'sets', name: 'Наборы' },
 ];
+// «Мои» — заготовки, сохранённые самим игроком (43-tools.js); раздел виден, когда в нём что-то есть
+const BP_MINE = { id: 'mine', name: 'Мои' };
 const BP_SEC_V2 = { house: 'home', cabin: 'home', twostory: 'home', bridge: 'town', fountain: 'town', market: 'town', plaza: 'town', well: 'town',
   lighthouse: 'nature', windmill: 'nature', ship: 'nature', gazebo: 'nature', garden: 'nature', veggies: 'nature', pier: 'nature',
   tower: 'castle', pyramid: 'castle', castle: 'castle', temple: 'castle', fortwall: 'castle', bigtree: 'fairy', teahouse: 'fairy', autodoor: 'mech', lamps: 'mech' };

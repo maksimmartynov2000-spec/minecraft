@@ -1,6 +1,7 @@
 // ===================== Игра: камера, касания, мышь, клавиатура, кадр =====================
 // Два вида: «Макет» — мир целиком перед вами (вращать, приближать, сдвигать), «Прогулка» — от первого лица.
 // Касание (клик) — действие в этой точке: «Ставить» — поставить блок (или нажать рычаг, кнопку, дверь), «Ломать» — убрать.
+// Область, фоторежим, «сесть», вагонетка — ниже; окна к ним — в 71-tools-ui.js.
 // Долгое касание — «пипетка»: взять блок, на который нажали. Справа (правая кнопка мыши) — наоборот.
 const DEG = Math.PI / 180;
 const CAM = {
@@ -12,7 +13,10 @@ const CAM = {
 const DEFAULT_HOTBAR = ['planks_oak', 'cobble', 'bricks', 'glass', 'log_oak', 'roof', 'torch', 'lamp', 'lever'];
 const ST = {
   tool: 'place', slot: 0, hotbar: DEFAULT_HOTBAR.map((k) => BID[k]),
-  night: false, dayMix: 1, sound: true,
+  tod: 10, timeGo: true, todAnim: null, wx: 'auto', // час, идёт ли время само, погода (21-sky.js, 52-life.js)
+  pets: true, nature: true, eco: false, sound: true,
+  ride: null,      // {kind: 'sit' | 'cart', …} — сидим на стуле или едем в вагонетке
+  photo: null,     // фоторежим: {back: вид до него, spin: идёт облёт}
   need: true, sel: null, selUntil: 0, time: 0, last: 0,
   keys: new Set(), pad: { L: null, R: null }, jump: false, up: false, down: false,
   pointers: new Map(), multi: false, locked: false, running: false,
@@ -21,6 +25,8 @@ const ST = {
   lastTap: null,   // прошлое касание (для двойного)
   prevTop: 0.72,   // наклон камеры до «вида сверху»
 };
+// ночь — теперь просто час; переключатель и клавиша N переводят время (солнце пробегает по небу)
+Object.defineProperty(ST, 'night', { get: () => isDark(ST.todAnim ? ST.todAnim.to : ST.tod), set: (v) => { if (!!v !== ST.night) setTod(v ? 22.5 : 11, 1300); } });
 const ORBIT = { pmin: 0.1, pmax: 1.5, dmin: 6, dmax: 230 };
 
 function camNow() {
@@ -29,8 +35,8 @@ function camNow() {
     const pos = [CAM.t[0] - b.f[0] * CAM.dist, CAM.t[1] - b.f[1] * CAM.dist, CAM.t[2] - b.f[2] * CAM.dist];
     return { pos, yaw: CAM.yaw, pitch: -CAM.pitch, fov: 50 * DEG, fogNear: CAM.dist + 40, fogFar: CAM.dist + 260 };
   }
-  const p = CAM.p;
-  return { pos: [p.x, p.y + EYE, p.z], yaw: CAM.wyaw, pitch: CAM.wpitch, fov: 72 * DEG, fogNear: 45, fogFar: 160 };
+  const p = CAM.p, k = 1 - 0.35 * WX.cover;
+  return { pos: [p.x, p.y + (ST.ride ? ST.ride.eye : EYE), p.z], yaw: CAM.wyaw, pitch: CAM.wpitch, fov: 72 * DEG, fogNear: 45 * k, fogFar: 160 * k };
 }
 const need = () => { ST.need = true; };
 
@@ -59,6 +65,7 @@ function spawnNear(tx, tz) {
 }
 function setMode(m) {
   if (m === CAM.mode) return;
+  standUp(true);
   if (m === 'walk') {
     const p = CAM.p;
     const sp = spawnNear(CAM.t[0], CAM.t[2]);
@@ -101,6 +108,11 @@ function flashSel(box) { ST.sel = box; ST.selUntil = now() + 900; need(); }
 function planAt(sx, sy, secondary) {
   if (!G.w) return null;
   const bp = G.bp;
+  if (ST.photo) return null;
+  if (G.area) {
+    const { hit } = hitAt(sx, sy, false);
+    return hit ? { kind: 'area', hit, cell: areaCorner(hit) } : null;
+  }
   if (bp && !bp.placed) {
     const { hit } = hitAt(sx, sy, true);
     return hit ? { kind: 'bpat', hit } : null;
@@ -108,7 +120,9 @@ function planAt(sx, sy, secondary) {
   const tool = secondary ? (ST.tool === 'place' ? 'break' : 'place') : ST.tool;
   const player = CAM.mode === 'walk' ? CAM.p : null;
   if (tool === 'break') {
-    const { hit } = hitAt(sx, sy, true);
+    const { cam, d, hit, reach } = hitAt(sx, sy, true);
+    const en = rayEnts(G.w, cam.pos, d, hit ? hit.t : reach);
+    if (en) return { kind: 'entdel', e: en.e, box: en.box };
     if (!hit) return null;
     return { kind: 'break', hit, r: planBreak(hit) };
   }
@@ -119,10 +133,14 @@ function planAt(sx, sy, secondary) {
     if (r.changes) r.changes = bpWithHanging(r.changes);
     return { kind: 'place', hit: gh, id: gh.id, r };
   }
+  const shift = ST.keys.has('ShiftLeft') || ST.keys.has('ShiftRight');
+  const en = shift ? null : rayEnts(G.w, cam.pos, d, hit ? hit.t : reach);
+  if (en) return { kind: 'ent', e: en.e, box: en.box };
   if (!hit) return null;
-  if (usable(hit.id) && !ST.keys.has('ShiftLeft') && !ST.keys.has('ShiftRight')) return { kind: 'use', hit };
+  if (usable(hit.id, hit, CAM.mode === 'walk') && !shift) return { kind: 'use', hit };
   const id = ST.hotbar[ST.slot];
   if (!id) return { kind: 'none' };
+  if (BL[id].item) return { kind: 'item', hit, id, r: planItem(G.w, hit, BL[id].item, CAM.mode === 'walk' ? CAM.wyaw : CAM.yaw) };
   return { kind: 'place', hit, id, r: planPlace(hit, id, cam.pos, player, ST.rot) };
 }
 // предпросмотр плана: что встанет (синевато), куда нельзя (красным), что сломается (красным)
@@ -143,7 +161,18 @@ function previewOf(a) {
 }
 // выполнить план; возвращает, что сделали: 'edit' (можно отменить), 'use', или ''
 function doPlan(a) {
+  ctxHide();
   if (!a) return '';
+  if (a.kind === 'area') return areaTap(a.cell);
+  if (a.kind === 'ent') { useEnt(a.e); return 'ent'; }
+  if (a.kind === 'entdel') { entEdit(a.e, false); if (ST.ride && ST.ride.e === a.e) standUp(); sfx('break', 'wool'); toast(a.e.k === 'cart' ? 'Вагонетка убрана' : PETS[a.e.k].name + ': пока-пока', 1200); need(); return 'ent'; }
+  if (a.kind === 'item') {
+    if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
+    entEdit(a.r.ent, true); rememberBlock(a.id);
+    if (a.id === BID.cart) { sfx('place', 'metal'); tip('cart'); } else { sfx(BL[a.id].item); tip('pet'); }
+    need();
+    return 'ent';
+  }
   if (a.kind === 'bpat') { bpAt(a.hit.x, a.hit.y, a.hit.z); R.ghostDirty = true; sfx('tick'); need(); return ''; }
   if (a.kind === 'none') { toast('Выберите блок внизу'); return ''; }
   if (a.kind === 'use') {
@@ -159,9 +188,104 @@ function doPlan(a) {
   const c = a.r.cell;
   flashSel(selBoxOf({ ghost: true, x: c[0], y: c[1], z: c[2] }));
   if (!a.hit.ghost) rememberBlock(a.id);
-  if (typeof tip === 'function') { if (BL[a.id].vert) tip('slab'); else tip('dbl'); }
+  if (a.id === BID.sign && !a.hit.ghost && !(a.hit.text)) setTimeout(() => showSign(c[0], c[1], c[2]), 60); // новая табличка — сразу написать
+  if (typeof tip === 'function') { if (BL[a.id].vert) tip('slab'); else if (BL[a.id].mech === 'logic' || a.id === BID.timer) tip('logic'); else tip('dbl'); }
   return 'edit';
 }
+// ---------- область (43-tools.js) ----------
+// угол области: «Выделить» — сам блок; заливка, стены, коробка — ячейка, куда встал бы блок
+function areaCorner(h) {
+  if (G.area.mode === 'sel' || BL[h.id].replace) return [h.x, h.y, h.z];
+  const d = DIRS[h.face], c = [h.x + d[0], h.y + d[1], h.z + d[2]];
+  return inb(c[0], c[1], c[2]) ? c : [h.x, h.y, h.z];
+}
+function areaMode(mode) {
+  const o = G.area;
+  if (G.bp && mode) { G.bp = null; bpRefresh(); }
+  G.area = mode ? { mode, a: o && mode !== 'sel' && o.mode !== 'sel' ? o.a : null, b: null, h: AREA_H[mode] ? (o && o.hs && o.hs[mode]) || AREA_H[mode] : 1, hs: (o && o.hs) || {} } : null;
+  setAreaBox(null); uiArea(); updatePreview();
+}
+function areaTap(c) {
+  const A = G.area;
+  if (!A.a || A.b) { A.a = c; A.b = null; sfx('tick'); setAreaBox({ box: areaBox(A), kind: 'ok' }); uiArea(); return ''; }
+  if (A.mode === 'sel') { A.b = c; sfx('layer'); setAreaBox({ box: areaBox(A), kind: 'sel' }); uiArea(); return ''; }
+  const id = ST.hotbar[ST.slot], cam = camNow();
+  const r = areaFill(areaBox(A, c), A.mode, id, cam.pos, ST.rot, CAM.mode === 'walk' ? CAM.p : null);
+  if (r.why) { toast(r.why); sfx('deny'); return ''; }
+  const rec = editCells(r.changes);
+  A.a = null; setAreaBox(null); rememberBlock(id);
+  if (rec) { sfx('place', BL[id].mat); toast(BL[id].name + ': ' + rec.length + ' ' + plural(rec.length, 'блок', 'блока', 'блоков') + '. Не то — «Отменить»', 1800); } else toast('Здесь уже всё так и стоит', 1400);
+  uiArea();
+  return 'area';
+}
+const cnt5 = (n, a, b, c) => n + ' ' + plural(n, a, b, c);
+const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c);
+
+// ---------- сесть, поехать, поспать, погладить ----------
+const yawOf = (f) => [-Math.PI / 2, Math.PI / 2, 0, 0, Math.PI, 0][f];
+function sitAt(x, y, z) {
+  const id = getId(G.w, x, y, z), f = getMeta(G.w, x, y, z) & FMASK, h = SEAT[BL[id].key] / 16, d = DIRS[f] || DIRS[4];
+  Object.assign(CAM.p, { x: x + 0.5 + d[0] * 0.05, y: y + h - 0.45, z: z + 0.5 + d[2] * 0.05, vx: 0, vy: 0, vz: 0, fly: false });
+  CAM.wyaw = yawOf(f); CAM.wpitch = -0.05;
+  ST.ride = { kind: 'sit', x, y, z, id, eye: 1.2 };
+  sfx('sit'); uiMode(); need();
+}
+function rideCart(e) {
+  if (CAM.mode !== 'walk') setMode('walk');
+  const q = cartPos(G.w, e);
+  ST.ride = { kind: 'cart', e, yaw: q.yaw, eye: 1.28 };
+  CAM.wyaw = q.yaw; CAM.wpitch = -0.12; CAM.p.fly = false;
+  e.on = true;
+  sfx('sit'); uiMode(); need();
+}
+function standUp(quiet) {
+  const r = ST.ride; if (!r) return;
+  ST.ride = null;
+  const p = CAM.p, x = r.kind === 'sit' ? r.x + 0.5 : p.x, z = r.kind === 'sit' ? r.z + 0.5 : p.z, y0 = r.kind === 'sit' ? r.y : Math.floor(p.y + 0.3);
+  // встать рядом, где свободно
+  const f = [-Math.sin(CAM.wyaw), -Math.cos(CAM.wyaw)];
+  const free = (X, Y, Z) => { const q = { x: X, y: Y, z: Z }, a = playerAABB(q); return !boxesNear(G.w, a).some((b) => overlap(a, b)); };
+  let done = false;
+  for (const [dx, dz] of [[f[0], f[1]], [f[1], -f[0]], [-f[1], f[0]], [-f[0], -f[1]], [0, 0]]) {
+    for (const dy of [0.02, 0.6, 1.02]) if (!done && free(x + dx * 0.95, y0 + dy, z + dz * 0.95)) { p.x = x + dx * 0.95; p.y = y0 + dy; p.z = z + dz * 0.95; done = true; }
+  }
+  if (!done) p.y = freeY(p.x, p.z, p.y);
+  p.vx = p.vy = p.vz = 0;
+  if (!quiet) { sfx('tick'); uiMode(); }
+  need();
+}
+// лечь в кровать: темнеет, и наступает утро
+let sleeping = false;
+async function sleepNow() {
+  if (sleeping) return; sleeping = true;
+  const v = $('#sleep'); v.hidden = false; void v.offsetWidth; v.classList.add('on');
+  sfx('sleep');
+  await new Promise((r) => setTimeout(r, reduced() ? 300 : 1100));
+  setTod(7); if (WX.now !== 'clear' && ST.wx === 'auto') { WX.t = 0; wxJump(); }
+  need(); saveSoon(true);
+  await new Promise((r) => setTimeout(r, reduced() ? 200 : 900));
+  v.classList.remove('on');
+  setTimeout(() => { v.hidden = true; sleeping = false; }, 900);
+  sfx('morning'); toast('Доброе утро!', 1800);
+}
+function useEnt(e) {
+  if (e.k === 'cart') { ctxShow('cart', { e }); if (!e.on && CAM.mode === 'orbit') { e.on = true; sfx('cart'); } uiCtx(); return; }
+  e.pet = 1.3;
+  sfx(e.k);
+  for (let k = 0; k < 3; k++) setTimeout(() => glyphDot('heart', e.x + rnd(-0.2, 0.2), e.y + PETS[e.k].h + 0.15, e.z + rnd(-0.2, 0.2), [1, 0.32, 0.42], CAM.mode === 'orbit' ? 0.055 : 0.03), k * 160);
+  ctxShow('pet', { e });
+  need();
+}
+// у чего есть окно или своя панель (45-edit.js, useBlock)
+G.onUse = (k, x, y, z) => {
+  if (k === 'sit') sitAt(x, y, z);
+  else if (k === 'sleep') sleepNow();
+  else if (k === 'sign') showSign(x, y, z);
+  else if (k === 'piano') showPiano();
+  else if (k === 'nolift') toast('Лифту некуда ехать: нужна шахта и второй этаж', 2600);
+  else ctxShow(k, { x, y, z });
+};
+
 function actAt(sx, sy, secondary) { const r = doPlan(planAt(sx, sy, secondary)); updatePreview(); return r; }
 function pickAt(sx, sy) {
   const { hit } = hitAt(sx, sy, true);
@@ -198,12 +322,14 @@ function blockTips(id) {
 // «Недавние» в палитре: последние 18 блоков, которые выбирали или ставили
 const RECENT_N = 18;
 function rememberBlock(id) {
+  if (!BL[id] || !BL[id].cat) return;
   const l = store.get('recent', []).filter((x) => x !== id && BL[x] && !BL[x].hidden);
   l.unshift(id);
   store.set('recent', l.slice(0, RECENT_N));
 }
 // повернуть блок кнопкой ↻ (или R): следующий раз встанет повернутым на 90°
 function rotateNext() {
+  if (G.area && G.area.b) return;
   ST.rot = (ST.rot + 1) % 4;
   sfx('tick');
   const id = ST.hotbar[ST.slot];
@@ -211,7 +337,7 @@ function rotateNext() {
   updatePreview();
   need();
 }
-const faced = (id) => !!id && !!BL[id] && !!(BL[id].orient || BL[id].attach === 'bed' || BL[id].shape === 'door' || BL[id].shape === 'trapdoor');
+const faced = (id) => !!id && !!BL[id] && !!(BL[id].orient || BL[id].shape === 'sign' || BL[id].attach === 'bed' || BL[id].shape === 'door' || BL[id].shape === 'trapdoor');
 function hotbarShown() { return typeof HOTBAR_N === 'number' ? HOTBAR_N : 9; }
 
 // ---------- плавная камера: вид сверху и «приблизить сюда» ----------
@@ -247,6 +373,17 @@ function focusAt(sx, sy) {
 // предпросмотр под пальцем (или под мышью)
 function updatePreview() {
   const P = ST.press;
+  if (G.area) {
+    const A = G.area, at = P ? [P.sx, P.sy] : ST.hover && !ST.locked ? ST.hover : ST.locked ? [R.cv.clientWidth / 2, R.cv.clientHeight / 2] : null;
+    setPreview(null);
+    if (A.b) setAreaBox({ box: areaBox(A), kind: 'sel' });
+    else {
+      const a = at ? planAt(at[0], at[1], false) : null, q = a ? (A.a ? areaBox(A, a.cell) : areaBox({ ...A, a: a.cell }, a.cell)) : A.a ? areaBox(A) : null;
+      setAreaBox(q ? { box: q, kind: areaVol(q) > AREA_MAX ? 'bad' : A.mode === 'sel' ? 'sel' : 'ok' } : null);
+      uiAreaSize(q);
+    }
+    return;
+  }
   if (P) setPreview(previewOf(planAt(P.sx, P.sy, P.sec)));
   else if (ST.hover && !ST.locked) setPreview(previewOf(planAt(ST.hover[0], ST.hover[1], false)));
   else if (ST.locked) setPreview(previewOf(planAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, false)));
@@ -258,6 +395,8 @@ function updatePreview() {
 const TAP_MOVE = 10, TAP_MS = 450, LONG_MS = 480;
 function inputInit(cv) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  // после касания браузер шлёт ещё и click: он попал бы в окно или панель, которые это касание только что открыло
+  cv.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   cv.addEventListener('pointerdown', onDown);
   cv.addEventListener('pointermove', onMove);
   cv.addEventListener('pointerup', onUp);
@@ -344,8 +483,9 @@ function onUp(e) {
   const t = now(), L = ST.lastTap;
   if (CAM.mode === 'orbit' && L && t - L.t < DBL_MS && Math.hypot(p.sx - L.x, p.sy - L.y) < DBL_PX && p.button === 0 && sameTarget(L, p.sx, p.sy)) {
     ST.lastTap = null;
-    if (L.did === 'edit' && G.undo.length === L.undoN && G.undo[G.undo.length - 1] === L.rec) { undo(); G.redo.pop(); }
-    else if (L.did === 'use' && L.hit && L.hit.id !== BID.button && L.hit.id !== BID.plate) useBlock(L.hit);
+    if (L.did === 'ent' || L.did === 'area') { /* уже сделано — второе касание не отменяет */ }
+    else if (L.did === 'edit' && G.undo.length === L.undoN && G.undo[G.undo.length - 1] === L.rec) { undo(); G.redo.pop(); }
+    else if (L.did === 'use' && L.hit && L.hit.id !== BID.button && L.hit.id !== BID.plate) useBlock(L.hit); // рычаг, дверь, свет — вернуть как было
     focusAt(p.sx, p.sy);
     uiMode();
     return;
@@ -360,10 +500,13 @@ function onUp(e) {
 // двойное касание — только по тому же месту: второе касание попало в блок, который задело или поставило первое.
 // Быстрые касания соседних блоков (и следующей клетки подсказки) — обычная стройка.
 function sameTarget(L, sx, sy) {
+  if (G.area || ST.photo || L.did === 'ent') return false;
   const { cam, d, hit, reach } = hitAt(sx, sy, false);
+  if (hit && L.did === 'use' && ONCE.has(hit.id)) return false; // ноту, кнопку лифта и салют нажимают сколько угодно раз
   if (raycastGhost(cam.pos, d, reach, hit ? hit.t : undefined)) return false;
   return !!hit && L.cells.has(idx(hit.x, hit.y, hit.z));
 }
+const ONCE = new Set(['note', 'firework', 'lift', 'timer', 'logic', 'sign', 'piano'].map((k) => BID[k]));
 const DBL_MS = 320, DBL_PX = 28;
 function pan(dx, dy) {
   const k = CAM.dist * 0.0016 * (R.cv ? 900 / Math.max(500, R.cv.clientHeight) : 1);
@@ -398,6 +541,8 @@ function onKey(e) {
   if (mod) return;
   // стрелки и PgUp / PgDn двигают заготовку, пока по ней ничего не построено
   const BPK = { ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'l', ArrowRight: 'r', PageUp: 'u', PageDown: 'd' };
+  if (e.code === 'Escape') { if (ST.photo) photoOff(); else if (G.area) areaMode(null); else if (ST.ride) standUp(); else ctxHide(); return; }
+  if (ST.photo) return;
   if (BPK[e.code] && typeof bpMovable === 'function' && bpMovable() && !ST.locked) { e.preventDefault(); bpNudge(BPK[e.code]); return; }
   ST.keys.add(e.code);
   if (/^Digit[1-9]$/.test(e.code)) { const k = +e.code.slice(5) - 1; if (k < hotbarShown()) { ST.slot = k; ST.rot = 0; uiHotbar(); updatePreview(); blockTips(ST.hotbar[k]); } }
@@ -407,6 +552,8 @@ function onKey(e) {
   else if (e.code === 'KeyF' && CAM.mode === 'walk') toggleFly();
   else if (e.code === 'KeyR' && !(G.bp && !G.bp.placed)) rotateNext();
   else if (e.code === 'KeyT') topView();
+  else if (e.code === 'KeyO') areaMode(G.area ? null : 'fill');
+  else if (e.code === 'KeyP') photoOn();
   else if (e.code === 'KeyL' && CAM.mode === 'walk') requestLock();
   else if (e.code === 'Space') {
     e.preventDefault();
@@ -416,7 +563,7 @@ function onKey(e) {
 }
 function toggleFly() { CAM.p.fly = !CAM.p.fly; if (CAM.p.fly) CAM.p.vy = 2; toast(CAM.p.fly ? 'Полёт' : 'Ходьба', 900); if (typeof uiMode === 'function') uiMode(); }
 function setTool(t) { ST.tool = t; if (typeof uiHotbar === 'function') uiHotbar(); updatePreview(); if (t === 'break' && typeof tip === 'function') tip('brk'); }
-function setNight(n) { ST.night = n; need(); if (typeof uiMode === 'function') uiMode(); if (typeof saveSoon === 'function') saveSoon(true); }
+function setNight(n) { ST.night = n; need(); sfx('tick'); if (typeof uiMode === 'function') uiMode(); if (typeof saveSoon === 'function') saveSoon(true); }
 function doUndo() { if (undo()) { sfx('tick'); need(); } else toast('Отменять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 function doRedo() { if (redo()) { sfx('tick'); need(); } else toast('Повторять нечего', 1000); if (typeof uiMode === 'function') uiMode(); }
 
@@ -516,7 +663,23 @@ function frame(t) {
   ST.last = t; ST.time = t / 1000;
   if (!G.w || !R.ok) return;
   let draw = ST.need;
-  if (CAM.mode === 'walk') {
+  const walk = CAM.mode === 'walk', P0 = CAM.p;
+  // лифт под ногами везёт нас; вагонетки, животные, погода — на шаг вперёд
+  const lift = walk && !P0.fly && !ST.ride ? liftUnder(G.w, P0) : null;
+  const life = lifeTick(dt, t);
+  if (lift) { P0.y = (lift.done ? lift.to : lift.y) + 3 / 16 + 1e-3; P0.vy = 0; P0.onGround = true; draw = true; ST.walkSave = true; }
+  if (ST.ride) {
+    const r = ST.ride, inp = walkInput();
+    if (r.kind === 'cart') {
+      const q = cartPos(G.w, r.e);
+      let d = q.yaw - r.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      if (Math.abs(d) > Math.PI / 2) d -= Math.sign(d) * Math.PI; // вагонетка пошла назад — смотрим, куда смотрели
+      CAM.wyaw += d; r.yaw = q.yaw;
+      P0.x = q.x; P0.y = q.y; P0.z = q.z;
+      if (r.e.on) { draw = true; r.snd = (r.snd || 0) + dt; if (r.snd > 0.34 && !(r.e.wait > 0)) { r.snd = 0; sfx('rail'); } }
+      if (inp.jump || inp.up || !G.w.ents.includes(r.e)) standUp();
+    } else if (inp.jump || inp.up || Math.hypot(inp.mx, inp.mz) > 0.5 || getId(G.w, r.x, r.y, r.z) !== r.id) standUp();
+  } else if (walk) {
     const inp = walkInput();
     const p = CAM.p, before = p.x + p.y * 7 + p.z * 13;
     p.autoJump = ST.autoJump !== false;
@@ -524,27 +687,31 @@ function frame(t) {
     if (p.fly !== ST.wasFly) { ST.wasFly = p.fly; uiMode(); }
     if (Math.abs(p.x + p.y * 7 + p.z * 13 - before) > 1e-5 || inp.moving) { draw = true; ST.walkSave = true; }
     for (const i of platesUnder(G.w, p)) pressFor(i, 350);
-    if (p.onGround && inp.moving && !p.fly) { ST.stepT = (ST.stepT || 0) + dt; if (ST.stepT > 0.42) { ST.stepT = 0; const under = getId(G.w, Math.floor(p.x), Math.floor(p.y - 0.1), Math.floor(p.z)); if (under) sfx('step', BL[under].mat); } }
-  } else if (orbitKeys(dt)) draw = true;
+    if (p.onGround && inp.moving && !p.fly) { ST.stepT = (ST.stepT || 0) + dt; if (ST.stepT > 0.42) { ST.stepT = 0; const under = getId(G.w, Math.floor(p.x), Math.floor(p.y - 0.1), Math.floor(p.z)); if (under) sfx('step', WX.snow > 0.5 && topOf(G.w, Math.floor(p.x), Math.floor(p.z)) === Math.floor(p.y) ? 'snow' : BL[under].mat); } }
+  } else if (!ST.photo && orbitKeys(dt)) draw = true;
+  if (ST.photo && ST.photo.spin) { CAM.yaw += dt * 0.24; ST.photo.k = (ST.photo.k || 0) + dt; CAM.pitch = clamp(ST.photo.p0 + Math.sin(ST.photo.k * 0.35) * 0.12, ORBIT.pmin, ORBIT.pmax); draw = true; }
   if (padStep(dt)) draw = true;
   if (camStep()) draw = true;
   if (tickTimers(now())) draw = true;
-  const target = ST.night ? 0 : 1;
-  if (Math.abs(ST.dayMix - target) > 0.001) { ST.dayMix += clamp(target - ST.dayMix, -dt * 1.2, dt * 1.2); draw = true; }
+  if (skyTick(dt)) draw = true;
+  if (tickAuto(now())) draw = true;
+  if (typeof ambTick === 'function') ambTick(t);
   const cam = camNow();
   if (glRemesh(cam.pos, 7)) draw = true;
   if (G.ghost.size) draw = true;
   if (G.dirty.size) draw = true;
   // рамка: наведение мышью, центр экрана в прогулке с мышью, после касания — ненадолго
   let sel = null;
-  if (ST.locked) { const h = hitAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, ST.tool === 'break').hit; sel = selBoxOf(h); draw = true; if (CAM.mode === 'walk') updatePreview(); }
+  if (G.area || ST.photo) sel = null;
+  else if (ST.locked) { const h = hitAt(R.cv.clientWidth / 2, R.cv.clientHeight / 2, ST.tool === 'break').hit; sel = selBoxOf(h); draw = true; if (CAM.mode === 'walk') updatePreview(); }
   else if (ST.hover && (!G.bp || G.bp.placed)) { const h = hitAt(ST.hover[0], ST.hover[1], ST.tool === 'break').hit; sel = selBoxOf(h); }
   if (!sel && ST.sel && now() < ST.selUntil) { sel = ST.sel; draw = true; } else if (ST.sel && now() >= ST.selUntil) { ST.sel = null; draw = true; }
-  if (!draw) return;
-  ST.need = false;
+  // живой мир без ваших касаний — 30 кадров в секунду: глазу хватает, батарея цела
+  if (!draw && !(life && t - (ST.drawnAt || 0) > (eco() ? 14 : 31))) return;
+  ST.need = false; ST.drawnAt = t; ST.todDrawn = ST.tod;
   glResize();
   const under = CAM.mode === 'walk' && getId(G.w, Math.floor(cam.pos[0]), Math.floor(cam.pos[1]), Math.floor(cam.pos[2])) === BID.water;
-  glFrame(cam, { day: ST.dayMix, time: ST.time, sel, under });
+  glFrame(cam, { ...skyOpt(), sel: ST.photo || ST.ride ? null : sel, under });
   if (ST.walkSave && typeof saveSoon === 'function') { ST.walkSave = false; saveSoon(); }
 }
 function startLoop() { if (ST.running) return; ST.running = true; ST.last = 0; requestAnimationFrame(frame); }

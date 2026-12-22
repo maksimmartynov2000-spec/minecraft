@@ -89,6 +89,7 @@ function boxesNear(w, a) {
   for (let y = Math.floor(a[1]) - 1; y <= Math.floor(a[4]); y++)
     for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++)
       for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) collBoxes(w, x, y, z, out);
+  if (w.dyn) for (const b of w.dyn) out.push(b);
   return out;
 }
 const overlap = (a, b) => a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2];

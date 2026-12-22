@@ -23,6 +23,10 @@ function makeWorld(type, seed, size) {
     meta: new Uint8Array(W * H * D),
     light: new Uint8Array(W * H * D),
     mech: new Set(), // ячейки-механизмы (лампы, рычаги, провода, двери…)
+    top: new Uint8Array(W * D).fill(255), // верх столбцов (topOf, 21-sky.js); 255 — ещё не считали
+    ents: [],         // вагонетки, животные, едущие лифты (44-ents.js)
+    signs: new Map(), // тексты табличек: ячейка → строка
+    dyn: [],          // подвижные твёрдые коробки (вагонетка, лифт) — для ходьбы
   };
 }
 const getId = (w, x, y, z) => (inb(x, y, z) ? w.id[idx(x, y, z)] : 0);
@@ -32,6 +36,7 @@ function rawSet(w, x, y, z, id, meta) {
   const i = idx(x, y, z);
   w.id[i] = id; w.meta[i] = meta || 0;
   if (IS_MECH[id]) w.mech.add(i); else w.mech.delete(i);
+  w.top[x + W * z] = 255; // верх столбца пересчитать (topOf)
 }
 function rebuildMech(w) {
   w.mech.clear();
@@ -238,6 +243,11 @@ function rleDecode(bytes, len) {
 }
 // мир → байты: «SHT1», длина id, id, meta (кнопки и плиты сохраняются отпущенными)
 function packWorld(w) {
+  if (w.ents.some((e) => e.k === 'lift' && !e.packing)) { // лифт в пути — на время упаковки снова блоки
+    const l = w.ents.filter((e) => e.k === 'lift');
+    l.forEach((e) => { e.packing = true; });
+    try { return withLifts(w, () => packWorld(w)); } finally { l.forEach((e) => { e.packing = false; }); }
+  }
   const meta = w.meta.slice();
   for (const i of w.mech) { const id = w.id[i]; if (id === BID.button || id === BID.plate) meta[i] &= ~ON; }
   const a = rleEncode(w.id), b = rleEncode(meta);

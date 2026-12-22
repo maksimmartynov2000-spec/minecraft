@@ -6,7 +6,8 @@ const SRC = path.join(__dirname, '..', 'src', 'js');
 function load(upto) {
   const files = fs.readdirSync(SRC).filter((f) => /^\d\d-.*\.js$/.test(f) && parseInt(f) <= (upto || 45)).sort();
   const code = files.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n');
-  const ctx = { console, performance: { now: () => Date.now() }, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') };
+  const ls = new Map(); // хранилище — в памяти
+  const ctx = { localStorage: { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) }, console, performance: { now: () => Date.now() }, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary') };
   vm.createContext(ctx);
   const names = new Set([...code.matchAll(/^(?:const|let|async function|function|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
   for (const line of code.split('\n')) if (/^(const|let) /.test(line)) for (const m of line.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=[^=]/g)) names.add(m[1]);

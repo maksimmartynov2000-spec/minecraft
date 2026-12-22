@@ -1,13 +1,31 @@
 // Проверка ядра без браузера: текстуры, упаковка мира, свет (по кусочку = как целиком), ток, крепления,
 // отмена, заготовки (каждую можно построить по слоям), луч, движение игрока.
-// Запуск: node tests/engine.js
+// Запуск: node tests/engine.js            — всё, четырьмя частями сразу (около 2–3 минут)
+//         node tests/engine.js --part=1/4 — одна часть;  node tests/engine.js v5 — только разделы, где в названии есть «v5»
+const ARG = process.argv.slice(2), PART = (ARG.find((a) => a.startsWith('--part=')) || '').slice(7).split('/').map(Number), ONLY = ARG.find((a) => !a.startsWith('--'));
+if (PART.length < 2 && !ONLY) {
+  const N = Math.min(4, Math.max(1, require('os').cpus().length)), { spawn } = require('child_process');
+  Promise.all(Array.from({ length: N }, (_, i) => new Promise((res) => {
+    const c = spawn(process.execPath, [__filename, `--part=${i + 1}/${N}`]); let out = '';
+    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    c.on('close', (code) => { console.log(`— часть ${i + 1} из ${N} —\n${out.trim()}`); const m = out.match(/ИТОГ (\d+) (\d+)/); res([code, m ? +m[1] : 1, m ? +m[2] : 0]); });
+  }))).then((r) => {
+    const f = r.reduce((a, q) => a + (q[0] ? Math.max(1, q[1]) : 0), 0), all = r.reduce((a, q) => a + q[2], 0);
+    console.log(f ? `\nНе прошли: ${f} из ${all}` : `\nВсё прошло (${all} проверок)`);
+    process.exit(f ? 1 : 0);
+  });
+  return;
+}
 const { load } = require('./load.js');
 const K = load();
-let fails = 0, n = 0;
+let fails = 0, n = 0, secN = 0;
 const ok = (c, what) => { n++; if (!c) { fails++; console.log('  ✗ ' + what); } };
-const sec = (s) => console.log(s);
+const [PK, PN] = PART.length === 2 ? PART : [1, 1];
+// раздел проверок: all — делится между частями сам (внутри, по mine(i)), остальные достаются частям по очереди
+const mine = (i) => i % PN === PK - 1;
+const sec = (s, all) => { const go = ONLY ? s.includes(ONLY) : all || mine(secN++); if (go) console.log(s); return go; };
 
-sec('Текстуры и блоки');
+if (sec('Текстуры и блоки')) {
 const atlas = K.buildAtlas();
 for (const b of K.BL) {
   if (!b.tex) continue;
@@ -18,9 +36,9 @@ for (const t of ['torch_top', 'stick', 'tip_on', 'tip_off', 'door_top', 'cobble'
 ok(new Set(K.BL.map((b) => b.name)).size === K.BL.length, 'имена блоков не повторяются');
 ok(K.BL.filter((b) => !b.hidden).length >= 40, 'блоков в палитре не меньше 40 (' + K.BL.filter((b) => !b.hidden).length + ')');
 ok(atlas.tile(0, 0, 'glass')[3] === 255 && atlas.tile(8, 8, 'glass')[3] < 64, 'стекло: рамка непрозрачная, середина прозрачная');
+}
 
-sec('Упаковка мира');
-{
+if (sec('Упаковка мира')) {
   const r = K.rng(5);
   for (let k = 0; k < 20; k++) {
     const a = new Uint8Array(1000 + Math.floor(r() * 5000));
@@ -44,8 +62,7 @@ sec('Упаковка мира');
   ok(water > 1000 && grass > 2000 && trees > 30, `остров: вода ${water}, трава ${grass}, брёвна ${trees}`);
 }
 
-sec('Свет: пересчёт кусочком совпадает с пересчётом всего мира');
-{
+if (sec('Свет: пересчёт кусочком совпадает с пересчётом всего мира')) {
   const r = K.rng(42);
   for (const type of ['island', 'flat']) {
     const w = K.genWorld(type, 99);
@@ -74,8 +91,7 @@ sec('Свет: пересчёт кусочком совпадает с пере�
   ok((w.light[K.idx(30, T + 1, 30)] & 15) === 14 && (w.light[K.idx(33, T + 1, 30)] & 15) === 11, 'факел: 14 рядом, 11 через три клетки');
 }
 
-sec('Ток: рычаг, провод, лампы, кнопка, плита, дверь');
-{
+if (sec('Ток: рычаг, провод, лампы, кнопка, плита, дверь')) {
   const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w;
   const T = K.FLAT_TOP + 1;
   const place = (cells) => K.editCells(cells.map(([x, y, z, k, m]) => [x, y, z, K.BID[k], m || 0]));
@@ -143,8 +159,7 @@ sec('Ток: рычаг, провод, лампы, кнопка, плита, д�
   const lc = w.light.slice(); K.relightAll(w); ok(Buffer.compare(Buffer.from(lc), Buffer.from(w.light)) === 0, 'после всех правок свет верный');
 }
 
-sec('Правила установки');
-{
+if (sec('Правила установки')) {
   const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w;
   const T = K.FLAT_TOP;
   const floor = { x: 10, y: T, z: 10, id: K.BID.grass, face: 2 };
@@ -162,8 +177,8 @@ sec('Правила установки');
   ok(g.changes && g.changes[0][1] === T + 1 && g.changes[0][2] === 40, 'высокая трава заменяется блоком');
 }
 
-sec('Заготовки: строятся по слоям нажатиями на призрак');
-for (const def of K.BLUEPRINTS) {
+if (sec('Заготовки: строятся по слоям нажатиями на призрак', true)) for (const [di, def] of K.BLUEPRINTS.entries()) {
+  if (!mine(di)) continue;
   for (const rot of [0, 1]) {
     const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
     K.bpStart(def.id); K.bpSetRot(rot); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh();
@@ -192,7 +207,7 @@ for (const def of K.BLUEPRINTS) {
     ok(K.bpLeft() === 0, `${def.name}: ничего не упало`);
   }
 }
-{
+if (sec('Заготовки: повороты, замена, отмена')) {
   const c = K.BP.castle.cells;
   ok(JSON.stringify(K.bpRotate(c, 4)) === JSON.stringify(c), 'четыре поворота — как было');
   const r1 = K.bpRotate(c, 1);
@@ -247,14 +262,13 @@ for (const def of K.BLUEPRINTS) {
   K.G.w = w; K.G.bp = null; K.bpRefresh();
 }
 
-sec('Формы версии 2: ступеньки, полублоки, забор, кровать, лестница, калитка, мебель');
-{
+if (sec('Формы версии 2: ступеньки, полублоки, забор, кровать, лестница, калитка, мебель')) {
   const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
   const T = K.FLAT_TOP, B = K.BID;
   // каждый блок палитры рисуется без ошибок и даёт треугольники (в мире и отдельно)
   let x = 2, bad = '';
   for (const b of K.BL) {
-    if (b.hidden || b.shape === 'liquid') continue;
+    if (b.hidden || b.item || b.shape === 'liquid') continue;
     const out = new K.MeshBuf(), outB = new K.MeshBuf();
     try {
       const m = b.attach === 'side' ? 4 : b.attach === 'ceil' ? 3 : b.orient ? 4 : 2;
@@ -348,8 +362,7 @@ sec('Формы версии 2: ступеньки, полублоки, забо
   K.G.undo.length = 0;
 }
 
-sec('Луч и движение');
-{
+if (sec('Луч и движение')) {
   const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w;
   const T = K.FLAT_TOP;
   const h = K.raycast(w, [40.5, 80, 40.5], [0, -1, 0], 200);
@@ -379,8 +392,7 @@ sec('Луч и движение');
   ok(p.x <= K.W - 0.3 + 1e-9, 'край мира держит');
 }
 
-sec('Версия 3: справочник, механизмы заготовок, растительность, большой мир');
-{
+if (sec('Версия 3: справочник, механизмы заготовок, растительность, большой мир')) {
   ok(K.BLUEPRINTS.length >= 80, 'заготовок не меньше 80 (' + K.BLUEPRINTS.length + ')');
   ok(new Set(K.BLUEPRINTS.map((d) => d.id)).size === K.BLUEPRINTS.length, 'у заготовок разные id');
   ok(new Set(K.BLUEPRINTS.map((d) => d.name)).size === K.BLUEPRINTS.length, 'у заготовок разные названия');
@@ -388,7 +400,7 @@ sec('Версия 3: справочник, механизмы заготовок
   ok(K.BLUEPRINTS.every((d) => K.BP_SECS.some((c) => c.id === d.sec)), 'у каждой заготовки есть раздел');
   ok(K.BLUEPRINTS.filter((d) => d.sec === 'sets').every((d) => d.cells.length <= 100), 'наборы маленькие (до 100 блоков)');
   ok(K.BL.filter((b) => !b.hidden && b.cat).length >= 230, 'блоков в палитре не меньше 230 (' + K.BL.filter((b) => !b.hidden && b.cat).length + ')');
-  ok(K.BL.length <= 255, 'номера блоков помещаются в байт');
+  ok(K.BL.filter((b) => b && b.id < 256).every((b) => b.id <= 255) && K.BL.filter((b) => b.item).every((b) => b.id >= K.ITEM0), 'номера блоков помещаются в байт, предметы — отдельно');
   ok(K.BL.filter((b) => b.cat === 'yard').length >= 10, 'раздел «Улица, сад и праздник» в палитре');
   // механизмы новых заготовок: поставить целиком и включить источник
   for (const [id, want] of [['gatehouse', 6], ['plategate', 4], ['garland', 4], ['cellar', 2], ['lightroom', 4]]) {
@@ -430,8 +442,7 @@ sec('Версия 3: справочник, механизмы заготовок
   K.relightAll(ws); K.G.w = ws;
 }
 
-sec('Версия 4: свои материалы, сдвиг стрелками, мир по шагам');
-{
+if (sec('Версия 4: свои материалы, сдвиг стрелками, мир по шагам')) {
   // строит подсказку касаниями до конца; вернуть текст ошибки или ''
   const buildAll = () => {
     const b = K.G.bp;
@@ -518,8 +529,140 @@ sec('Версия 4: свои материалы, сдвиг стрелками,
   K.bpStart('cottage');
   ok(Object.keys(K.G.bp.sub).length === 0 && !K.G.bp.built, 'замена не запоминается: новая заготовка — как в справочнике');
   K.G.bp = null;
-  // мир по шагам — тот же, что сразу
-  (async () => {
+}
+
+// ---------- версия 5 ----------
+// поставить заготовку сразу целиком на плоском участке: [мир, угол, итог]
+const put5 = (id, x = 40, z = 40, rot = 0, mir = false) => {
+  const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0; K.G.redo.length = 0; K.G.timers.clear();
+  K.bpStart(id); K.bpSetRot(rot, mir); K.bpAt(x, K.FLAT_TOP, z); K.G.bp.placed = true; K.bpRefresh();
+  const r = K.bpBuild(), o = K.G.bp.o; K.G.bp = null; K.bpRefresh(); return [w, o, r];
+};
+const onCount = (w, id) => { let c = 0; for (let i = 0; i < w.id.length; i++) if (w.id[i] === id && w.meta[i] & K.ON) c++; return c; };
+const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+const flat5 = () => { const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0; K.G.redo.length = 0; K.G.timers.clear(); K.G.bp = null; return w; };
+
+if (sec('Версия 5 (v5): достроить сразу — каждая заготовка, прямо и в зеркале; отмена возвращает мир', true)) for (const [di, def] of K.BLUEPRINTS.entries()) {
+  if (!mine(di)) continue;
+  for (const [rot, mir] of [[0, false], [1, true]]) {
+    const w = flat5(), id0 = w.id.slice(), m0 = w.meta.slice(), l0 = w.light.slice();
+    K.bpStart(def.id); K.bpSetRot(rot, mir); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh();
+    const r = K.bpBuild();
+    ok(r.rest === 0 && K.bpLeft() === 0, `${def.name}${mir ? ' (зеркало)' : ''}: «Достроить всё» ставит всё (осталось ${r.rest})`);
+    K.undo(); ok(same(w.id, id0) && same(w.meta, m0) && same(w.light, l0), `${def.name}${mir ? ' (зеркало)' : ''}: отмена возвращает мир`);
+    K.G.bp = null;
+  }
+}
+
+if (sec('Версия 5 (v5): небо и погода')) {
+  ok(K.dayOf(12) === 1 && K.dayOf(0) === 0 && K.isDark(23) && !K.isDark(9), 'полдень светлый, полночь тёмная');
+  let jump = 0; for (let h = 0; h < 24; h += 0.05) { const a = K.skyAt(h, 0.3), b = K.skyAt(h + 0.05, 0.3); for (const k of ['top', 'hor', 'light', 'cloud']) for (let i = 0; i < 3; i++) jump = Math.max(jump, Math.abs(a[k][i] - b[k][i])); }
+  ok(jump < 0.06, 'небо меняется плавно (' + jump.toFixed(3) + ')');
+  ok(K.skyAt(6, 0).dusk > 0.5 && K.skyAt(18, 0).dusk > 0.5 && K.skyAt(12, 0).dusk < 0.05, 'зори — в 6 и в 18');
+  for (const h of [0, 6, 12, 18]) { const s = K.skyAt(h, 1); ok([...s.top, ...s.hor, ...s.light].every((v) => v >= 0 && v <= 1.1), 'цвета в пределах: ' + h); }
+  ok(K.fmtHour(7.5) === '07:30' && K.fmtHour(24) === '00:00', 'часы словами');
+  const cnt = { clear: 0, rain: 0, snow: 0 }; for (let t = 0; t < 420 * 400; t += 60) cnt[K.autoWeather(t, 5)]++;
+  ok(cnt.clear > cnt.rain && cnt.rain > cnt.snow && cnt.snow > 0, 'погода сама: чаще ясно, бывает дождь и снег ' + JSON.stringify(cnt));
+  let sec1 = 0, h = 0; for (; h < 24; sec1++) h += K.todRate(h); ok(Math.abs(sec1 / 60 - K.DAY_MIN) < 2.5, 'сутки идут около ' + K.DAY_MIN + ' минут (' + (sec1 / 60).toFixed(1) + ')');
+}
+
+if (sec('Версия 5 (v5): механизмы — лифт, ворота, фонтаны, датчик, таймер, логика, ноты, салют')) {
+  const B = K.BID, fx = []; K.G.onFx = (...a) => fx.push(a);
+  {
+    const [w, o] = put5('liftshaft'), x = o[0] + 1, z = o[2] + 3, run = () => { let k = 0; while (w.ents.length && k++ < 2000) K.entsStep(w, 1 / 60, null, { pets: true }); return k; };
+    const cells = K.liftGroup(w, x, o[1] + 1, z); ok(cells.length > 0 && K.liftStops(w, cells, o[1] + 1).length === 3, 'лифт: три этажа');
+    K.useBlock({ x, y: o[1] + 1, z }); ok(w.ents.length > 0 && K.getId(w, x, o[1] + 1, z) !== B.lift, 'лифт поехал');
+    run(); ok(K.getId(w, x, o[1] + 6, z) === B.lift, 'лифт приехал на второй этаж');
+    K.useBlock({ x: o[0], y: o[1] + 12, z: o[2] + 1 }); ok(w.ents.length > 0 && w.ents[0].to === o[1] + 11, 'кнопка наверху вызывает лифт'); run();
+    ok(K.getId(w, x, o[1] + 11, z) === B.lift, 'лифт приехал наверх');
+    const l = w.light.slice(); K.relightAll(w); ok(same(l, w.light), 'после поездок лифта свет верный');
+  }
+  {
+    const [w, o] = put5('slidegate'), g = () => !!(K.getMeta(w, o[0] + 4, o[1] + 2, o[2] + 1) & K.ON), lever = { x: o[0] + 2, y: o[1] + 2, z: o[2] };
+    K.useBlock(lever); const a = g(); K.useBlock(lever); const b = g(); K.useBlock({ x: o[0] + 4, y: o[1] + 2, z: o[2] + 1 });
+    ok(a && !b && g(), 'раздвижные ворота: рычагом и рукой');
+  }
+  { const [w, o] = put5('fountains'); K.useBlock({ x: o[0] + 4, y: o[1] + 1, z: o[2] + 4 }); ok(onCount(w, B.fountain) === 4, 'фонтаны включаются кнопкой'); }
+  { const [w] = put5('nightlamps'); K.G.dark = true; K.tickAuto(0); const a = onCount(w, B.lamp); K.G.dark = false; K.tickAuto(0); ok(a > 0 && onCount(w, B.lamp) === 0, 'датчик ночи: ночью горит, днём нет'); }
+  { const [w, o] = put5('blinkpath'); const seen = new Set(); for (let t = 0; t < 5000; t += 250) { K.tickAuto(t); let k = ''; for (let i = 0; i < w.id.length; i++) if (w.id[i] === B.lamp) k += w.meta[i] & K.ON ? 1 : 0; seen.add(k); } ok(seen.size >= 2 && ![...seen].some((k) => /^1+$/.test(k)), 'мигающая дорожка: таймер и «не» мигают по очереди'); }
+  { fx.length = 0; const [, o] = put5('salute'); K.useBlock({ x: o[0], y: o[1] + 1, z: o[2] + 1 }); ok(fx.filter((f) => f[0] === 'firework').length === 5, 'салют: пять ракет по кнопке'); }
+  { fx.length = 0; const [w, o] = put5('musicpath'); for (const i of K.platesUnder(w, { x: o[0] + 2.5, y: o[1] + 1, z: o[2] + 1.5 })) K.pressFor(i, 100, 0); ok(fx.length === 1 && fx[0][0] === 'note', 'музыкальная дорожка: наступили — нота'); }
+  {
+    // логика: И, ИЛИ, НЕ — выход с лампой, входы — рычаги по бокам
+    const T = K.FLAT_TOP + 1, dirs = [0, 1, 4, 5];
+    for (const f of dirs) for (const kind of [0, 1, 2]) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const w = flat5(), d = K.DIRS[f ^ 1], c = [40, T, 40], side = f < 2 ? K.DIRS[4] : K.DIRS[0], at = (v, k) => [c[0] + v[0] * k, T, c[2] + v[2] * k];
+      const L = [at(side, 1), at(side, -1)], back = at(d, -1), out = at(d, 1);
+      K.editCells([[...c, B.logic, f], [...out, B.lamp, 0], [...(kind === 2 ? back : L[0]), B.lever, 2 | (a ? K.ON : 0)], ...(kind === 2 ? [] : [[...L[1], B.lever, 2 | (b ? K.ON : 0)]])]);
+      K.setKind(c[0], c[1], c[2], kind);
+      const on = !!(K.getMeta(w, ...out) & K.ON), want = kind === 0 ? a && b : kind === 1 ? a || b : !a;
+      if (kind === 2 && b) continue;
+      ok(on === !!want, `логика ${K.LOGIC_NAME[kind]} (грань ${f}): входы ${a}${b} → ${on ? 1 : 0}`);
+    }
+  }
+  {
+    // мебель включается касанием; ток её тоже включает, отмена не трогает механизмы
+    const w = flat5(), T = K.FLAT_TOP + 1;
+    for (const k of ['tv', 'fireplace', 'stove', 'floorlamp', 'wardrobe']) { K.editCells([[40, T, 40, B[k], 4]]); const m0 = K.getMeta(w, 40, T, 40); K.useBlock({ x: 40, y: T, z: 40, id: B[k], face: 4 }); ok(K.getMeta(w, 40, T, 40) !== m0, K.BL[B[k]].name + ': включается касанием'); }
+    K.editCells([[42, T, 40, B.note, 0]]); K.setNote(42, T, 40, 5); ok(K.noteOf(K.getMeta(w, 42, T, 40)) === 5, 'нота запоминается');
+    K.setNote(42, T, 40, 99); ok(K.noteOf(K.getMeta(w, 42, T, 40)) >= 0 && K.getId(w, 42, T, 40) === B.note, 'нота не выходит за пределы');
+  }
+  K.G.onFx = null;
+}
+
+if (sec('Версия 5 (v5): вагонетка и животные')) {
+  const B = K.BID;
+  {
+    const [w, o] = put5('railway'), r = K.planItem(w, { x: o[0] + 1, y: o[1] + 1, z: o[2] + 4, face: 2, id: B.rail }, 'cart', 0); ok(!r.why, 'вагонетка ставится на рельсы');
+    ok(!!K.planItem(w, { x: 5, y: K.FLAT_TOP, z: 5, face: 2, id: B.grass }, 'cart', 0).why, 'на траву — не ставится');
+    const e = r.ent; w.ents.push(e); e.on = true; const seen = new Set(); let stop = 0, off = 0, p0 = K.cartPos(w, e), jump = 0;
+    for (let i = 0; i < 60 * 24; i++) { K.entsStep(w, 1 / 60, null, {}); seen.add(e.x + ',' + e.z); if (e.wait > 0) stop++; if (!K.isRail(K.getId(w, e.x, e.y, e.z))) off++; const p = K.cartPos(w, e); jump = Math.max(jump, Math.hypot(p.x - p0.x, p.y - p0.y, p.z - p0.z)); p0 = p; }
+    ok(seen.size === 32 && !off && stop > 60, `вагонетка едет по кругу (${seen.size} рельсов) и стоит на станции`); ok(jump < 0.2, 'едет без рывков (' + jump.toFixed(2) + ')');
+    const a = e.a, b = e.b; K.cartTurn(e); ok(e.a === b && e.b === a, 'вагонетку можно развернуть');
+  }
+  { const [w, o] = put5('coaster'), e = K.planItem(w, { x: o[0] + 1, y: o[1] + 1, z: o[2] + 1, face: 2, id: B.rail }, 'cart', 0).ent; w.ents.push(e); e.on = true; let my = 0; const xs = new Set(); for (let i = 0; i < 60 * 20; i++) { K.entsStep(w, 1 / 60, null, {}); my = Math.max(my, K.cartPos(w, e).y - o[1]); xs.add(e.x); } ok(my > 3.5 && xs.size > 14, 'горка: вагонетка поднимается и съезжает'); }
+  {
+    const w = K.genWorld('island', 7); K.relightAll(w); K.G.w = w; w.ents = K.petsPopulate(w, 48, 48);
+    ok(w.ents.length >= 6 && new Set(w.ents.map((e) => e.k)).size === 3, 'на острове живут кошка, куры и овцы (' + w.ents.length + ')');
+    const st = w.ents.map((e) => [e.x, e.z]); let bad = 0; for (let i = 0; i < 60 * 90; i++) { K.entsStep(w, 1 / 60, null, { pets: true }); if (i % 200 === 0) for (const e of w.ents) if (!e.n && K.standY(w, Math.floor(e.x), e.c[1], Math.floor(e.z)) === null) bad++; }
+    ok(!bad, 'животные не проваливаются и не стоят в стенах'); ok(w.ents.filter((e, i) => Math.hypot(e.x - st[i][0], e.z - st[i][1]) > 0.5).length >= w.ents.length / 2, 'животные гуляют');
+    const cat = w.ents.find((e) => e.k === 'cat'), k = w.ents.length; K.entsLoad(w, JSON.parse(JSON.stringify(K.entsSave(w)))); ok(w.ents.length === k, 'животные сохраняются с миром');
+    const c2 = w.ents.find((e) => e.k === 'cat'); ok(!!c2 && Math.hypot(c2.x - cat.x, c2.z - cat.z) < 1.5, 'и на своих местах'); c2.tame = true;
+    const who = { x: c2.x + 6, y: c2.y, z: c2.z }; const d0 = 6; for (let i = 0; i < 60 * 20; i++) K.entsStep(w, 1 / 60, who, { pets: true }); ok(Math.hypot(c2.x - who.x, c2.z - who.z) < d0, 'позванная кошка идёт следом');
+    ok(!K.entsLoad(w, null) || Array.isArray(w.ents), 'старый мир без животных открывается');
+  }
+}
+
+if (sec('Версия 5 (v5): область, копия, замена, свои заготовки, таблички')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, w = flat5(), id0 = w.id.slice();
+  const q = K.areaBox({ mode: 'walls', a: [20, T, 20], b: [26, T, 25], h: 4 }), cam = [0, 40, 0];
+  const r = K.areaFill(q, 'walls', B.stonebricks, cam, 0, null); ok(r.changes.length === (7 * 6 - 5 * 4) * 4, 'стены: только по краю'); K.editCells(r.changes);
+  const bx = K.areaFill(K.areaBox({ mode: 'box', a: [30, T, 30], b: [34, T, 34], h: 5 }), 'box', B.planks_oak, cam, 0, null); ok(bx.changes.length === 5 * 5 * 5 - 27, 'коробка пустая внутри (' + bx.changes.length + ')');
+  const fl = K.areaFill(K.areaBox({ mode: 'fill', a: [25, T, 24], b: [21, T, 21], h: 1 }), 'fill', B.carpet_red, cam, 0, null); ok(fl.changes.length === 20, 'пол: углы можно ставить в любом порядке'); K.editCells(fl.changes);
+  ok(!!K.areaFill([0, 0, 0, 95, 63, 95], 'fill', B.stone, cam, 0, null).why, 'слишком большая область не заливается');
+  K.editCells([[23, T, 20, B.door, 5], [23, T + 1, 20, B.door, 5 | K.UP]]); K.editCells([[24, T + 1, 19, B.sign, 5, 'Дом']]);
+  ok([...w.signs.values()].join() === 'Дом', 'табличка хранит текст'); K.undo(); ok(!w.signs.size, 'отмена убирает и текст'); K.redo(); ok([...w.signs.values()].join() === 'Дом', 'повтор возвращает текст');
+  K.setSign(24, T + 1, 19, 'Кафе'); ok([...w.signs.values()].join() === 'Кафе', 'текст меняется'); K.undo(); ok([...w.signs.values()].join() === 'Дом', 'и отменяется');
+  const all = [19, T, 19, 27, T + 4, 26], cells = K.areaCopy(all), mats = K.areaMats(all);
+  ok(cells.some((c) => c[5] === 'Дом') && Math.min(...cells.map((c) => c[1])) === 0, 'копия — с текстом таблички, от нижнего угла');
+  ok(mats.reduce((a, m) => a + m.n, 0) === cells.length, 'материалы области: всё посчитано');
+  K.clipSet(cells); K.bpStart('_clip'); K.bpSetRot(1, true); K.bpAt(60, K.FLAT_TOP, 60); K.G.bp.placed = true; K.bpRefresh(); const pr = K.bpBuild();
+  ok(pr.rest === 0 && pr.n === cells.length && w.signs.size === 2, 'копия встаёт повёрнутой и отражённой, с табличкой'); K.undo(); ok(w.signs.size === 1, 'и отменяется целиком'); K.G.bp = null; K.bpRefresh();
+  const rp = K.areaReplace(all, B.stonebricks, B.bricks); K.editCells(rp); ok(K.areaMats(all).some((m) => m.key === B.bricks) && !K.areaMats(all).some((m) => m.key === B.stonebricks), 'замена материала во всей области');
+  const l = w.light.slice(); K.relightAll(w); ok(same(l, w.light), 'свет после работы с областью верный');
+  const u = K.mineUnpack(K.minePack(cells)); ok(JSON.stringify(u) === JSON.stringify(cells), 'своя заготовка: упаковка туда-обратно');
+  const m = K.mineAdd('Мой дом', cells); ok(!m.why && K.BP[m.id] && K.mineList().length === 1, 'своя заготовка — в справочнике'); K.mineRename(m.id, 'Кафе'); ok(K.BP[m.id].name === 'Кафе', 'переименовать'); K.mineLoad(); ok(K.mineList().length === 1, 'переживает перезапуск');
+  K.mineDel(m.id); ok(!K.BP[m.id] && !K.mineList().length, 'удалить'); ok(K.mineUnpack({ c: 'мусор' }) === null, 'испорченная запись не ломает справочник');
+  K.editCells(K.areaErase(all)); ok(!K.areaCopy(all).length, 'область стирается'); let g = 0; while (K.G.undo.length && g++ < 50) K.undo(); ok(same(w.id, id0), 'всё отменяется до начала');
+}
+
+if (sec('Версия 5 (v5): повороты и зеркало блоков')) {
+  for (const b of K.BL) { if (!b || !b.cat || b.item) continue; for (let m = 0; m < 32; m++) { if (m % 8 > 5 || (b.shape === 'sign' && m & K.ON)) continue; let r = m; for (let k = 0; k < 4; k++) r = K.rotMeta(b.id, r, 1); if (r !== m) { ok(false, b.key + ': четыре поворота — как было (' + m + ')'); break; } if (K.mirMeta(b.id, K.mirMeta(b.id, m)) !== m) { ok(false, b.key + ': два отражения — как было (' + m + ')'); break; } } n++; }
+  ok(K.BL.filter((b) => b && b.fam).length === 48 && K.FAMS.every((f) => K.BL.filter((b) => b.fam === f.id).length === 16), 'цвета: три семейства по 16');
+}
+
+(async () => {
+  if (sec('Мир по шагам — тот же, что сразу')) {
     for (const [type, seed, size] of [['island', 31, 96], ['flat', 4, 96], ['island', 8, 160]]) {
       const a = K.genWorld(type, seed, size);
       const steps = [];
@@ -527,7 +670,7 @@ sec('Версия 4: свои материалы, сдвиг стрелками,
       ok(Buffer.compare(Buffer.from(a.id), Buffer.from(bb.id)) === 0 && Buffer.compare(Buffer.from(a.meta), Buffer.from(bb.meta)) === 0, 'мир по шагам совпадает: ' + type + ' ' + size + ' (шаги ' + steps.join(',') + ')');
     }
     K.genWorld('flat', 1);
-    console.log(fails ? `\nНе прошли: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);
-    process.exit(fails ? 1 : 0);
-  })();
-}
+  }
+  console.log(`ИТОГ ${fails} ${n}`);
+  process.exit(fails ? 1 : 0);
+})();

@@ -58,16 +58,26 @@ function viewState() {
   return {
     mode: CAM.mode, t: CAM.t.slice(), yaw: CAM.yaw, pitch: CAM.pitch, dist: CAM.dist,
     p: { x: CAM.p.x, y: CAM.p.y, z: CAM.p.z, fly: CAM.p.fly }, wyaw: CAM.wyaw, wpitch: CAM.wpitch,
-    hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool, night: ST.night,
-    bp: G.bp ? { id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
+    hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool,
+    tod: Math.round(hourNorm(ST.photo ? ST.photo.tod : ST.todAnim ? ST.todAnim.to : ST.tod) * 100) / 100, go: ST.timeGo ? 1 : 0, wx: ST.wx, pets: ST.pets === false ? 0 : 1,
+    ents: entsSave(G.w), signs: [...G.w.signs].filter(([i, t]) => t && G.w.id[i] === BID.sign),
+    bp: G.bp && !BP[G.bp.id].clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
 function applyView(v) {
   const w = G.w;
+  ST.ride = null; ST.photo = null; ST.todAnim = null; G.area = null;
+  // время и погода: в мирах до версии 5 была только «ночь»
+  ST.tod = v && Number.isFinite(v.tod) ? hourNorm(v.tod) : v && v.night ? 22.5 : 10;
+  ST.timeGo = v && v.go !== undefined ? !!v.go : !window.__calm; ST.wx = v && WX_NAMES[v.wx] ? v.wx : window.__calm ? 'clear' : 'auto'; ST.pets = !(v && v.pets === 0);
+  w.signs.clear();
+  if (v && Array.isArray(v.signs)) for (const s of v.signs) if (Array.isArray(s) && w.id[s[0]] === BID.sign && typeof s[1] === 'string') w.signs.set(s[0], s[1].slice(0, 60));
+  wxJump(); lifeReset();
   if (!v) {
     CAM.mode = 'orbit'; CAM.t = [W / 2, w.type === 'flat' ? FLAT_TOP + 1 : 24, D / 2]; CAM.yaw = 0.75; CAM.pitch = 0.68; CAM.dist = fitDist((w.type === 'flat' ? 56 : 80) * W / 96);
-    ST.hotbar = DEFAULT_HOTBAR.map((k) => BID[k]); ST.slot = 0; ST.tool = 'place'; ST.night = false;
+    ST.hotbar = DEFAULT_HOTBAR.map((k) => BID[k]); ST.slot = 0; ST.tool = 'place';
     G.bp = null; G.ghost.clear();
+    w.ents = window.__calm ? [] : petsPopulate(w, W / 2, D / 2);
     return;
   }
   CAM.mode = v.mode === 'walk' ? 'walk' : 'orbit';
@@ -76,10 +86,11 @@ function applyView(v) {
   CAM.wyaw = +v.wyaw || 0; CAM.wpitch = +v.wpitch || 0;
   ST.hotbar = (v.hotbar || DEFAULT_HOTBAR).map((k) => BID[k] || BID.planks_oak);
   while (ST.hotbar.length < 9) ST.hotbar.push(BID[DEFAULT_HOTBAR[ST.hotbar.length]]);
-  ST.slot = clamp(v.slot | 0, 0, 8); ST.tool = v.tool === 'break' ? 'break' : 'place'; ST.night = !!v.night;
+  ST.slot = clamp(v.slot | 0, 0, 8); ST.tool = v.tool === 'break' ? 'break' : 'place';
+  if (!entsLoad(w, v.ents)) w.ents = window.__calm ? [] : petsPopulate(w, W / 2, D / 2);
   G.bp = null; G.ghost.clear();
   if (v.bp && BP[v.bp.id]) {
-    bpStart(v.bp.id); bpSetRot(v.bp.rot | 0);
+    bpStart(v.bp.id); bpSetRot(v.bp.rot | 0, !!v.bp.mir);
     Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed });
     // своя замена материалов: только на существующие блоки
     const okId = (n) => Number.isInteger(n) && BL[n] && BL[n].id > 0;
@@ -129,7 +140,8 @@ function makeThumb() {
   try {
     if (!R.ok) return null;
     const cam = camNow();
-    glResize(); glFrame(cam, { day: ST.dayMix, time: ST.time, sel: null, under: false });
+    glResize(); const area = R.area; R.area = null;
+    glFrame(cam, { ...skyOpt(), sel: null, under: false }); R.area = area;
     const cv = R.cv, c = document.createElement('canvas'), tw = 240, th = 150;
     c.width = tw; c.height = th;
     const k = Math.max(tw / cv.width, th / cv.height), sw = tw / k, sh = th / k;
