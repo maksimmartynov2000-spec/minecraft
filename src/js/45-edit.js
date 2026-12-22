@@ -7,9 +7,15 @@ const G = {
   undo: [], redo: [],
   timers: new Map(),      // кнопки и плиты: ячейка → время, когда отпустить
   bp: null,               // активная заготовка
+  area: null,             // инструмент «Область» (43-tools.js)
   ghost: new Map(),       // ячейки «призрака» текущего слоя: ячейка → [id, meta]
   onEdit: null,           // после любой правки (сохранение, звук)
   onBp: null,             // изменилась заготовка (панель, призрак)
+  onFx: null,             // событие для глаз и ушей: ('note' | 'firework' | 'lift', x, y, z, данные)
+  onUse: null,            // коснулись того, у чего есть окно: ('sign' | 'timer' | 'logic' | 'note' | 'piano' | 'sit' | 'sleep' | 'nolift', x, y, z)
+  ev: [],                 // куда только что пришёл ток: [ячейка, блок]
+  dark: false,            // на улице темно (для датчика ночи) — ставит 52-life.js
+  kind: { timer: 0, logic: 0 }, // какой таймер и какую логику ставить (последние выбранные)
 };
 const UNDO_MAX = 300;
 const chunkOf = (x, y, z) => Math.floor(x / CS) + NCX * (Math.floor(z / CS) + NCZ * Math.floor(y / CS));
@@ -43,22 +49,33 @@ function settle(cells) {
 }
 // ток → изменённые ячейки, плюс соседи проводов (у провода меняются «рукава»)
 function powerAndSettle(cells) {
-  const ch = updatePower(G.w);
+  const ch = updatePower(G.w, G.ev);
   return cells.concat(ch);
 }
+// ток пришёл: нота звучит, фейерверк взлетает, лифт едет
+function flushEv() {
+  const list = G.ev; G.ev = [];
+  for (const [i, id] of list) {
+    if (G.w.id[i] !== id) continue;
+    const [x, y, z] = cellXYZ(i);
+    if (id === BID.lift) { if (liftGo(G.w, x, y, z) && G.onFx) G.onFx('lift', x, y, z); } else if (G.onFx) G.onFx(id === BID.note ? 'note' : 'firework', x, y, z, G.w.meta[i]);
+  }
+}
 
-// changes: [[x, y, z, id, meta]]. Возвращает запись истории (или null, если ничего не поменялось).
+// changes: [[x, y, z, id, meta, текст таблички]]. Возвращает запись истории (или null, если ничего не поменялось).
 function editCells(changes, opt) {
   const w = G.w, rec = [];
   const touched = [];
-  const setRec = (x, y, z, id, meta) => {
-    const i = idx(x, y, z);
-    if (w.id[i] === id && w.meta[i] === meta) return;
-    rec.push([i, w.id[i], w.meta[i], id, meta]);
+  const setRec = (x, y, z, id, meta, text) => {
+    const i = idx(x, y, z), was = w.signs.get(i) || '';
+    const nt = id === BID.sign ? text || '' : '';
+    if (w.id[i] === id && w.meta[i] === meta && was === nt) return;
+    rec.push([i, w.id[i], w.meta[i], id, meta, was, nt]);
     rawSet(w, x, y, z, id, meta);
+    if (nt) w.signs.set(i, nt); else if (was) w.signs.delete(i);
     touched.push(i);
   };
-  for (const [x, y, z, id, meta] of changes) if (inb(x, y, z)) setRec(x, y, z, id, meta || 0);
+  for (const [x, y, z, id, meta, text] of changes) if (inb(x, y, z)) setRec(x, y, z, id, meta || 0, text);
   // всё, что потеряло опору, падает (по цепочке)
   const q = touched.slice();
   while (q.length) {
@@ -73,32 +90,54 @@ function editCells(changes, opt) {
   const mech = rec.some((r) => IS_MECH[r[1]] || IS_MECH[r[3]]);
   settle(mech ? powerAndSettle(touched) : touched);
   if (!opt || opt.undo !== false) { G.undo.push(rec); if (G.undo.length > UNDO_MAX) G.undo.shift(); G.redo.length = 0; }
+  flushEv();
   bpRefresh();
   if (G.onEdit) G.onEdit(rec);
   return rec;
 }
 function applyRec(rec, back) {
   const w = G.w, cells = [];
+  if (rec.ent) { // вагонетка или животное: появилось или убрали
+    if (back === rec.add) w.ents = w.ents.filter((e) => e !== rec.ent); else w.ents.push(rec.ent);
+    if (G.onEdit) G.onEdit(null);
+    return;
+  }
   const list = back ? rec.slice().reverse() : rec;
-  for (const [i, oid, om, nid, nm] of list) {
-    const [x, y, z] = cellXYZ(i);
+  for (const [i, oid, om, nid, nm, ot, nt] of list) {
+    const [x, y, z] = cellXYZ(i), text = back ? ot : nt;
     if (back) rawSet(w, x, y, z, oid, om); else rawSet(w, x, y, z, nid, nm);
+    if (text) w.signs.set(i, text); else w.signs.delete(i);
     cells.push(i);
   }
   settle(powerAndSettle(cells));
+  G.ev.length = 0; // отмена — без салютов и нот
   bpRefresh();
   if (G.onEdit) G.onEdit(rec);
 }
 function undo() { const r = G.undo.pop(); if (!r) return false; applyRec(r, true); G.redo.push(r); return true; }
 function redo() { const r = G.redo.pop(); if (!r) return false; applyRec(r, false); G.undo.push(r); return true; }
 
-// изменение состояния механизма без истории (рычаг, кнопка, дверь)
-function setMeta(cells) {
+// вагонетка или животное: добавить или убрать (с шагом в истории)
+function entEdit(e, add) {
+  if (add) G.w.ents.push(e); else G.w.ents = G.w.ents.filter((q) => q !== e);
+  G.undo.push({ ent: e, add }); if (G.undo.length > UNDO_MAX) G.undo.shift(); G.redo.length = 0;
+  if (G.onEdit) G.onEdit(null);
+}
+
+// изменение состояния механизма без истории (рычаг, кнопка, дверь). quiet — само переключилось (таймер): мир не сохраняем
+function setMeta(cells, quiet) {
   const w = G.w, touched = [];
   for (const [i, m] of cells) if (w.meta[i] !== m) { w.meta[i] = m; touched.push(i); }
   if (!touched.length) return;
   settle(powerAndSettle(touched));
-  if (G.onEdit) G.onEdit(null);
+  flushEv();
+  if (G.onEdit && !quiet) G.onEdit(null);
+}
+// таймеры и датчики ночи — раз в кадр
+function tickAuto(t) {
+  const ch = G.w ? autoSources(G.w, t, G.dark) : [];
+  if (ch.length) setMeta(ch, true);
+  return ch.length > 0;
 }
 
 // ---------- что можно поставить и куда ----------
@@ -112,6 +151,7 @@ function faceToward(x, z, cam) {
 // rot — поворот кнопкой ↻ (0…3) для блоков, которые «смотрят» на игрока. Возвращает {changes, cell} или {why}.
 function planPlace(hit, id, cam, player, rot) {
   const w = G.w, b = BL[id];
+  if (b.item) return { why: b.name + ' — не блок' };
   let x, y, z;
   const toward = (X, Z) => rotFace(faceToward(X, Z, cam), rot || 0);
   // полублок на полублок того же материала — целый блок
@@ -139,13 +179,17 @@ function planPlace(hit, id, cam, player, rot) {
   }
   if (b.orient) meta |= hit.ghost ? hit.meta & FMASK : toward(x, z);
   if (b.shape === 'pane') meta = hit.ghost ? hit.meta & FMASK : faceToward(x, z, cam);
+  if (hit.ghost && (b.sw || id === BID.lever)) meta |= hit.meta & ON;
+  if (id === BID.timer || id === BID.logic) meta = setBits2(meta, hit.ghost ? bits2(hit.meta) : G.kind[b.key]);
+  if (id === BID.note && hit.ghost) meta = hit.meta & (FMASK | UP);
   if (b.attach === 'any' || b.attach === 'wall' || b.attach === 'side') {
     const f = hit.ghost ? hit.meta & FMASK : hit.face;
-    if (b.attach === 'wall' && f === 3) return { why: 'Факел не вешается на потолок' };
+    if (b.attach === 'wall' && f === 3) return { why: b.name + ': на потолок не вешается' };
     if (b.attach === 'side' && (f === 2 || f === 3)) return { why: b.name + ' вешается на стену' };
     const d = DIRS[f], X = x - d[0], Y = y - d[1], Z = z - d[2];
     if (!heldBy(f, getId(w, X, Y, Z), getMeta(w, X, Y, Z))) return { why: f === 2 ? b.name + ' ставится на ровную опору' : b.name + ' крепится к целому блоку' };
-    meta = f;
+    meta = f | (id === BID.lever ? meta & ON : 0);
+    if (b.shape === 'sign' && f === 2) meta = 2 | (hit.ghost ? hit.meta & (UP | PW) : signBits(toward(x, z)));
   } else if (b.attach === 'hang' || b.attach === 'ceil') {
     const above = getId(w, x, y + 1, z), aboveM = getMeta(w, x, y + 1, z);
     let f = hit.ghost ? hit.meta & FMASK : hit.face;
@@ -153,7 +197,7 @@ function planPlace(hit, id, cam, player, rot) {
     else if (f !== 2 && f !== 3) f = ceilOK(above, aboveM) ? 3 : 2;
     if (f === 3 && !ceilOK(above, aboveM)) return { why: b.name + (b.attach === 'ceil' ? ' вешается к потолку' : ' вешается к потолку или ставится на пол') };
     if (f === 2 && !topOK(below, belowM)) return { why: b.name + ' ставится на пол или вешается к потолку' };
-    meta = f;
+    meta = f | (meta & ON);
   } else if (b.attach === 'floor') {
     if (b.shape === 'cross' || b.on) {
       if (!plantOK(b, below, belowM)) return { why: id === BID.lily ? 'Кувшинка плавает на воде' : b.on === 'any' ? b.name + ' растёт на ровной опоре' : b.on ? b.name + ' растёт у воды: на траве, земле, песке или глине' : 'Растения сажают на траву или землю' };
@@ -175,7 +219,7 @@ function planPlace(hit, id, cam, player, rot) {
   } else if (id === BID.trapdoor) {
     meta = hit.ghost ? hit.meta & FMASK : toward(x, z);
   }
-  return finish([[x, y, z, id, meta]], [x, y, z], player);
+  return finish([hit.text ? [x, y, z, id, meta, hit.text] : [x, y, z, id, meta]], [x, y, z], player);
 }
 function finish(ch, cell, player) {
   if (player && blocksPlayer(player, ch)) return { why: 'Мешаете вы сами — отойдите' };
@@ -197,11 +241,16 @@ function planBreak(hit) {
   if (BL[hit.id].attach === 'bed') { const d = bedHead(hit.meta), s = hit.meta & UP ? -1 : 1; ch.push([hit.x + d[0] * s, hit.y, hit.z + d[2] * s, 0, 0]); }
   return { changes: ch };
 }
-// нажать на механизм: рычаг, кнопку, плиту, дверь, люк. Возвращает имя звука или null
+// нажать на механизм или мебель. Возвращает имя звука или null
 function useBlock(hit) {
-  const w = G.w, i = idx(hit.x, hit.y, hit.z), id = w.id[i], m = w.meta[i];
+  const w = G.w, i = idx(hit.x, hit.y, hit.z), id = w.id[i], m = w.meta[i], b = BL[id];
+  const open = (k) => { if (G.onUse) G.onUse(k, hit.x, hit.y, hit.z); };
   if (id === BID.lever) { setMeta([[i, m ^ ON]]); return 'lever'; }
-  if (id === BID.button || id === BID.plate) { pressFor(i, 1200); return 'button'; }
+  if (id === BID.button || id === BID.plate) {
+    if (id === BID.button && liftCall(w, hit.x, hit.y, hit.z) && G.onFx) G.onFx('lift', hit.x, hit.y, hit.z); // кнопка у шахты вызывает лифт
+    pressFor(i, 1200);
+    return 'button';
+  }
   if (id === BID.door) {
     const j = m & UP ? i - W * D : i + W * D;
     const nm = m ^ ON;
@@ -209,7 +258,17 @@ function useBlock(hit) {
     return nm & ON ? 'door_open' : 'door_close';
   }
   if (id === BID.trapdoor) { setMeta([[i, m ^ ON]]); return m & ON ? 'door_close' : 'door_open'; }
+  if (id === BID.sgate) { setMeta(sgateGroup(w, i).map((j) => [j, m & ON ? w.meta[j] & ~ON : w.meta[j] | ON])); return 'gate'; }
   if (isGate(id)) { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
+  if (id === BID.lift) { if (liftGo(w, hit.x, hit.y, hit.z)) { if (G.onEdit) G.onEdit(null); return 'lift'; } open('nolift'); return 'button'; }
+  if (id === BID.note) { if (G.onFx) G.onFx('note', hit.x, hit.y, hit.z, m); open('note'); return 'none'; }
+  if (id === BID.firework) { if (G.onFx) G.onFx('firework', hit.x, hit.y, hit.z, m); return 'button'; }
+  if (id === BID.timer || id === BID.logic) { open(b.key); return 'button'; }
+  if (id === BID.sign || id === BID.piano) { open(b.key); return 'none'; }
+  if (b.sw === 'open') { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
+  if (b.sw) { setMeta([[i, m ^ ON]]); return 'switch'; }
+  if (SEAT[b.key]) { open('sit'); return 'none'; }
+  if (b.attach === 'bed') { open('sleep'); return 'none'; }
   return null;
 }
 // калитка — не механизм: свет и ток не меняются, только перерисовать
@@ -219,7 +278,34 @@ function setMetaPlain(i, m) {
   markBox(x, y, z, x, y, z);
   if (G.onEdit) G.onEdit(null);
 }
-const usable = (id) => id === BID.lever || id === BID.button || id === BID.plate || id === BID.door || id === BID.trapdoor || isGate(id);
+// Что срабатывает от касания. У плиты, шкафа, камина — только передняя грань (на остальные можно ставить блоки),
+// у нотного блока — верх. Стул и кровать — только в прогулке (walk): в макете они не мешают строить.
+const USABLE = new Set(['lever', 'button', 'plate', 'door', 'trapdoor', 'sgate', 'lift', 'firework', 'timer', 'logic', 'sign', 'piano'].map((k) => BID[k]));
+function usable(id, hit, walk) {
+  const b = BL[id];
+  if (USABLE.has(id) || isGate(id)) return true;
+  if (id === BID.note) return !hit || hit.face === 2;
+  if (b.sw) return !hit || b.shape !== 'cube' || hit.face === (hit.meta & FMASK);
+  return !!walk && (!!SEAT[b.key] || b.attach === 'bed');
+}
+// вид таймера или логики, нота нотного блока — без шага в истории
+function setKind(x, y, z, k) {
+  const i = idx(x, y, z), id = G.w.id[i];
+  if (id !== BID.timer && id !== BID.logic) return;
+  G.kind[BL[id].key] = k;
+  setMeta([[i, setBits2(G.w.meta[i], k)]]);
+}
+const noteOf = (m) => Math.min(14, (m & FMASK) + (m & UP ? 8 : 0));
+function setNote(x, y, z, n) {
+  const i = idx(x, y, z); if (G.w.id[i] !== BID.note) return;
+  n = clamp(n, 0, 14);
+  setMetaPlain(i, (G.w.meta[i] & ~(FMASK | UP)) | (n & 7) | (n > 7 ? UP : 0));
+}
+// текст таблички (до 60 знаков)
+function setSign(x, y, z, text) {
+  const i = idx(x, y, z); if (G.w.id[i] !== BID.sign) return null;
+  return editCells([[x, y, z, BID.sign, G.w.meta[i], String(text || '').slice(0, 60)]]);
+}
 // кнопка и плита: нажать и отпустить через ms
 function pressFor(i, ms, t) {
   const w = G.w;
@@ -241,10 +327,11 @@ function tickTimers(t) {
 // ---------- заготовка ----------
 // G.bp = {id, rot, o: [x, y, z] — угол, cells — повернутые ячейки, layer, all — показывать все слои, placed — поставлена,
 //         built — по подсказке уже поставлен хоть один блок (после этого заготовку не двигают),
+//         mir — отражена слева направо,
 //         sub — замена материалов {номер в заготовке: свой блок}, alt — чем эта ячейка уже бывала (построенное прежним материалом — готово)}
 function bpStart(id) {
   const def = BP[id];
-  G.bp = { id, rot: 0, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
+  G.bp = { id, rot: 0, mir: false, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
   bpRefresh();
 }
 // ---------- свои материалы ----------
@@ -306,11 +393,13 @@ function bpSub(key, to) {
   }
   bpRefresh();
 }
-function bpSetRot(n) {
+function bpSetRot(n, mir) {
   const b = G.bp; if (!b) return;
   b.rot = ((n % 4) + 4) % 4;
-  b.cells = bpRotate(BP[b.id].cells, b.rot);
+  if (mir !== undefined) b.mir = !!mir;
+  b.cells = bpRotate(b.mir ? bpMirror(BP[b.id].cells) : BP[b.id].cells, b.rot);
   b.size = bpSize(b.cells);
+  if (b.o) b.o = [clamp(b.o[0], 0, Math.max(0, W - b.size[0])), b.o[1], clamp(b.o[2], 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
 }
 // поставить угол так, чтобы заготовка стояла серединой на ячейке над (x, y, z)
@@ -347,6 +436,7 @@ function bpLeft(layer) {
 }
 // можно ли поставить блок заготовки прямо сейчас (есть ли опора у факела, рычага, двери…)
 function bpReady(x, y, z, id, meta) {
+  if (BL[id].attach === undefined && !BL[id].on) return true; // обычному блоку опора не нужна
   if (!replaceable(G.w.id[idx(x, y, z)])) return true; // занято чужим блоком — покажем красным
   return !planPlace({ ghost: true, x, y, z, meta }, id, [x + 0.5, y + 0.5, z + 0.5], null, 0).why;
 }
@@ -368,12 +458,12 @@ function bpRefresh(stay) {
       if (!inb(x, y, z)) continue;
       const id = bpEff(c[3]);
       const cur = c[1] <= b.layer && bpReady(x, y, z, id, c[4]) ? 1 : 0;
-      G.ghost.set(idx(x, y, z), [id, c[4], cur, col.get(c[3]) || 0]);
+      G.ghost.set(idx(x, y, z), [id, c[4], cur, col.get(c[3]) || 0, c[5]]);
     }
   } else if (b && b.o) {
     for (const c of b.cells) {
       const x = b.o[0] + c[0], y = b.o[1] + c[1], z = b.o[2] + c[2];
-      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [bpEff(c[3]), c[4], 1, col.get(c[3]) || 0]);
+      if (inb(x, y, z)) G.ghost.set(idx(x, y, z), [bpEff(c[3]), c[4], 1, col.get(c[3]) || 0, c[5]]);
     }
   }
   if (G.onBp) G.onBp();
@@ -388,14 +478,14 @@ function bpWithHanging(changes) {
     const g = G.ghost.get(idx(x, y - 1, z)) || bpGhostAt(x, y - 1, z);
     if (!g) continue;
     const a = BL[g[0]].attach;
-    if ((a === 'ceil' || (a === 'hang' && (g[1] & FMASK) === 3)) && replaceable(G.w.id[idx(x, y - 1, z)])) out.push([x, y - 1, z, g[0], g[1]]);
+    if ((a === 'ceil' || (a === 'hang' && (g[1] & FMASK) === 3)) && replaceable(G.w.id[idx(x, y - 1, z)])) out.push([x, y - 1, z, g[0], g[1], g[4]]);
   }
   return out;
 }
 // ячейка заготовки в мировых координатах (даже если её слой ещё не показан)
 function bpGhostAt(x, y, z) {
   const b = G.bp; if (!b || !b.o) return null;
-  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [bpEff(c[3]), c[4], 0];
+  for (const c of b.cells) if (b.o[0] + c[0] === x && b.o[1] + c[1] === y && b.o[2] + c[2] === z) return bpCellDone(c) ? null : [bpEff(c[3]), c[4], 0, 0, c[5]];
   return null;
 }
 // луч по «призраку» текущего слоя: первая призрачная ячейка ближе настоящего блока
@@ -407,7 +497,45 @@ function raycastGhost(o, d, maxT, hitT) {
     const [x, y, z] = cellXYZ(i);
     if (!replaceable(G.w.id[i])) continue;
     const h = rayBox(o, d, [x, y, z, x + 1, y + 1, z + 1]);
-    if (h && h[0] <= maxT && (hitT === undefined || h[0] < hitT) && (!best || h[0] < best.t)) best = { ghost: true, x, y, z, id: g[0], meta: g[1], t: h[0], face: h[1] };
+    if (h && h[0] <= maxT && (hitT === undefined || h[0] < hitT) && (!best || h[0] < best.t)) best = { ghost: true, x, y, z, id: g[0], meta: g[1], text: g[4], t: h[0], face: h[1] };
   }
   return best;
+}
+// Достроить сразу: слой заготовки (и всё недоделанное ниже) или всю. Один шаг в истории.
+// Чужие блоки на этих местах заменяются. Сначала — то, что держится само, потом — то, чему нужна опора (в несколько заходов).
+// Возвращает, сколько ячеек поставлено (0 — нечего), и rest — сколько осталось без опоры.
+function bpBuild(layer) {
+  const b = G.bp; if (!b || !b.o || !b.placed) return { n: 0, rest: 0 };
+  const w = G.w, L = layer === undefined ? b.size[1] : layer;
+  const todo = () => b.cells.filter((c) => c[1] <= L && !bpCellDone(c) && !BL[w.id[idx(b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2])]].unbreak);
+  const at = (c) => [b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]];
+  const all = [], step = (ch) => { const r = ch.length ? editCells(ch, { undo: false }) : null; if (r) for (const q of r) all.push(q); return !!r; };
+  const onBp = G.onBp, onEdit = G.onEdit; G.onBp = G.onEdit = null;
+  const before = todo().length;
+  try {
+    const first = [];
+    for (const c of todo()) {
+      const [x, y, z] = at(c), id = bpEff(c[3]), q = BL[id];
+      if (q.attach === undefined && !q.on) first.push([x, y, z, id, c[4]]);
+      else if (!replaceable(getId(w, x, y, z))) first.push([x, y, z, 0, 0]);
+    }
+    step(first);
+    for (let pass = 0; pass < 12; pass++) {
+      const ch = [], taken = new Set();
+      for (const c of todo()) {
+        const [x, y, z] = at(c), r = planPlace({ ghost: true, x, y, z, meta: c[4], text: c[5] }, bpEff(c[3]), [x + 0.5, y + 0.5, z + 0.5], null, 0);
+        if (!r.changes || r.changes.some((q) => taken.has(idx(q[0], q[1], q[2])))) continue;
+        for (const q of r.changes) { taken.add(idx(q[0], q[1], q[2])); ch.push(q); }
+      }
+      if (!step(ch)) break;
+    }
+  } finally { G.onBp = onBp; G.onEdit = onEdit; }
+  const rest = todo().length;
+  if (all.length) {
+    G.undo.push(all); if (G.undo.length > UNDO_MAX) G.undo.shift(); G.redo.length = 0;
+    b.built = true;
+  }
+  bpRefresh();
+  if (all.length && G.onEdit) G.onEdit(all);
+  return { n: before - rest, rest };
 }

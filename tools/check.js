@@ -3,7 +3,9 @@
 // прогулка (клавиши и джойстик), ночь, сохранение после перезагрузки, файл мира (сохранить и открыть), переименовать и удалить,
 // самообновление (в списке — сразу, в мире — плашка и возврат в мир), работа без интернета;
 // версия 4: загрузочные экраны (шесть сцен, не меньше 1,5 с, шаги), окно «Материалы» и свои блоки, стрелки заготовки.
+// версия 5: живой мир (сутки, погода, животные, сохранение), область и свои заготовки, мебель, вагонетка, фоторежим, цвета и «Избранное».
 // Запуск: node tools/check.js   (нужен Playwright)      node tools/check.js quick — меньше экранов
+//         идёт тремя частями сразу; --part=2/3 — одна часть; --only=Область — только разделы с этим словом
 // Скриншоты — в .work/check/ (посмотреть глазами).
 const { chromium } = require('playwright');
 const http = require('http');
@@ -12,11 +14,32 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const WORK = path.join(ROOT, '.work', 'check');
-fs.rmSync(WORK, { recursive: true, force: true });
-fs.mkdirSync(WORK, { recursive: true });
 const QUICK = process.argv.includes('quick');
+const opt1 = (k) => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').slice(k.length + 3);
+const PART = opt1('part').split('/').map(Number), ONLY = opt1('only');
+if (PART.length < 2 && !ONLY) {
+  fs.rmSync(WORK, { recursive: true, force: true }); fs.mkdirSync(WORK, { recursive: true });
+  const N = 3, { spawn } = require('child_process');
+  Promise.all(Array.from({ length: N }, (_, i) => new Promise((res) => {
+    const c = spawn(process.execPath, [__filename, ...process.argv.slice(2), `--part=${i + 1}/${N}`]); let out = '';
+    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    c.on('close', (code) => { console.log(`— часть ${i + 1} из ${N} —\n${out.trim()}\n`); res([code, (out.match(/^  ✗ .*$/gm) || []), (out.match(/^  ✓ /gm) || []).length]); });
+  }))).then((r) => {
+    const bad = r.flatMap((q) => q[1]), crash = r.some((q) => q[0] && !q[1].length), n = r.reduce((a, q) => a + q[2], 0) + bad.length;
+    console.log(bad.length || crash ? `Не прошло: ${bad.length} из ${n}${crash ? ' (и одна часть оборвалась)' : ''}\n${bad.join('\n')}` : `Всё прошло (${n} проверок). Скриншоты — в .work/check/`);
+    process.exit(bad.length || crash ? 1 : 0);
+  });
+  return;
+}
+fs.mkdirSync(WORK, { recursive: true });
+const [PK, PN] = PART.length === 2 ? PART : [1, 1];
+// разделы достаются частям по очереди; у «длинных» разделов (all) между частями делятся экраны и заготовки — each(список)
+let secN = 0, eachN = 0;
+const mine = (i) => i % PN === PK - 1;
+const part = (name, all) => { const go = ONLY ? name.toLowerCase().includes(ONLY.toLowerCase()) : all || mine(secN++); if (go) console.log(name + ':'); return go; };
+const each = (list) => list.filter(() => ONLY || mine(eachN++));
 
-const SITE = path.join(ROOT, '.work', 'site');
+const SITE = path.join(ROOT, '.work', 'site-' + PK);
 fs.mkdirSync(SITE, { recursive: true });
 const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const put = (build, ver) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build)
@@ -53,6 +76,7 @@ const SIZES = [
     page.on('pageerror', (e) => page.errs.push(String(e)));
     if (!opt.splash) await page.addInitScript(() => { window.__noSplash = true; localStorage.setItem('sht:helped', 'true'); });
     if (!opt.slowLoad) await page.addInitScript(() => { window.__fastLoad = true; });
+    if (!opt.live) await page.addInitScript(() => { window.__calm = true; }); // без животных, погоды и хода времени
     if (!opt.tips) await page.addInitScript(() => { window.__noTips = true; });
     await page.goto(url + (opt.q || ''));
     await page.waitForTimeout(250);
@@ -85,8 +109,8 @@ const SIZES = [
   const count = (page, key) => page.evaluate((k) => { const w = __app.G.w, id = __app.BID[k]; let n = 0; for (let i = 0; i < w.id.length; i++) if (w.id[i] === id) n++; return n; }, key);
 
   // ---------- заставка ----------
-  console.log('Заставка:');
-  for (const sc of [1, 2, 3]) {
+  if (part('Заставка', true)) {
+  for (const sc of each([1, 2, 3])) {
     for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3]])) {
       const { ctx, page } = await open(w, h, { splash: true, q: '?scene=' + sc, reducedMotion: 'reduce' });
       await page.waitForTimeout(400);
@@ -102,7 +126,7 @@ const SIZES = [
       await ctx.close();
     }
   }
-  {
+  if (each([1]).length) {
     const { ctx, page } = await open(393, 852, { splash: true });
     await page.waitForTimeout(2500);
     await shot(page, 'splash-anim-2s');
@@ -117,7 +141,7 @@ const SIZES = [
     ok(!(await page.isVisible('#splash')), 'касание открывает приложение');
     await ctx.close();
   }
-  {
+  if (each([1]).length) {
     const { ctx, page } = await open(393, 852, { splash: true });
     const t0 = Date.now();
     await page.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 16000 }).catch(() => {});
@@ -128,8 +152,9 @@ const SIZES = [
   }
 
   // ---------- вид ----------
-  console.log('Вид:');
-  for (const [name, w, h] of (QUICK ? [SIZES[0], SIZES[3]] : SIZES)) {
+  }
+  if (part('Вид', true)) {
+  for (const [name, w, h] of each(QUICK ? [SIZES[0], SIZES[3]] : SIZES)) {
     for (const scheme of (QUICK || !['iphone15', 'ipadpro11-land'].includes(name) ? ['light'] : ['light', 'dark'])) {
       const { ctx, page } = await open(w, h, { colorScheme: scheme });
       const tag = name + (scheme === 'dark' ? '-dark' : '');
@@ -186,7 +211,8 @@ const SIZES = [
   }
 
   // ---------- стройка касаниями ----------
-  console.log('Стройка:');
+  }
+  if (part('Стройка')) {
   {
     const { ctx, page } = await open(393, 852);
     await newWorld(page, 'flat', 'Проверка');
@@ -216,6 +242,9 @@ const SIZES = [
     await page.click('.slot.on');
     await page.waitForTimeout(200);
     ok(await page.isVisible('#sheet .pal'), 'второе касание ячейки открывает все блоки');
+    await page.click('#sheet [data-act="fam"][data-f="wool"]');
+    await page.waitForTimeout(200);
+    ok(await page.evaluate(() => document.querySelectorAll('#sheet .famp .pb').length) === 16, 'шерсть — одной плиткой, внутри 16 цветов');
     await page.click(`#sheet [data-act="pick"][data-id="${await page.evaluate(() => __app.BID.wool_red)}"]`);
     ok(await page.evaluate(() => __app.ST.hotbar[__app.ST.slot] === __app.BID.wool_red), 'выбранный блок встал в ячейку');
     [sx, sy] = await proj(page, 50.5, 20, 48.5);
@@ -256,7 +285,8 @@ const SIZES = [
 
 
   // ---------- удобство: превью под пальцем, двойное касание, вид сверху, ↻, поиск, подсказки ----------
-  console.log('Управление:');
+  }
+  if (part('Управление')) {
   {
     const { ctx, page } = await open(393, 852);
     await newWorld(page, 'flat');
@@ -401,8 +431,9 @@ const SIZES = [
   }
 
   // ---------- заготовка и механизм ----------
-  console.log('Заготовки:');
-  for (const [bp, W0, H0] of (QUICK ? [['lamps', 393, 852], ['house', 1194, 834], ['set_bench', 834, 1194]] : [['lamps', 393, 852], ['house', 1194, 834], ['twostory', 1512, 900], ['garden', 1194, 834], ['teahouse', 834, 1194], ['set_bench', 834, 1194], ['set_kitchen', 393, 852], ['mushroom', 1194, 834]])) {
+  }
+  if (part('Заготовки', true)) {
+  for (const [bp, W0, H0] of each(QUICK ? [['lamps', 393, 852], ['house', 1194, 834], ['set_bench', 834, 1194]] : [['lamps', 393, 852], ['house', 1194, 834], ['twostory', 1512, 900], ['garden', 1194, 834], ['teahouse', 834, 1194], ['set_bench', 834, 1194], ['set_kitchen', 393, 852], ['mushroom', 1194, 834]])) {
     const { ctx, page } = await open(W0, H0, { hasTouch: false });
     await newWorld(page, 'flat');
     await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 34; C.pitch = 0.9; C.yaw = 0.6; __app.need(); });
@@ -476,7 +507,8 @@ const SIZES = [
   }
 
   // ---------- прогулка ----------
-  console.log('Прогулка:');
+  }
+  if (part('Прогулка')) {
   {
     const { ctx, page } = await open(1512, 900, { hasTouch: false });
     await newWorld(page, 'island');
@@ -514,7 +546,8 @@ const SIZES = [
   }
 
   // ---------- версия 3: джойстики, справочник, подсветка, большой мир ----------
-  console.log('Джойстики и справочник:');
+  }
+  if (part('Джойстики и справочник')) {
   {
     const { ctx, page } = await open(393, 852);
     await newWorld(page, 'flat');
@@ -553,8 +586,8 @@ const SIZES = [
     await page.fill('#bpQ', 'ёлка-нет-такого');
     ok(await page.isVisible('#sheet .pnone'), 'ничего не нашлось — так и пишет');
     await page.fill('#bpQ', '');
-    await page.click('#sheet [data-act="ghost"][data-v="yellow"]');
-    ok(await page.evaluate(() => __app.R.ghostStyle === 'yellow' && localStorage.getItem('sht:ghost') === '"yellow"'), 'подсветка выбирается в справочнике и запоминается');
+    await page.click('#sheet [data-act="ghost"][data-v="outline"]');
+    ok(await page.evaluate(() => __app.R.ghostStyle === 'outline' && localStorage.getItem('sht:ghost') === '"outline"' && document.querySelectorAll('#sheet [data-act="ghost"]').length === 2), 'подсветка (по материалам или контур) выбирается в справочнике и запоминается');
     await page.click('#sheet [data-act="bp"][data-id="cottage"]');
     await page.waitForTimeout(300);
     const [gx, gy] = await proj(page, 47.5, 20, 47.5);
@@ -569,8 +602,8 @@ const SIZES = [
       return !over(bp, r('#joyL')) && !over(bp, r('#joyR')) && bp.top > 60;
     });
     ok(pl, 'панель заготовки не закрывает джойстики');
-    await shot(page, 'bp-yellow-iphone');
-    for (const k of ['outline', 'mat', 'soft']) {
+    await shot(page, 'bp-ghost-iphone');
+    for (const k of ['mat', 'outline']) {
       await page.click('[data-act="bphl"]');
       await page.waitForTimeout(250);
       ok(await page.evaluate((k) => __app.R.ghostStyle === k, k), 'кнопка подсветки на панели переключает: ' + k);
@@ -624,7 +657,8 @@ const SIZES = [
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await ctx.close();
   }
-  console.log('Большой мир:');
+  }
+  if (part('Большой мир')) {
   {
     const { ctx, page } = await open(1194, 834, { hasTouch: false });
     await page.click('[data-act="new"]');
@@ -654,7 +688,8 @@ const SIZES = [
   }
 
   // ---------- сохранение, файл, переименовать, удалить ----------
-  console.log('Сохранение:');
+  }
+  if (part('Сохранение')) {
   {
     const { ctx, page } = await open(1194, 834, { hasTouch: false, acceptDownloads: true });
     await newWorld(page, 'flat', 'Мой город');
@@ -718,7 +753,8 @@ const SIZES = [
   }
 
   // ---------- самообновление ----------
-  console.log('Самообновление:');
+  }
+  if (part('Самообновление')) {
   {
     const { ctx, page } = await open(393, 852);
     await page.waitForTimeout(2000);
@@ -761,8 +797,9 @@ const SIZES = [
 
 
   // ---------- версия 4: загрузочные экраны ----------
-  console.log('Загрузочные экраны:');
-  for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3]])) {
+  }
+  if (part('Загрузочные экраны', true)) {
+  for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3]])) {
     const { ctx, page } = await open(w, h, { slowLoad: true });
     await page.click('[data-act="new"]');
     await page.fill('#nwName', 'Остров для проверки');
@@ -795,7 +832,7 @@ const SIZES = [
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await ctx.close();
   }
-  if (!QUICK) {
+  if (!QUICK && each([1]).length) {
     // все шесть сцен — посмотреть глазами
     const { ctx, page } = await open(393, 852);
     for (let n = 1; n <= 6; n++) {
@@ -811,8 +848,9 @@ const SIZES = [
   }
 
   // ---------- версия 4: свои материалы и стрелки ----------
-  console.log('Материалы и стрелки:');
-  for (const [name, w, h] of (QUICK ? [SIZES[0]] : [SIZES[0], SIZES[5], SIZES[3], SIZES[6]])) {
+  }
+  if (part('Материалы и стрелки', true)) {
+  for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[5], SIZES[3], SIZES[6]])) {
     const touch = w < 1300;
     const { ctx, page } = await open(w, h, { hasTouch: touch });
     await newWorld(page, 'flat');
@@ -898,7 +936,8 @@ const SIZES = [
   }
 
   // ---------- без интернета ----------
-  console.log('Без интернета:');
+  }
+  if (part('Без интернета')) {
   {
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } });
     const page = await ctx.newPage();
@@ -916,6 +955,172 @@ const SIZES = [
     await page.click('[data-act="new"]'); await page.click('[data-act="create"]');
     await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }).catch(() => {});
     ok(await page.evaluate(() => __app.screen === 'game' && !!__app.G.w), 'без интернета создаётся и открывается мир');
+    await ctx.close();
+  }
+  }
+
+  // ---------- версия 5 ----------
+  // что с чем наезжает и что вылезло за экран или за панель
+  const clash = (page) => page.evaluate(() => {
+    const vis = (e) => e && !e.hidden && e.getClientRects().length > 0, bad = [];
+    const els = [...document.querySelectorAll('.g-top button, .g-side .gb, .g-left .gb, .pad, .walkpad .gb, .bppanel, .hotbar, #bTool, .phbar > *')].filter(vis).map((e) => [e.dataset.act || e.id || e.className, e, e.getBoundingClientRect()]);
+    for (let i = 0; i < els.length; i++) {
+      const [n, e, a] = els[i];
+      if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) bad.push(n + ' за экраном');
+      for (let j = i + 1; j < els.length; j++) { const [m, q, b] = els[j]; if (!e.contains(q) && !q.contains(e) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push(n + ' × ' + m); }
+    }
+    const pn = document.getElementById('bppanel');
+    if (vis(pn)) { const q = pn.getBoundingClientRect(); for (const e of pn.querySelectorAll('button')) { const r = e.getBoundingClientRect(); if (r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 1) bad.push('вылезла из панели: ' + (e.textContent || e.dataset.act)); if (r.height < 40) bad.push('низкая: ' + (e.textContent || e.dataset.act)); if (e.scrollWidth > e.clientWidth + 2) bad.push('обрезана: ' + e.textContent); } }
+    return bad.join('; ');
+  });
+  const cam5 = (page, t, dist, pitch, yaw) => page.evaluate(([t, dist, pitch, yaw]) => { const C = __app.CAM; C.t = t; C.dist = dist; C.pitch = pitch; C.yaw = yaw; __app.need(); }, [t, dist, pitch, yaw]);
+  const tap5 = async (page, x, y, z) => { const q = await proj(page, x, y, z); if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(q[0], q[1]); else await page.mouse.click(q[0], q[1]); await page.waitForTimeout(420); };
+  const bright = (page) => page.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); __app.redraw(); g.drawImage(__app.R.cv, 0, 0, 60, 40); const d = g.getImageData(0, 0, 60, 40).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / d.length / 0.75 / 255 * 1; });
+
+  if (part('Живой мир')) {
+    const { ctx, page } = await open(1194, 834, { live: true });
+    await newWorld(page, 'island', 'Живой');
+    const s0 = await page.evaluate(() => ({ kinds: [...new Set(__app.G.w.ents.map((e) => e.k))].length, n: __app.G.w.ents.length, tod: __app.ST.tod, go: __app.ST.timeGo }));
+    ok(s0.kinds === 3 && s0.n >= 6, `на острове живут кошка, куры и овцы (${s0.n})`);
+    const p0 = await page.evaluate(() => __app.G.w.ents.map((e) => [e.x, e.z]));
+    await page.waitForTimeout(6000);
+    const s1 = await page.evaluate((p0) => ({ tod: __app.ST.tod, moved: __app.G.w.ents.filter((e, i) => Math.hypot(e.x - p0[i][0], e.z - p0[i][1]) > 0.2).length }), p0);
+    ok(s0.go && s1.tod > s0.tod, `время идёт само (${s0.tod.toFixed(2)} → ${s1.tod.toFixed(2)})`);
+    ok(s1.moved >= 2, 'животные гуляют (' + s1.moved + ')');
+    const br = {};
+    for (const [n, h] of [['день', 12], ['закат', 17.7], ['ночь', 23]]) { await page.evaluate((h) => __app.setTod(h), h); await page.waitForTimeout(500); br[n] = await bright(page); await shot(page, 'v5-sky-' + h); }
+    ok(br['день'] > br['закат'] && br['закат'] > br['ночь'] * 1.15 && br['ночь'] > 0.03, 'день светлее заката, закат светлее ночи: ' + JSON.stringify(br, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
+    await page.evaluate(() => __app.setTod(12));
+    for (const wx of ['rain', 'snow']) {
+      await page.click('[data-act="menu"]'); await page.click('#sheet [data-act="around"]'); await page.waitForTimeout(250);
+      if (wx === 'rain') await shot(page, 'v5-around');
+      await page.click(`#sheet [data-act="wx"][data-d="${wx}"]`); await page.click('#sheet [data-act="close"]');
+      await page.waitForTimeout(6000);
+      const r = await page.evaluate(() => ({ rain: __app.WX.rain, snow: __app.WX.snow, dots: __app.LIFE.n }));
+      ok((wx === 'rain' ? r.rain : r.snow) > 0.25 && r.dots > 500, `погода «${wx}» идёт (${JSON.stringify(r)})`);
+      await shot(page, 'v5-' + wx);
+    }
+    // время стоит, животные выключены, экономия — всё это помнится
+    await page.click('[data-act="menu"]'); await page.click('#sheet [data-act="around"]'); await page.waitForTimeout(200);
+    await page.click('#sheet [data-act="timego"]'); await page.click('#sheet [data-act="tod"][data-d="22.5"]'); await page.waitForTimeout(1600);
+    await page.click('#sheet [data-act="eco"]'); await page.click('#sheet [data-act="close"]');
+    await page.waitForFunction(() => __app.WX.snow === 1 && !__app.WX.rain, null, { timeout: 25000 }).catch(() => {}); await page.waitForTimeout(300); // снег лёг
+    const f = await page.evaluate(async () => { const t0 = __app.ST.tod, d0 = __app.ST.drawnAt; let k = 0, last = d0; const end = performance.now() + 1500; while (performance.now() < end) { await new Promise((r) => requestAnimationFrame(r)); if (__app.ST.drawnAt !== last) { last = __app.ST.drawnAt; k++; } } return { k, same: __app.ST.tod === t0 }; });
+    ok(f.same, 'время выключено — час не меняется'); ok(f.k <= 4, 'экономия батареи: без касаний экран почти не перерисовывается (' + f.k + ' кадров за 1,5 с)');
+    const pets = await page.evaluate(() => __app.G.w.ents.length);
+    await page.click('[data-act="home"]'); await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(400);
+    await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ tod: __app.ST.tod, go: __app.ST.timeGo, wx: __app.ST.wx, eco: __app.ST.eco, n: __app.G.w.ents.length }));
+    ok(Math.abs(r.tod - 22.5) < 0.05 && r.go === false && r.wx === 'snow' && r.eco === true && r.n === pets, 'час, погода, животные и экономия помнятся: ' + JSON.stringify(r));
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  if (part('Область', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[2], SIZES[5], SIZES[6]])) {
+    const { ctx, page } = await open(w, h);
+    await newWorld(page, 'flat');
+    const Y = 20, low = h < 500;
+    await cam5(page, [48, Y, low ? 56 : h > w ? 53 : 51], low ? 30 : 34, 0.9, 0);
+    await page.waitForTimeout(250);
+    const n0 = await count(page, 'planks_oak');
+    await page.click('[data-act="area"]'); await page.waitForTimeout(150);
+    ok(!(await clash(page)), `${name}: панель «Область» ни на что не наезжает ${await clash(page)}`);
+    await tap5(page, 46.5, Y, 46.5); await shot(page, 'v5-area1-' + name); await tap5(page, 49.5, Y, 48.5);
+    ok(await count(page, 'planks_oak') === n0 + 12, `${name}: «Залить» — пол 4 × 3 за два касания (${await count(page, 'planks_oak') - n0})`);
+    await page.click('[data-act="undo"]'); await page.waitForTimeout(150); ok(await count(page, 'planks_oak') === n0, `${name}: отменяется одним нажатием`); await page.click('[data-act="redo"]');
+    await page.click('[data-act="amode"][data-d="sel"]'); await tap5(page, 46.5, Y + 1, 46.5); await tap5(page, 49.5, Y + 1, 48.5);
+    ok(/4 × 3/.test(await page.innerText('#aText')) && /12 блоков/.test(await page.innerText('#aText')), `${name}: «Выделить» считает: ${await page.innerText('#aText')}`);
+    ok(!(await clash(page)), `${name}: кнопки области помещаются ${await clash(page)}`); await shot(page, 'v5-area-' + name);
+    await page.click('[data-act="acopy"]'); await page.waitForTimeout(300); await page.click('[data-act="bprot"]'); await page.click('[data-act="bpmir"]');
+    ok(!(await clash(page)), `${name}: панель копии ${await clash(page)}`); await shot(page, 'v5-clip-' + name);
+    await page.click('[data-act="clipput"]'); await page.waitForTimeout(200);
+    ok(await count(page, 'planks_oak') === n0 + 24, `${name}: копия поставлена (${await count(page, 'planks_oak') - n0})`); ok(await page.isVisible('[data-act="clipput"]'), `${name}: и осталась в руке`); await page.click('[data-act="bpx"]');
+    // заменить материал и сохранить в справочник
+    await page.click('[data-act="area"]'); await page.click('[data-act="amode"][data-d="sel"]'); await tap5(page, 46.5, Y + 1, 46.5); await tap5(page, 49.5, Y + 1, 48.5);
+    await page.click('[data-act="aswap"]'); await page.waitForTimeout(200); await page.click('#sheet [data-act="aswappick"]'); await page.waitForTimeout(200); await page.fill('#mpQ', 'кирпич'); await page.waitForTimeout(100);
+    await page.click(`#sheet .mpal .pb[data-id="${await page.evaluate(() => __app.BID.bricks)}"]`); await page.waitForTimeout(200); ok(await count(page, 'bricks') === 12, `${name}: материал заменён (${await count(page, 'bricks')})`);
+    await page.click('[data-act="asave"]'); await page.fill('#myName', 'Мой пол'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => Object.values(__app.BP).some((d) => d.mine && d.name === 'Мой пол' && d.cells.length === 12)), `${name}: постройка — в справочнике`);
+    // в другом мире, после перезапуска
+    await page.click('[data-act="home"]'); await page.waitForTimeout(400); await page.reload(); await page.waitForTimeout(300); await newWorld(page, 'flat'); await cam5(page, [48, Y, 52], 34, 0.9, 0);
+    await page.click('[data-act="book"]'); await page.waitForTimeout(250); await page.click('#sheet [data-act="bsec"][data-s="mine"]'); await page.waitForTimeout(100); await shot(page, 'v5-mine-' + name);
+    await page.click('#sheet .bpc:has-text("Мой пол")'); await page.waitForTimeout(250); await page.click('[data-act="bpgo"]'); await page.waitForTimeout(150); await page.click('[data-act="bpfl"]'); await page.waitForTimeout(100);
+    ok(!(await clash(page)), `${name}: «Достроить сразу» помещается ${await clash(page)}`); await page.click('[data-act="bpfill"][data-d="all"]'); await page.waitForTimeout(200);
+    ok(await count(page, 'bricks') === 12, `${name}: своя заготовка построена в другом мире одной кнопкой`);
+    await page.click('[data-act="book"]'); await page.waitForTimeout(200); await page.click('#sheet [data-act="minemenu"]'); await page.waitForTimeout(150); await page.click('#sheet [data-act="minedel"]'); await page.click('#sheet [data-act="minedel"]'); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => !Object.values(__app.BP).some((d) => d.mine)), `${name}: из справочника можно удалить`);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  if (part('Дом и механизмы', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3]])) {
+    const { ctx, page } = await open(w, h);
+    await newWorld(page, 'flat', 'Дом');
+    const Y = 20, at = { sign: 44, piano: 46, tv: 48, timer: 50, logic: 52 };
+    await page.evaluate(([Y, at]) => { const A = __app, ch = []; for (const k in at) ch.push([at[k], Y, 48, A.BID[k], k === 'sign' ? 2 : 4]); ch.push([40, Y, 40, A.BID.chair, 4], [42, Y, 40, A.BID.bed_red, 4], [42, Y, 39, A.BID.bed_red, 4 | 16]); for (let x = 44; x < 54; x++) ch.push([x, Y, 52, A.BID.rail, 0]); A.editCells(ch); }, [Y, at]);
+    const see = (x) => cam5(page, [x + 0.5, Y, h < 500 ? 50.5 : 50], h < 500 ? 11 : 12, 0.7, 0);
+    await see(at.sign); await page.waitForTimeout(200); await tap5(page, at.sign + 0.5, Y + 0.72, 48.5);
+    ok(await page.isVisible('#sgT'), `${name}: касание таблички — окно с текстом`); await page.fill('#sgT', 'Наш дом'); await shot(page, 'v5-sign-' + name); await page.click('#sheet [data-act="signok"]'); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => [...__app.G.w.signs.values()].join()) === 'Наш дом', `${name}: текст на табличке`);
+    await see(at.piano); await page.waitForTimeout(200); await tap5(page, at.piano + 0.5, Y + 0.6, 48.5);
+    const pk = await page.evaluate(() => { const p = document.getElementById('piano'); if (!p) return null; const r = p.getBoundingClientRect(), ks = [...p.querySelectorAll('.pk:not(.bk)')].map((k) => k.getBoundingClientRect().width); return { n: ks.length, min: Math.min(...ks), ok: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; });
+    ok(pk && pk.n >= 8 && pk.min >= 38 && pk.ok, `${name}: пианино — ${pk && pk.n} белых клавиш по ${pk && Math.round(pk.min)} px`); await shot(page, 'v5-piano-' + name); await page.click('#sheet [data-act="close"]');
+    await see(at.tv); await page.waitForTimeout(200); const tv0 = await page.evaluate((a) => __app.getMeta(__app.G.w, ...a), [at.tv, Y, 48]); await tap5(page, at.tv + 0.5, Y + 0.5, 48.6); ok(await page.evaluate((a) => __app.getMeta(__app.G.w, ...a), [at.tv, Y, 48]) !== tv0, `${name}: телевизор включается касанием`);
+    await see(at.timer); await page.waitForTimeout(200); await tap5(page, at.timer + 0.5, Y + 0.2, 48.5); ok(/Таймер/.test(await page.innerText('#bppanel')) && !(await clash(page)), `${name}: у таймера — выбор, как часто мигает ${await clash(page)}`); await page.click('[data-act="settimer"][data-d="3"]'); await shot(page, 'v5-timer-' + name);
+    await see(at.logic); await page.waitForTimeout(200); await tap5(page, at.logic + 0.5, Y + 0.2, 48.5); await page.click('[data-act="setlogic"][data-d="2"]'); ok(/Логика: НЕ/.test(await page.innerText('#bppanel')), `${name}: логика переключается`); await page.click('[data-act="ctxx"]');
+    // вагонетка: поставить из палитры, сесть, проехать, выйти
+    await page.click('[data-act="palette"]'); await page.waitForTimeout(200); await page.fill('#palQ', 'вагонетка'); await page.waitForTimeout(100); await page.click('#sheet .pb[data-id="256"] >> visible=true'); await page.waitForTimeout(200);
+    await cam5(page, [47, Y, 53], h < 500 ? 11 : 12, 0.7, 0); await page.waitForTimeout(200); await tap5(page, 47.5, Y + 0.06, 52.5);
+    ok(await page.evaluate(() => __app.G.w.ents.filter((e) => e.k === 'cart').length) === 1, `${name}: вагонетка стоит на рельсах`); await page.waitForTimeout(400); await tap5(page, 47.5, Y + 0.4, 52.5);
+    ok(await page.isVisible('[data-act="cartride"]') && !(await clash(page)), `${name}: у вагонетки — «Сесть», «Стоп», «Развернуть» ${await clash(page)}`); await shot(page, 'v5-cart-' + name);
+    await page.click('[data-act="cartride"]'); await page.waitForTimeout(200); const c0 = await page.evaluate(() => [__app.CAM.p.x, __app.CAM.p.z]); await page.waitForTimeout(900); const c1 = await page.evaluate(() => [__app.CAM.p.x, __app.CAM.p.z]);
+    ok(Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) > 0.8, `${name}: едем (${Math.hypot(c1[0] - c0[0], c1[1] - c0[1]).toFixed(1)} клетки)`); ok(!(await clash(page)), `${name}: в вагонетке кнопки не наезжают ${await clash(page)}`); await shot(page, 'v5-ride-' + name);
+    await page.click('[data-act="stand"]'); await page.waitForTimeout(200); ok(await page.evaluate(() => !__app.ST.ride), `${name}: вышли из вагонетки`);
+    // стул и кровать
+    await page.evaluate((Y) => { const P = __app.CAM.p; Object.assign(P, { x: 41.4, y: Y, z: 42.6, fly: false }); __app.CAM.wyaw = 0.45; __app.CAM.wpitch = -0.5; __app.setTod(22); __app.need(); }, Y); await page.waitForTimeout(300); await tap5(page, 40.5, Y + 0.45, 40.5);
+    ok(await page.evaluate(() => __app.ST.ride && __app.ST.ride.kind === 'sit'), `${name}: касание стула — сели`); await shot(page, 'v5-sit-' + name); await page.click('[data-act="stand"]'); await page.waitForTimeout(200);
+    await page.evaluate((Y) => { const P = __app.CAM.p; Object.assign(P, { x: 42.5, y: Y, z: 42.8, fly: false }); __app.CAM.wyaw = 0; __app.CAM.wpitch = -0.5; __app.need(); }, Y); await page.waitForTimeout(300); await tap5(page, 42.5, Y + 0.5, 40.5); await page.waitForTimeout(3600);
+    ok(await page.evaluate(() => Math.abs(__app.ST.tod - 7) < 0.3 && document.getElementById('sleep').hidden), `${name}: поспали в кровати — утро (${await page.evaluate(() => __app.ST.tod.toFixed(1))})`);
+    // кошка
+    await page.evaluate((Y) => { __app.entEdit(__app.petNew(__app.G.w, 'cat', 30, Y, 30), true); const P = __app.CAM.p; Object.assign(P, { x: 30.5, y: Y, z: 33.5 }); __app.ST.pets = false; __app.need(); }, Y); await page.waitForTimeout(300);
+    const cp = await page.evaluate(() => { const e = __app.G.w.ents.find((q) => q.k === 'cat'); __app.ST.pets = true; e.wait = 30; return [e.x, e.y, e.z]; }); await page.waitForTimeout(150); await tap5(page, cp[0], cp[1] + 0.3, cp[2]);
+    ok(await page.isVisible('[data-act="pettame"]'), `${name}: кошку можно погладить и позвать с собой`); await shot(page, 'v5-cat-' + name); await page.click('[data-act="pettame"]');
+    await page.waitForTimeout(1900); await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
+    ok(await page.evaluate(() => [...__app.G.w.signs.values()].join() === 'Наш дом' && __app.G.w.ents.some((e) => e.k === 'cart') && __app.G.w.ents.some((e) => e.k === 'cat' && e.tame)), `${name}: табличка, вагонетка и кошка на месте после перезагрузки`);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  if (part('Фоторежим', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[6]])) {
+    const { ctx, page } = await open(w, h, { acceptDownloads: true, hasTouch: w < 1300, deviceScaleFactor: 2 });
+    await newWorld(page, 'island');
+    await page.click('[data-act="menu"]'); await page.click('#sheet [data-act="photo"]'); await page.waitForTimeout(250);
+    ok(await page.evaluate(() => ![...document.querySelectorAll('.g-top, .g-side, .g-left, .g-bot, .pad, #bppanel')].some((e) => e.getClientRects().length && getComputedStyle(e).display !== 'none' && !e.hidden)) && await page.isVisible('#phbar'), `${name}: кнопки спрятаны, видна только панель снимка`);
+    ok(!(await clash(page)), `${name}: панель снимка на экране ${await clash(page)}`);
+    await page.evaluate(() => { const r = document.getElementById('phR'); r.value = 17.8; r.dispatchEvent(new Event('input', { bubbles: true })); }); await page.waitForTimeout(300); ok(await page.innerText('#phT') === '17:45', `${name}: час на снимке свой (${await page.innerText('#phT')})`);
+    const y0 = await page.evaluate(() => __app.CAM.yaw); await page.click('[data-act="phspin"]'); await page.waitForTimeout(1200); const y1 = await page.evaluate(() => __app.CAM.yaw); ok(Math.abs(y1 - y0) > 0.05, `${name}: облёт — камера идёт по кругу`); await page.click('[data-act="phspin"]'); await shot(page, 'v5-photo-' + name);
+    await page.click('[data-act="phshot"]'); await page.waitForSelector('#sheet .shot'); await page.waitForTimeout(300);
+    const im = await page.evaluate(async () => { const i = document.querySelector('#sheet .shot'); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data; const s = new Set(); for (let k = 0; k < d.length; k += 4) s.add(d[k] >> 4 << 8 | d[k + 1] >> 4 << 4 | d[k + 2] >> 4); return { w: i.naturalWidth, h: i.naturalHeight, colors: s.size }; });
+    ok(im.w >= w && im.h >= h && im.colors > 8, `${name}: снимок ${im.w} × ${im.h}, не пустой (${im.colors} цветов)`); await shot(page, 'v5-shot-' + name);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#sheet [data-act="shotsave"]')]); ok(/\.jpg$/.test(dl.suggestedFilename()), `${name}: снимок скачивается (${dl.suggestedFilename()})`);
+    await page.click('#sheet [data-act="close"]'); await page.click('[data-act="phx"]'); await page.waitForTimeout(250); ok(await page.isVisible('.g-top') && await page.evaluate(() => Math.abs(__app.ST.tod - 10) < 0.1), `${name}: после снимка всё как было`);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
+    await ctx.close();
+  }
+
+  if (part('Палитра версии 5')) {
+    const { ctx, page } = await open(393, 852, { colorScheme: 'dark' });
+    await newWorld(page, 'flat');
+    await page.click('[data-act="palette"]'); await page.waitForTimeout(300);
+    const seen = () => page.evaluate(() => [...document.querySelectorAll('#sheet .pb')].filter((b) => b.offsetParent).map((b) => b.dataset.f || +b.dataset.id));
+    let v = await seen(); ok(v.filter((x) => typeof x === 'string').join() === 'wool,concrete,carpet' && !v.includes(await page.evaluate(() => __app.BID.wool_red)), '48 цветов свёрнуты в три плитки');
+    await page.fill('#palQ', 'красный ковёр'); await page.waitForTimeout(120); v = await seen(); ok(v.length === 1 && v[0] === await page.evaluate(() => __app.BID.carpet_red), 'поиск находит отдельный цвет'); await page.fill('#palQ', '');
+    ok(await page.evaluate(() => [...document.querySelectorAll('#sheet .pb img')].every((i) => i.src.length > 200)), 'у каждой плитки есть картинка');
+    await page.click('#sheet [data-act="favedit"]'); const id = await page.evaluate(() => __app.BID.bricks); await page.click(`#sheet .pb[data-id="${id}"] >> visible=true`); await shot(page, 'v5-fav'); await page.click('#sheet [data-act="close"]');
+    await page.reload(); await page.waitForTimeout(300); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
+    await page.click('[data-act="palette"]'); await page.waitForTimeout(250); ok(await page.evaluate((id) => { const g = document.getElementById('favG'); return !!g && !!g.querySelector('[data-id="' + id + '"]'); }, id), '«Избранное» — вверху палитры и помнится'); await shot(page, 'v5-palette-dark');
+    await page.click(`#favG .pb[data-id="${id}"]`); ok(await page.evaluate((id) => __app.ST.hotbar[__app.ST.slot] === id, id), 'касание в «Избранном» берёт блок');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await ctx.close();
   }
 

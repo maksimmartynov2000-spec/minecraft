@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
-<meta name="app-version" content="4">
+<meta name="app-version" content="5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -78,6 +78,7 @@
   <div class="g-left">
     <button type="button" class="gb" data-act="top" id="bTop" aria-label="Вид сверху" title="Вид сверху (T)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></button>
     <button type="button" class="gb" data-act="rot" id="bRot" aria-label="Повернуть блок" title="Повернуть блок (R)" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg><i class="rv" id="rotV"></i></button>
+    <button type="button" class="gb" data-act="area" id="bArea" aria-label="Область: залить, скопировать, стереть" title="Область: залить, скопировать, стереть (O)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg></button>
   </div>
   <div class="tipb" id="tipb" role="status" hidden><span id="tipt"></span><button type="button" class="ib" data-act="tipx" aria-label="Закрыть подсказку"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="walkpad" id="walkpad" hidden>
@@ -86,6 +87,13 @@
     <button type="button" class="gb wb big" data-hold="up" id="bUp" aria-label="Прыжок"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
   </div>
   <div class="bppanel" id="bppanel" hidden></div>
+  <div class="phbar" id="phbar" hidden>
+    <button type="button" class="gb" data-act="phx" aria-label="Закрыть фоторежим" title="Закрыть (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <label class="pht"><b id="phT">10:00</b><input type="range" id="phR" min="0" max="24" step="0.1" value="10" aria-label="Время суток на снимке"></label>
+    <button type="button" class="gb" data-act="phspin" aria-pressed="false" aria-label="Облёт" title="Облёт: камера сама идёт по кругу"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13" rx="9" ry="4"/><path d="M12 9.5v-5M9 17l-3 .2.9 2.8"/></svg></button>
+    <button type="button" class="gb shut" data-act="phshot" aria-label="Сделать снимок" title="Сделать снимок"><i></i></button>
+  </div>
+  <div class="sleep" id="sleep" hidden aria-hidden="true"></div>
   <footer class="g-bot">
     <button type="button" class="gb tool" data-act="tool" id="bTool" aria-label="Ставить или ломать"></button>
     <div class="hotbar" id="hotbar" role="listbox" aria-label="Блоки"></div>

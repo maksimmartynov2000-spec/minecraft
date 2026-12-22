@@ -756,6 +756,191 @@ Object.assign(TEX, {
   bin(t, r) { metal(t, r, '#5a7a5a', '#7a9a7a', '#3a5a3a', 0); fill(t, (x, y) => (x % 4 === 1 && y > 2 && y < 14 ? [hex('#3a5a3a')] : null)); },
   stone_dark(t, r) { const A = hex('#5a5a5e'), n = vnoise(r, 4); fill(t, (x, y) => [mulc(A, 0.85 + n(x, y) * 0.2 + r() * 0.06)]); },
 });
+// ---------- с версии 5: табличка, механизмы, выключенный свет, вагонетка, животные ----------
+// буквы 3×5 для подписей на блоках логики
+const GLYPH35 = { И: ['1.1', '1.1', '111', '111', '1.1'], Л: ['.11', '1.1', '1.1', '1.1', '1.1'], Н: ['1.1', '1.1', '111', '1.1', '1.1'], Е: ['111', '1..', '11.', '1..', '111'] };
+function label35(t, text, ink) {
+  const w = text.length * 4 - 1, x0 = Math.floor((16 - w) / 2);
+  [...text].forEach((ch, k) => GLYPH35[ch].forEach((row, j) => [...row].forEach((c, i) => { if (c === '1') put(t, x0 + k * 4 + i, 6 + j, ink); })));
+}
+function logicT(t, r, col, text) {
+  const A = hex('#c9c6bd'), C = hex(col);
+  fill(t, (x, y) => {
+    if (x === 0 || y === 0 || x === 15 || y === 15) return [mulc(A, 0.72)];
+    if (x >= 1 && x <= 14 && y >= 4 && y <= 12) return [mulc(C, 0.94 + r() * 0.1)];
+    return [mulc(A, 0.94 + r() * 0.1)];
+  });
+  label35(t, text, hex('#ffffff'));
+}
+function offOf(t, r, name, k) { TEX[name](t, r); for (let i = 0; i < t.length; i += 4) { const g = (t[i] + t[i + 1] + t[i + 2]) / 3; for (let c = 0; c < 3; c++) t[i + c] = (t[i + c] * 0.35 + g * 0.65) * k; } }
+Object.assign(TEX, {
+  sign_board(t, r) {
+    planks(t, r, '#c9a468', '#9c7a44');
+    const F = hex('#7a5a30');
+    fill(t, (x, y) => (x === 0 || x === 15 || y === 0 || y === 15 ? [mulc(F, 0.9 + r() * 0.2)] : null));
+  },
+  timer_top(t, r) {
+    const A = hex('#b9b4a8'), W = hex('#f4efe2'), K = hex('#2a2c30');
+    fill(t, (x, y) => {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > 6.8) return [mulc(A, 0.9 + r() * 0.12)];
+      if (d > 5.7) return [K];
+      if ((x === 7 && y >= 3 && y <= 8) || (y === 8 && x >= 7 && x <= 10)) return [hex('#c0392b')];
+      if ((Math.abs(x - 7.5) < 0.6 && (y === 2 || y === 13)) || (Math.abs(y - 7.5) < 0.6 && (x === 2 || x === 13))) return [K];
+      return [mulc(W, 0.96 + r() * 0.05)];
+    });
+  },
+  logic_and(t, r) { logicT(t, r, '#2f6fb4', 'И'); },
+  logic_or(t, r) { logicT(t, r, '#2f8f4a', 'ИЛИ'); },
+  logic_not(t, r) { logicT(t, r, '#b4532f', 'НЕ'); },
+  sensor_off(t, r) { sensorT(t, r, false); },
+  sensor_on(t, r) { sensorT(t, r, true); },
+  note_side(t, r) {
+    planks(t, r, '#8a4f3a', '#5c3022');
+    const F = hex('#4a2418');
+    fill(t, (x, y) => (x === 0 || x === 15 || y === 0 || y === 15 ? [mulc(F, 0.9 + r() * 0.2)] : (y >= 6 && y <= 9 && x >= 4 && x <= 11 && y % 2 === 0) ? [mulc(F, 0.8)] : null));
+  },
+  note_top(t, r) {
+    TEX.note_side(t, r);
+    const N = hex('#ffe6b0');
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15) return null;
+      if (Math.hypot((x - 5.5) * 0.9, y - 11) < 2 || Math.hypot((x - 10.5) * 0.9, y - 10) < 2 || ((x === 7 || x === 12) && y >= 3 && y <= 10) || (y >= 3 && y <= 4 && x >= 7 && x <= 12)) return [N];
+      return [mulc(hex('#7a4230'), 0.92 + r() * 0.14)];
+    });
+  },
+  lift_top(t, r) {
+    metal(t, r, '#8f979f', '#b9c0c6', '#5d646b', 0.02);
+    const Y = hex('#f2c230'), K = hex('#2b2d30');
+    fill(t, (x, y) => {
+      const e = Math.min(x, y, 15 - x, 15 - y);
+      if (e === 0) return [((x + y) >> 1) % 2 ? Y : K];
+      const up = y >= 3 && y <= 6 && Math.abs(x - 7.5) < (y - 2.2), dn = y >= 9 && y <= 12 && Math.abs(x - 7.5) < (12.8 - y);
+      return up || dn ? [hex('#f7f3e4')] : null;
+    });
+  },
+  sgate(t, r) {
+    const F = hex('#4a4f57'), P = hex('#7d5a34');
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15 || y === 7 || y === 8) return [mulc(F, 0.9 + r() * 0.2)];
+      if (Math.abs((y < 8 ? x : 15 - x) - (y < 8 ? y : y - 8) * 2) < 1.1) return [mulc(F, 1.05)];
+      return [mulc(P, (x % 4 === 0 ? 0.75 : 0.95) + r() * 0.1)];
+    });
+  },
+  rail_curve(t, r) {
+    // поворот от края +z (низ плитки) к краю +x (правый край): дуги с центром в углу (16, 16)
+    const S = hex('#6a4a2a'), M = hex('#8a9096');
+    fill(t, (x, y) => {
+      const dx = 16 - (x + 0.5), dy = 16 - (y + 0.5), d = Math.hypot(dx, dy), a = Math.atan2(dy, dx) / (Math.PI / 2);
+      if (d >= 3 && d < 4) return [mulc(M, 1.1)]; if (d >= 4 && d < 5) return [mulc(M, 0.8)];
+      if (d >= 12 && d < 13) return [mulc(M, 1.1)]; if (d >= 11 && d < 12) return [mulc(M, 0.8)];
+      if (d >= 1 && d < 15 && (a * 4) % 1 < 0.42) return [mulc(S, 0.9 + r() * 0.2)];
+      return [[0, 0, 0], 0];
+    });
+  },
+  rail_station(t, r) {
+    TEX.rail(t, r);
+    const Y = hex('#e8b020'), K = hex('#d9d4c6');
+    fill(t, (x, y) => ((x >= 5 && x <= 10 && y >= 3 && y <= 12) ? [x === 5 || x === 10 || y === 3 || y === 12 ? Y : mulc(K, 0.95 + r() * 0.08)] : null));
+  },
+  firework(t, r) { const A = hex('#c8322a'), B = hex('#f4e8c8'), C = hex('#2f58b4'); fill(t, (x, y) => { const k = ((x + y) >> 2) % 3; return [mulc(k === 0 ? A : k === 1 ? B : C, 0.94 + r() * 0.1)]; }); },
+  fireplace_off(t, r) {
+    bricksT(t, r, ['#8a3a26', '#9c4630', '#7a3220'], '#5a4a40');
+    fill(t, (x, y) => {
+      if (x < 3 || x > 12 || y < 5) return null;
+      if (y > 11 && Math.abs(((x + y * 2) % 5) - 2) < 1.2) return [mulc(hex('#4a2f1a'), 0.8 + r() * 0.4)];
+      return [mulc(hex('#1c1410'), 0.8 + r() * 0.5)];
+    });
+  },
+  stove_top_on(t, r) {
+    TEX.stove_top(t, r);
+    for (const [cx, cy] of [[4.5, 4.5], [11, 11]]) fill(t, (x, y) => { const d = Math.hypot(x - cx, y - cy); return d < 3 ? [d > 2.2 ? hex('#ff7a2a') : d > 1.2 ? hex('#d8401a') : hex('#ffb050')] : null; });
+  },
+  wardrobe_open(t, r) {
+    const F = hex('#3a2615'), D0 = hex('#1d130b'), C = ['#b84a3a', '#3a6ab0', '#e8d8b0', '#4a8a4a', '#8a5ab0'].map(hex);
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15) return [mulc(F, 0.9 + r() * 0.2)];
+      if (y === 2) return [hex('#b0a890')];
+      if (y >= 3 && y <= 10 && x % 3 !== 0) { const k = C[Math.floor((x - 1) / 3) % 5]; return [mulc(k, (x % 3 === 1 ? 1 : 0.8) * (0.94 + r() * 0.1))]; }
+      if (y >= 13 && x >= 2 && x <= 6) return [mulc(hex('#7a4a22'), 0.9 + r() * 0.2)];
+      if (y >= 13 && x >= 9 && x <= 13) return [mulc(hex('#d8c8a0'), 0.9 + r() * 0.1)];
+      return [D0];
+    });
+  },
+  fridge_open(t, r) {
+    const W = hex('#dfe9ee'), S = hex('#9fb4be');
+    fill(t, (x, y) => {
+      if (x === 0 || x === 15 || y === 0 || y === 15) return [hex('#b7c0c4')];
+      if (y === 5 || y === 10) return [S];
+      const row = y < 5 ? 0 : y < 10 ? 1 : 2, h = row === 0 ? 5 - y : row === 1 ? 10 - y : 15 - y;
+      const it = [[[2, 4, '#e04a3a', 3], [6, 8, '#f0c030', 2], [10, 13, '#ffffff', 3]], [[2, 6, '#e8d090', 2], [8, 9, '#4a9a3a', 4], [11, 13, '#d86a2a', 3]], [[2, 5, '#6ab04a', 3], [7, 10, '#c84a6a', 2], [12, 13, '#5a8ad0', 4]]][row].find((q) => x >= q[0] && x <= q[1] && h <= q[3]);
+      return [it ? mulc(hex(it[2]), 0.92 + r() * 0.12) : mulc(W, 0.97 + r() * 0.04)];
+    });
+  },
+  jack_off(t, r) { TEX.jack_face(t, r); for (let i = 0; i < t.length; i += 4) if (t[i] > 240 && t[i + 1] > 170) { t[i] = 58; t[i + 1] = 32; t[i + 2] = 14; } },
+  lampshade_off(t, r) { offOf(t, r, 'lampshade', 0.72); },
+  lantern_off(t, r) { offOf(t, r, 'lantern', 0.6); },
+  paper_lantern_off(t, r) { offOf(t, r, 'paper_lantern', 0.8); },
+  coals_off(t, r) { fill(t, (x, y) => [mulc(hex(r() < 0.3 ? '#4a4644' : '#2a2624'), 0.8 + r() * 0.4)]); },
+  tv_off(t, r) { fill(t, (x, y) => [x === 0 || y === 0 || x === 15 || y === 15 ? hex('#1a1c1f') : mulc(hex('#2a3038'), 0.9 + (x + y < 13 && x + y > 9 ? 0.35 : 0) + r() * 0.06)]); },
+  chest_in(t, r) { fill(t, (x, y) => [x < 1 || y < 1 || x > 14 || y > 14 ? hex('#4a3016') : r() < 0.3 ? mixc(hex('#e8b830'), hex('#fff0a0'), r()) : mulc(hex('#3a2610'), 0.7 + r() * 0.5)]); },
+  cart_side(t, r) {
+    metal(t, r, '#6a7078', '#949ba3', '#454a50', 0);
+    fill(t, (x, y) => ((x === 3 || x === 12 || y === 3 || y === 12) && x > 1 && y > 1 && x < 14 && y < 14 ? [mulc(hex('#4c5259'), 0.95 + r() * 0.1)] : null));
+  },
+  cart_in(t, r) { fill(t, (x, y) => [mulc(hex('#3a3e44'), 0.85 + r() * 0.2)]); },
+  cat_fur(t, r) { const A = hex('#e0944a'), B = hex('#c0702a'); fill(t, (x, y) => [mulc(x % 5 < 2 ? B : A, 0.93 + r() * 0.12)]); },
+  cat_face(t, r) {
+    TEX.cat_fur(t, r);
+    const W = hex('#f6ead8'), K = hex('#20262a'), G = hex('#7ac04a');
+    fill(t, (x, y) => {
+      if (y >= 9 && x >= 4 && x <= 11) return [y === 9 && (x === 7 || x === 8) ? hex('#e07a7a') : (y === 11 && x >= 6 && x <= 9 ? hex('#a86a5a') : W)];
+      if (y >= 5 && y <= 7 && ((x >= 3 && x <= 5) || (x >= 10 && x <= 12))) return [x === 4 || x === 11 ? K : G];
+      return null;
+    });
+  },
+  hen_body(t, r) { const n = vnoise(r, 4), A = hex('#f4f0e4'), B = hex('#ddd4be'); fill(t, (x, y) => [mulc(((x + (y >> 1)) % 4 === 0 && y % 3 === 0) ? B : A, 0.92 + n(x, y) * 0.1)]); },
+  hen_face(t, r) {
+    TEX.hen_body(t, r);
+    const K = hex('#1a1a1a');
+    for (const x of [3, 4, 11, 12]) for (const y of [4, 5]) put(t, x, y, K);
+  },
+  hen_yellow(t, r) { fill(t, () => [mulc(hex('#f0a820'), 0.92 + r() * 0.12)]); },
+  comb_red(t, r) { fill(t, () => [mulc(hex('#d8362a'), 0.9 + r() * 0.15)]); },
+  sheep_wool(t, r) { const v = voronoi(r, 16), A = hex('#f1ede2'); fill(t, (x, y) => { const c = v(x, y); return [mulc(A, 0.86 + Math.min(0.14, c.d1 * 0.05) + r() * 0.04 - (c.d2 - c.d1 < 0.5 ? 0.08 : 0))]; }); },
+  sheep_skin(t, r) { fill(t, () => [mulc(hex('#4a3f38'), 0.9 + r() * 0.18)]); },
+  sheep_face(t, r) {
+    TEX.sheep_skin(t, r);
+    const W = hex('#f4f4f0'), K = hex('#141414');
+    for (const x of [2, 3, 12, 13]) for (const y of [5, 6, 7]) put(t, x, y, x === 3 || x === 12 ? K : W);
+    for (const x of [6, 9]) put(t, x, 12, K);
+  },
+  fish_a(t, r) { fishT(t, r, '#f07a28', '#fff2e0'); },
+  fish_b(t, r) { fishT(t, r, '#3a86c8', '#f4e060'); },
+  bfly_a(t, r) { bflyT(t, r, '#f2a020', '#3a1c0a'); },
+  bfly_b(t, r) { bflyT(t, r, '#5aa8f0', '#18305a'); },
+  bfly_c(t, r) { bflyT(t, r, '#f7f3e6', '#c0a860'); },
+  bird(t, r) { const A = hex('#f2f4f5'), G = hex('#8a949c'); fill(t, (x, y) => [mulc(y > 12 ? G : A, 0.94 + r() * 0.08)]); },
+});
+function sensorT(t, r, on) {
+  const F = hex('#5c4630'), S = on ? hex('#31407a') : hex('#8fb3d8'), M = on ? hex('#fff3c0') : hex('#c9d8e6');
+  fill(t, (x, y) => {
+    if (x < 2 || y < 2 || x > 13 || y > 13) return [mulc(F, 0.9 + r() * 0.2)];
+    const d = Math.hypot(x - 7.5, y - 7.5), c = Math.hypot(x - 9.8, y - 6.2);
+    if (d < 4.4 && c > 3.6) return [M];
+    if (on && ((x === 11 && y === 5) || (x === 10 && y === 8) || (x === 12 && y === 10))) return [hex('#ffffff')];
+    return [mulc(S, 0.92 + r() * 0.12)];
+  });
+}
+function fishT(t, r, a, b) { const A = hex(a), B = hex(b); fill(t, (x, y) => [y > 10 ? mulc(B, 0.95) : (x % 6 < 2 ? mulc(B, 0.95 + r() * 0.05) : mulc(A, 0.92 + r() * 0.14))]); }
+function bflyT(t, r, a, b) {
+  const A = hex(a), B = hex(b);
+  fill(t, (x, y) => {
+    const d = Math.hypot((x - 7.5) / 8, (y - 7.5) / 8);
+    if (d > 1.02) return [[0, 0, 0], 0];
+    return [d > 0.82 || Math.hypot(x - 9, y - 5) < 1.4 ? B : mulc(A, 0.94 + r() * 0.1)];
+  });
+}
 function bricksT(t, r, pal, mortar) {
   const P = pal.map(hex), M = hex(mortar), col = {};
   fill(t, (x, y) => {

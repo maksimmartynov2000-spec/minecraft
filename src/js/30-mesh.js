@@ -1,6 +1,7 @@
 // ===================== Сетка для видеокарты =====================
 // Мир режется на куски 16³; у каждого куска — два набора треугольников: обычные (и с дырами — листва, стекло) и вода.
-// Вершина — 8 чисел: x, y, z, u, v, свет неба, свет ламп, затенение (грань × мягкая тень в углах).
+// Вершина — 8 чисел: x, y, z, u, v, свет неба, свет ламп, затенение (грань × мягкая тень в углах; у верхних граней — с минусом:
+// так шейдер знает, куда ложится снег).
 const VSTRIDE = 8;
 // углы граней против часовой стрелки, если смотреть снаружи
 const FACE_V = [
@@ -79,7 +80,7 @@ function cubeFace(out, w, x, y, z, f, tile, ytop) {
     const cy = c[1] ? ytop : 0;
     const [lu, lv] = faceUV(f, c[0], c[1] ? ytop : 0, c[2]);
     const [u, v] = tileUV(tile, lu, lv);
-    pts.push([x + c[0], y + cy, z + c[2], u, v, ls / ln / 15, lb / ln / 15, FACE_SHADE[f] * AO_K[ao]]);
+    pts.push([x + c[0], y + cy, z + c[2], u, v, ls / ln / 15, lb / ln / 15, (f === 2 ? -1 : 1) * FACE_SHADE[f] * AO_K[ao]]);
     aos.push(ao);
   }
   out.quad(pts, aos[0] + aos[2] < aos[1] + aos[3]);
@@ -109,7 +110,7 @@ function boxMesh(out, x, y, z, b, tile, l, skip, uvShift, cw) {
       const px = c[0] ? x1 : x0, py = c[1] ? y1 : y0, pz = c[2] ? z1 : z0;
       const [lu, lv] = faceUV(f, clamp(px - sh[0], 0, 1), clamp(py - sh[1], 0, 1), clamp(pz - sh[2], 0, 1));
       const [u, v] = tileUV(t, lu, lv);
-      pts.push([x + px, y + py, z + pz, u, v, sky, blk, FACE_SHADE[f]]);
+      pts.push([x + px, y + py, z + pz, u, v, sky, blk, f === 2 ? -1 : FACE_SHADE[f]]);
     }
     out.quad(pts, false);
   }
@@ -144,7 +145,7 @@ function wireLinks(w, x, y, z) {
   for (const f of [0, 1, 4, 5]) {
     const X = x + DIRS[f][0], Z = z + DIRS[f][2];
     const n = getId(w, X, y, Z);
-    const link = (n && BL[n].mech) || getId(w, X, y + 1, Z) === BID.wire || getId(w, X, y - 1, Z) === BID.wire;
+    const link = (n && (BL[n].mech || T_CONS[n])) || getId(w, X, y + 1, Z) === BID.wire || getId(w, X, y - 1, Z) === BID.wire;
     if (link) out.push(f);
   }
   return out;
@@ -288,7 +289,9 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       } else out.push({ b: rotBox([0, 0, 13, 16, 11, 16], f), tile: () => pl });
       return out;
     }
-    case 'chest': return [{ b: [1, 0, 1, 15, 14, 15], tile: (g) => (g === f ? T.chest_front : g === 2 || g === 3 ? T.chest_top : T.chest_side) }];
+    case 'chest':
+      if (on) return [{ b: [1, 0, 1, 15, 9, 15], tile: (g) => (g === f ? T.chest_front : g === 2 ? T.chest_in : g === 3 ? T.chest_top : T.chest_side) }, { b: rotBox([1, 9, 1, 15, 21, 4], f), tile: (g) => (g === f ? T.chest_top : T.chest_side) }];
+      return [{ b: [1, 0, 1, 15, 14, 15], tile: (g) => (g === f ? T.chest_front : g === 2 || g === 3 ? T.chest_top : T.chest_side) }];
     case 'pot': {
       const out = [{ b: [5, 0, 5, 11, 6, 11], tile: (g) => (g === 2 ? T.dirt : T.pot) }];
       if (b.plant === 'cactus') out.push({ b: [6, 6, 6, 10, 15, 10], tile: one('cactus') });
@@ -296,17 +299,18 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       return out;
     }
     case 'lantern': {
+      const lt = (b.lt || 'lantern') + (on ? '_off' : '');
       if (b.lt) return (meta & FMASK) === 3
-        ? [{ b: [4, 2, 4, 12, 11, 12], tile: one(b.lt) }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }]
-        : [{ b: [4, 0, 4, 12, 9, 12], tile: one(b.lt) }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
-      if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one('lantern') }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
-      return [{ b: [5, 0, 5, 11, 8, 11], tile: one('lantern') }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
+        ? [{ b: [4, 2, 4, 12, 11, 12], tile: one(lt) }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }]
+        : [{ b: [4, 0, 4, 12, 9, 12], tile: one(lt) }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
+      if ((meta & FMASK) === 3) return [{ b: [5, 2, 5, 11, 10, 11], tile: one(lt) }, { b: [6, 10, 6, 10, 11, 10], tile: one('lamppost') }, { cross: [6, 11, 6, 10, 16, 10], tile: one('chain') }];
+      return [{ b: [5, 0, 5, 11, 8, 11], tile: one(lt) }, { b: [6, 8, 6, 10, 9, 10], tile: one('lamppost') }, { b: [7, 9, 7, 9, 11, 9], tile: one('lamppost') }];
     }
     case 'candles': {
       const out = [];
       for (const [cx, cz, h] of [[4, 5, 7], [9, 4, 5], [7, 10, 6]]) {
         out.push({ b: [cx, 0, cz, cx + 2, h, cz + 2], tile: (g) => (g === 2 ? T.candle : T.candle) });
-        out.push({ b: [cx + 0.5, h, cz + 0.5, cx + 1.5, h + 1.5, cz + 1.5], tile: one('torch_top') });
+        if (!on) out.push({ b: [cx + 0.5, h, cz + 0.5, cx + 1.5, h + 1.5, cz + 1.5], tile: one('torch_top') });
       }
       return out;
     }
@@ -314,21 +318,98 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       const out = [{ cross: [6, 9, 6, 10, 16, 10], tile: one('chain') }, { b: [2, 8, 7, 14, 9, 9], tile: one('lamppost') }, { b: [7, 8, 2, 9, 9, 14], tile: one('lamppost') }];
       for (const [cx, cz] of [[2, 7], [12, 7], [7, 2], [7, 12]]) {
         out.push({ b: [cx, 9, cz, cx + 2, 12, cz + 2], tile: one('candle') });
-        out.push({ b: [cx + 0.5, 12, cz + 0.5, cx + 1.5, 13.5, cz + 1.5], tile: one('torch_top') });
+        if (!on) out.push({ b: [cx + 0.5, 12, cz + 0.5, cx + 1.5, 13.5, cz + 1.5], tile: one('torch_top') });
       }
       return out;
     }
     case 'streetlamp': return [
       { b: [6, 0, 6, 10, 2, 10], tile: one('lamppost') }, { b: [7, 2, 7, 9, 9, 9], tile: one('lamppost') },
-      { b: [4, 9, 4, 12, 10, 12], tile: one('lamppost') }, { b: [5, 10, 5, 11, 15, 11], tile: one('lantern') }, { b: [4, 15, 4, 12, 16, 12], tile: one('lamppost') },
+      { b: [4, 9, 4, 12, 10, 12], tile: one('lamppost') }, { b: [5, 10, 5, 11, 15, 11], tile: one(on ? 'lantern_off' : 'lantern') }, { b: [4, 15, 4, 12, 16, 12], tile: one('lamppost') },
     ];
     case 'bush': return [B([1, 0, 1, 15, 14, 15])];
     case 'lily': return [{ b: [0, -1.8, 0, 16, -1.6, 16], tile: (g) => (g === 2 || g === 3 ? T.lily : -1) }];
-    default: return b.model ? modelBoxes(b, f) : [];
+    // ---------- версия 5 ----------
+    case 'sign': {
+      const a = meta & FMASK, brd = one('sign_board'), pst = one('planks_dark');
+      if (a === 2) { const sf = signDir(meta); return [B(rotBox(SIGN_FLOOR, sf), brd), B(rotBox([7, 0, 7.2, 9, 6, 8.8], sf), pst)]; }
+      return [B(orientBox(SIGN_WALL, a), brd, { skip: a ^ 1 })];
+    }
+    case 'timer': {
+      const out = [B([2, 0, 2, 14, 3, 14], (g) => (g === 2 ? T.timer_top : T.stone_dark))], n = [2, 3, 4, 1][bits2(meta)];
+      for (let k = 0; k < n; k++) out.push(B([3 + k * 2.6, 0, 14, 5 + k * 2.6, 2, 15], one(on ? 'tip_on' : 'tip_off')));
+      out.push(B([6.5, 3, 6.5, 9.5, 4.5, 9.5], one(on ? 'tip_on' : 'tip_off')));
+      return out;
+    }
+    case 'logic': {
+      const top = T[['logic_and', 'logic_or', 'logic_not', 'logic_not'][bits2(meta)]], c = one(on ? 'tip_on' : 'tip_off'), R0 = (q) => rotBox(q, f);
+      // стрелка — на краю f ^ 1 (выход), светлые контакты — входы
+      return [B([0, 0, 0, 16, 2, 16], (g) => (g === 2 ? top : T.smoothstone)), B(R0([6, 2, 1, 10, 3.5, 2.5]), c), B(R0([7, 2, 0, 9, 3.5, 1]), c), B(R0([4.5, 2, 2.5, 11.5, 3.5, 3.5]), c),
+        B(R0([7, 2, 14.5, 9, 3, 16]), one('iron')), B(R0([0, 2, 7, 1.5, 3, 9]), one('iron')), B(R0([14.5, 2, 7, 16, 3, 9]), one('iron'))];
+    }
+    case 'sensor': return [B([1, 0, 1, 15, 5, 15], (g) => (g === 2 ? (on ? T.sensor_on : T.sensor_off) : T.planks_dark))];
+    case 'lift': return [B([0, 0, 0, 16, 3, 16], (g) => (g === 2 ? T.lift_top : T.iron))];
+    case 'sgate': {
+      const t = one('sgate');
+      if (!on || !w) return [B(rotBox([0, 0, 7, 16, 16, 9], f), t)];
+      // открыты: створки сложились по краям, наверху — направляющая
+      const pl = f < 2 ? [5, 4] : [1, 0], out = [];
+      const same = (g) => { const d = DIRS[g], X = x + d[0], Y = y + d[1], Z = z + d[2]; return getId(w, X, Y, Z) === id && ((getMeta(w, X, Y, Z) & FMASK) < 2) === (f < 2); };
+      const strip = { 1: [0, 0, 6, 2.5, 16, 10], 0: [13.5, 0, 6, 16, 16, 10], 5: [6, 0, 0, 10, 16, 2.5], 4: [6, 0, 13.5, 10, 16, 16] };
+      for (const g of pl) if (!same(g)) out.push(B(strip[g], t));
+      if (!same(2)) out.push(B(f < 2 ? [7, 15, 0, 9, 16, 16] : [0, 15, 7, 16, 16, 9], t));
+      return out;
+    }
+    case 'rail': {
+      const up = w ? railOf(w, x, y, z).up : -1;
+      return [B(up < 0 ? [0, 0, 0, 16, 1, 16] : [0, 0, 0, 16, 9, 16])];
+    }
+    default: return b.model ? modelBoxes(b, f, on) : [];
   }
 }
+const SIGN_WALL = [1, 0, 4, 15, 1.5, 12], SIGN_FLOOR = [0.5, 6, 7, 15.5, 15, 9];
+
+// ---------- рельсы ----------
+// Куда ведут рельсы в ячейке: a, b — две грани-выхода, up — грань, к которой рельсы поднимаются (−1 — ровные).
+// Соседние рельсы (на том же уровне, на клетку выше или ниже) соединяются сами: сначала прямые, потом поворот.
+const isRail = (id) => !!id && BL[id].shape === 'rail';
+function railOf(w, x, y, z) {
+  const con = [], ups = [];
+  for (const f of HF) {
+    const X = x + DIRS[f][0], Z = z + DIRS[f][2];
+    if (isRail(getId(w, X, y, Z))) con.push(f);
+    else if (isRail(getId(w, X, y + 1, Z)) && !T_OPAQUE[getId(w, x, y + 1, z)]) { con.push(f); ups.push(f); }
+    else if (isRail(getId(w, X, y - 1, Z)) && !T_OPAQUE[getId(w, X, y, Z)]) con.push(f);
+  }
+  if (ups.length) return { a: ups[0] ^ 1, b: ups[0], up: ups[0] };
+  const m = hface(getMeta(w, x, y, z));
+  if (con.length >= 2) {
+    const pr = [[0, 1], [4, 5]].filter(([p, q]) => con.includes(p) && con.includes(q));
+    if (pr.length) { const p = pr.find((q) => q.includes(m)) || pr[0]; return { a: p[0], b: p[1], up: -1 }; }
+    return { a: con[0], b: con[1], up: -1 };
+  }
+  const g = con.length ? con[0] : m;
+  return { a: g, b: g ^ 1, up: -1 };
+}
+function railMesh(out, w, x, y, z, id, l) {
+  const r = railOf(w, x, y, z), straight = (r.a ^ 1) === r.b;
+  let n = 0, tile = TILE[BL[id].tex.side];
+  if (straight) n = r.a < 2 ? 1 : 0;
+  else { tile = TILE.rail_curve; while (n < 4) { const p = rotFace(4, n), q = rotFace(0, n); if ((p === r.a && q === r.b) || (p === r.b && q === r.a)) break; n++; } }
+  const sky = (l >> 4) / 15, blk = (l & 15) / 15, u = r.up < 0 ? null : DIRS[r.up];
+  const pt = (px, pz) => {
+    // высота: у края, к которому поднимаемся, — на блок выше
+    const h = u ? clamp(0.5 + (px - 0.5) * u[0] + (pz - 0.5) * u[2], 0, 1) : 0;
+    let cx = px - 0.5, cz = pz - 0.5; // обратный поворот точки к «образцовой» плитке
+    for (let k = 0; k < n % 4; k++) { const t = cx; cx = cz; cz = -t; }
+    const [tu, tv] = tileUV(tile, clamp(cx + 0.5, 0, 1), clamp(cz + 0.5, 0, 1));
+    return [x + px, y + 0.0625 + h, z + pz, tu, tv, sky, blk, -1];
+  };
+  const p = [pt(0, 1), pt(1, 1), pt(1, 0), pt(0, 0)];
+  out.quad(p, false);
+  if (u) out.quad([p[1], p[0], p[3], p[2]], false);
+}
 // предмет версии 3 из описания model (05-blocks.js): коробки «лицом к +z» поворачиваются к f
-function modelBoxes(b, f) {
+function modelBoxes(b, f, on) {
   if (!b._mt) b._mt = b.model.map((m) => {
     if (typeof m[0] === 'object') return { cross: m.slice(1), name: m[0].x };
     const sp = m[6], o = typeof sp === 'string' ? { s: sp, f: sp, t: sp, b: sp } : Object.assign({}, sp);
@@ -337,7 +418,7 @@ function modelBoxes(b, f) {
   });
   return b._mt.map((m) => {
     if (m.cross) return { cross: rotBox(m.cross, f), tile: one(m.name) };
-    const n = (k) => (m.o[k] ? TILE[m.o[k]] : -1);
+    const n = (k) => (m.o[k] ? TILE[(on && b.modelOn && b.modelOn[m.o[k]]) || m.o[k]] : -1);
     const ts = n('s'), tf = n('f'), tt = n('t'), tb = n('b');
     return { b: rotBox(m.box, f), tile: (g) => (g === 2 ? tt : g === 3 ? tb : g === f ? tf : ts) };
   });
@@ -383,6 +464,7 @@ function blockMesh(out, outB, w, x, y, z, id, meta) {
       const n = DIRS[f], nid = getId(w, x + n[0], y + n[1], z + n[2]);
       if (T_OPAQUE[nid] || nid === id) continue;
       if (f === 3 && !inb(x, y - 1, z)) continue;
+      if (f !== 2 && f !== 3 && y <= (w.type === 'flat' ? FLAT_TOP - 1 : SEA) && !inb(x + n[0], y, z + n[2])) continue; // за краем мира — океан: стенка воды там не видна
       cubeFace(outB, w, x, y, z, f, TILE.water, top);
     }
   } else if (b.shape === 'cross') {
@@ -391,6 +473,7 @@ function blockMesh(out, outB, w, x, y, z, id, meta) {
 }
 // предмет из коробочек (и маленьких «крестов»: цветок в горшке, цепь). cw — сосед для отсечения граней (null — призрак)
 function shapeMesh(out, w, x, y, z, id, meta, l, cw) {
+  if (cw && BL[id].shape === 'rail') { railMesh(out, w, x, y, z, id, l); return; }
   for (const s of shapeBoxes(w, x, y, z, id, meta)) {
     if (s.cross) crossMesh(out, x, y, z, s.tile(0), l, s.cross);
     else boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv, cw);

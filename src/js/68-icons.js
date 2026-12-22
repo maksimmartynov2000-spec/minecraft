@@ -75,11 +75,28 @@ function isoFit(boxes, n, kmax) {
   return [k, n / 2 - (x0 + x1) / 2 * k, n / 2 - (y0 + y1) / 2 * k];
 }
 function iconCanvas(n) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
+// животные и вагонетка: коробочки в шестнадцатых [коробка, плитка | {f: перёд, a: остальное}], мордой к зрителю (к грани +z)
+const ITEM_ICON = {
+  cat: [[[6, 0, 3, 7.4, 4, 4.4], 'cat_fur'], [[9, 0, 3, 10.4, 4, 4.4], 'cat_fur'], [[7.4, 6, 0, 8.8, 12, 1.4], 'cat_fur'], [[6, 3.4, 2, 10.4, 7.4, 11], 'cat_fur'], [[6, 0, 9.4, 7.4, 4, 10.8], 'cat_fur'], [[9, 0, 9.4, 10.4, 4, 10.8], 'cat_fur'], [[5.4, 6, 10, 11, 11, 15], { f: 'cat_face', a: 'cat_fur' }], [[5.6, 11, 12.6, 7.2, 12.8, 13.6], 'cat_fur'], [[9.2, 11, 12.6, 10.8, 12.8, 13.6], 'cat_fur']],
+  hen: [[[6.4, 0, 7, 7.2, 3, 7.8], 'hen_yellow'], [[9, 0, 7, 9.8, 3, 7.8], 'hen_yellow'], [[6.4, 6, 2.6, 9.8, 10, 4.4], 'hen_body'], [[5.4, 2.8, 4, 10.6, 7.6, 11], 'hen_body'], [[10.6, 3.6, 5, 11.3, 6.8, 10], 'hen_body'], [[6.6, 6.4, 10, 9.6, 11.6, 13], { f: 'hen_face', a: 'hen_body' }], [[7.7, 11.6, 10.6, 8.5, 13, 12.6], 'comb_red'], [[7.4, 8.4, 13, 8.8, 9.6, 14.6], 'hen_yellow']],
+  sheep: [[[5, 0, 3, 7, 5, 5], 'sheep_skin'], [[9.4, 0, 3, 11.4, 5, 5], 'sheep_skin'], [[3.4, 4.6, 1, 12.6, 13, 12], 'sheep_wool'], [[5, 0, 9.6, 7, 5, 11.6], 'sheep_skin'], [[9.4, 0, 9.6, 11.4, 5, 11.6], 'sheep_skin'], [[5.6, 8, 12, 10.6, 13.4, 16.4], { f: 'sheep_face', a: 'sheep_skin' }], [[5.4, 12.6, 11.6, 10.8, 14.8, 15], 'sheep_wool']],
+  cart: [[[2, 0, 3, 3, 3, 6], 'darkiron'], [[2, 0, 10, 3, 3, 13], 'darkiron'], [[1.4, 2, 0.6, 14.6, 3.4, 15.4], { a: 'cart_side', t: 'cart_in' }], [[1.4, 3.4, 0.6, 2.6, 11, 15.4], 'cart_side'], [[2.6, 3.4, 0.6, 13.4, 11, 1.8], 'cart_side'], [[2.6, 3.4, 14.2, 13.4, 11, 15.4], 'cart_side'], [[13.4, 3.4, 0.6, 14.6, 11, 15.4], 'cart_side'], [[14.6, 0, 3, 15.2, 3, 6], 'darkiron'], [[14.6, 0, 10, 15.2, 3, 13], 'darkiron']],
+};
+function itemIcon(g, key, N) {
+  const list = ITEM_ICON[key], [k, ox, oy] = isoFit(list.map(([b]) => [0, 0, 0, b]), N, 70), S = iconAtlas();
+  for (const [b, tl] of list) {
+    const [x0, y0, z0, x1, y1, z1] = b.map((v) => v / 16), P = (x, y, z) => isoP(x, y, z, k, ox, oy), T = (f) => TILE[typeof tl === 'string' ? tl : (f && tl[f]) || tl.a];
+    isoQuad(g, S[0], T('t'), 0, 0, 16, 16, P(x0, y1, z0), P(x1, y1, z0), P(x0, y1, z1));
+    isoQuad(g, S[1], T('f'), 0, 0, 16, 16, P(x0, y1, z1), P(x1, y1, z1), P(x0, y0, z1));
+    isoQuad(g, S[2], T(), 0, 0, 16, 16, P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z1));
+  }
+}
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
   const N = 96, [c, g] = iconCanvas(N), b = BL[id], S = iconAtlas();
   const flat = (tile, x, y, w, h) => { g.setTransform(1, 0, 0, 1, 0, 0); const tx = (tile % ATLAS_COLS) * TS, ty = Math.floor(tile / ATLAS_COLS) * TS; g.drawImage(S[0], tx, ty, TS, TS, x, y, w, h); };
-  if (b.shape === 'cube' || b.shape === 'liquid') {
+  if (ITEM_ICON[b.key]) itemIcon(g, b.key, N);
+  else if (b.shape === 'cube' || b.shape === 'liquid') {
     const [k, ox, oy] = isoFit([[0, 0, 0, [0, 0, 0, 16, 16, 16]]], N, 46);
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
     isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, 0, f)), k, ox, oy);
