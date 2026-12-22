@@ -24,6 +24,7 @@ for (const k of ['paving', 'gravel', 'road']) T_ROAD[BID[k]] = 2; // мощён�
 function folkY(w, x, y, z) {
   if (x < 0 || z < 0 || x >= W || z >= D || y < 1 || y >= H - 2) return null;
   const i = idx(x, y, z), id = w.id[i], up = w.id[i + W * D], dn = w.id[i - W * D];
+  if (w.rideNo.size && w.rideNo.has(i)) return null; // здесь крутится карусель
   if (id === 0 && up === 0 && T_SOLID[dn]) return y; // чаще всего
   if (id === BID.water || dn === BID.water || T_SOLID[id] || T_SOLID[up]) return null;
   let top = y;
@@ -118,7 +119,7 @@ function planFolk(w, k, c) {
 function folkBox(e) {
   const P = FOLK[e.k];
   if (e.st === 'sleep') { const d = DIRS[e.bf ^ 1], x1 = e.x + d[0] * P.h, z1 = e.z + d[2] * P.h; return [Math.min(e.x, x1) - 0.3, e.y - 0.1, Math.min(e.z, z1) - 0.3, Math.max(e.x, x1) + 0.3, e.y + 0.5, Math.max(e.z, z1) + 0.3]; }
-  return [e.x - P.r, e.y, e.z - P.r, e.x + P.r, e.y + (e.st === 'sit' ? P.h * 0.75 : P.h), e.z + P.r];
+  return [e.x - P.r, e.y, e.z - P.r, e.x + P.r, e.y + (e.st === 'sit' || e.st === 'ride' ? P.h * 0.75 : P.h), e.z + P.r];
 }
 const cellKey = (c) => idx(c[0], c[1], c[2]);
 const sameCell = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
@@ -141,7 +142,7 @@ function nextTo(w, at) {
 }
 // житель занят делом — встать с лавки или кровати на ту ячейку, откуда пришёл
 function folkUp(w, e) {
-  if (e.st !== 'sit' && e.st !== 'sleep') return;
+  if (e.st !== 'sit' && e.st !== 'sleep' && e.st !== 'ride') return;
   e.st = ''; e.goal = null; e.path = null; e.n = null; e.wait = 0.6 + entRnd();
   const h = folkY(w, e.c[0], e.c[1], e.c[2]);
   if (h === null) folkRescue(w, e); else { e.x = e.c[0] + 0.5; e.z = e.c[2] + 0.5; e.y = h; }
@@ -180,9 +181,11 @@ function folkStep(w, e, dt, who, opt) {
   e.anim += dt;
   if (e.hi > 0) { // поздоровался: стоит, повернулся к вам и машет
     e.hi -= dt; e.walk = 0;
+    if (e.st === 'ride') { if (!e.goal || !folkRide(w, e, dt, opt)) folkUp(w, e); return; }
     if (e.face !== undefined && e.st !== 'sit' && e.st !== 'sleep') { let d = e.face - e.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; e.yaw += d * Math.min(1, dt * 8); }
     return;
   }
+  if (e.st === 'ride') { if (!e.goal || !folkRide(w, e, dt, opt)) folkUp(w, e); return; }
   // сидит или спит
   if (e.st === 'sit' || e.st === 'sleep') {
     e.walk = 0; e.wait -= dt;
@@ -222,6 +225,7 @@ function folkArrive(w, e, opt) {
   if (!g) return;
   if (g.k === 'who') { e.goal = null; e.wait = 0.3; return; }
   if (g.k === 'spot') { e.goal = null; if (g.yaw !== undefined) e.yaw = g.yaw; if (g.talk && w.ents.includes(g.talk)) { e.wait = 4 + entRnd() * 5; e.talk = e.wait; e.yaw = Math.atan2(-(g.talk.x - e.x), -(g.talk.z - e.z)); if (g.talk.st === '' && !g.talk.n) { g.talk.wait = e.wait; g.talk.talk = e.wait; g.talk.yaw = e.yaw + Math.PI; } } return; }
+  if (g.k === 'ride') { if (!T_RIDE[getId(w, g.at[0], g.at[1], g.at[2])]) { e.goal = null; return; } e.st = 'ride'; e.wait = 22 + entRnd() * 26; return; }
   const id = getId(w, g.at[0], g.at[1], g.at[2]);
   if (!T_SPOT[id] || w.ents.some((o) => o !== e && isFolk(o) && (o.st === 'sit' || o.st === 'sleep') && o.goal && sameCell(o.goal.at, g.at))) { e.goal = null; return; }
   const f = getMeta(w, g.at[0], g.at[1], g.at[2]) & FMASK, d = DIRS[f] || DIRS[4];
@@ -245,6 +249,7 @@ function folkChoose(w, e, opt) {
     if (e.bed) { e.bed = null; e.fail = 0; e.bedAt = 5; }
     e.bedAt--; e.nobed = true;
   } else { e.bedAt = 0; e.nobed = false; }
+  if (!opt.night && w.rides.size && entRnd() < (e.k === 'kid' ? 0.6 : 0.35) && folkToRide(w, e)) return;
   const r = entRnd(), H0 = e.bed || e.home;
   if (r < (opt.night ? 0.8 : 0.42)) {
     const s = spotsNear(w, e.c, 20, 1).filter((q) => !spotTaken(w, e, q) && !(e.last && sameCell(e.last, q)));
@@ -282,6 +287,7 @@ function folkLoad(w, s) {
 // что скажет житель, если его коснуться
 function folkSays(e, o) {
   const L = [];
+  if (e.st === 'ride') return ['Э-ге-гей!', 'Ух, как высоко!', 'Ещё кружочек!', 'Присоединяйтесь!', 'Голова кругом, а весело!'][Math.floor(entRnd() * 5)];
   if (e.st === 'sleep') return ['Хр-р-р… ещё пять минуточек', 'Тс-с, спит'][e.nm % 2];
   if (o.night) L.push('Пора бы и спать…', e.bed ? 'Иду домой, поздно уже' : 'Мне бы кровать — и крышу над ней', 'Какие звёзды сегодня!');
   else {

@@ -25,7 +25,7 @@ const ok = (c, what) => { n++; if (!c) { fails++; console.log('  ✗ ' + what); 
 const [PK, PN] = PART.length === 2 ? PART : [1, 1];
 // раздел проверок: all — делится между частями сам (внутри, по mine(i)), остальные достаются частям по очереди
 const mine = (i) => i % PN === PK - 1;
-const sec = (s, all) => { const go = ONLY ? s.includes(ONLY) : all || mine(secN++); if (go) console.log(s); return go; };
+const sec = (s, all) => { const go = (!ONLY || s.includes(ONLY)) && (all || mine(secN++)); if (go) console.log(s); return go; };
 
 if (sec('Текстуры и блоки')) {
 const atlas = K.buildAtlas();
@@ -181,7 +181,8 @@ if (sec('Правила установки')) {
 
 if (sec('Заготовки: строятся по слоям нажатиями на призрак', true)) for (const [di, def] of K.BLUEPRINTS.entries()) {
   if (!mine(di)) continue;
-  for (const rot of [0, 1]) {
+  const big = def.cells.length > 400; // большие постройки — в одном повороте и по слою за раз: иначе полчаса
+  for (const rot of big ? [di % 4] : [0, 1]) {
     const w = K.genWorld('flat', 1); K.relightAll(w); K.G.w = w; K.G.undo.length = 0;
     K.bpStart(def.id); K.bpSetRot(rot); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh();
     const b = K.G.bp;
@@ -197,13 +198,16 @@ if (sec('Заготовки: строятся по слоям нажатиями
         break;
       }
       const minY = Math.min(...act.map(([i]) => K.cellXYZ(i)[1]));
+      const batch = [], taken = new Set();
       for (const [i, g] of act) {
         const [x, y, z] = K.cellXYZ(i);
-        if (y !== minY || !K.replaceable(K.G.w.id[i])) continue; // вторую половину кровати уже поставила первая
+        if (y !== minY || taken.has(i) || (!K.replaceable(K.G.w.id[i]) && !K.bpSoilAt(x, y, z))) continue; // вторую половину кровати уже поставила первая
         const r = K.planPlace({ ghost: true, x, y, z, id: g[0], meta: g[1] }, g[0], [x + 0.5, y + 10, z - 10], null, 0);
         if (r.why && !stuck) stuck = `активная подсказка ${K.BL[g[0]].key}@${[x, y, z]} не ставится: ${r.why}`;
-        if (r.changes) K.editCells(r.changes);
+        if (r.changes && big) for (const c of r.changes) { batch.push(c); taken.add(K.idx(c[0], c[1], c[2])); }
+        else if (r.changes) K.editCells(r.changes);
       }
+      if (batch.length) K.editCells(batch);
     }
     ok(!stuck, `${def.name} (поворот ${rot}): построена целиком ${stuck}`);
     ok(K.bpLeft() === 0, `${def.name}: ничего не упало`);
@@ -761,6 +765,91 @@ if (sec('Версия 6 (v6): музыка и новые заготовки')) {
   { const [w] = put5('musicbower'); let n = 0; const keep = K.G.onFx; K.G.onFx = (k) => { if (k === 'music') n++; }; for (let i = 0; i < w.id.length; i++) if (w.id[i] === K.BID.plate) { const x = i % 96, z = Math.floor(i / 96) % 96, y = Math.floor(i / 9216); K.useBlock({ x, y, z, id: K.BID.plate, meta: 0, face: 2 }); break; } K.G.onFx = keep; ok(n > 0, 'музыкальная беседка: плита включает шкатулку'); }
   // железные дороги новых заготовок: поезд проходит без схода с рельсов
   for (const id of ['platform', 'railfork', 'mineshaft']) { const [w] = put5(id); const i = w.id.indexOf(K.BID.rail), x = i % 96, z = Math.floor(i / 96) % 96, y = Math.floor(i / 9216), e = put6(w, x, y, z, 'cart'); e.on = true; const s = new Set(); let off = 0; run6(w, 30, {}, null, () => { s.add(e.x + ',' + e.z); if (!K.isRail(K.getId(w, e.x, e.y, e.z))) off++; }); ok(s.size > 5 && !off, `${id}: вагонетка едет (${s.size} рельсов)`); }
+}
+
+// ===================== Версия 7 =====================
+const on7 = (w, x, y, z) => !!(K.getMeta(w, x, y, z) & K.ON), key7 = (w, x, y, z) => K.BL[K.getId(w, x, y, z)].key;
+// поставить заготовку на ровное место целиком; at(ключ) — её ячейки с таким блоком уже в координатах мира
+const place7 = (id, rot, mir) => { const w = flat5(); K.bpStart(id); K.bpSetRot(rot || 0, !!mir); K.bpAt(48, K.FLAT_TOP, 48); K.G.bp.placed = true; K.bpRefresh(); const r = K.bpBuild(), b = K.G.bp; return { w, b, rest: r.rest, at: (k) => b.cells.filter((c) => c[3] === K.BID[k]).map((c) => [b.o[0] + c[0], b.o[1] + c[1], b.o[2] + c[2]]) }; };
+const use7 = (c) => K.useBlock({ x: c[0], y: c[1], z: c[2], id: K.getId(K.G.w, ...c), face: 2 });
+
+if (sec('Версия 7 (v7): радио, датчик движения, звонок, цветная лампа')) {
+  const B = K.BID, T = K.FLAT_TOP + 1;
+  { const w = flat5(); K.editCells([[20, T, 20, B.lever, 2], [21, T, 20, B.radio_tx, 2], [60, T, 60, B.radio_rx, 2], [61, T, 60, B.lamp, 0], [60, T, 70, B.radio_rx, 2 | 64], [61, T, 70, B.lamp, 0]]);
+    use7([20, T, 20]); ok(on7(w, 61, T, 60), 'радио: лампа на другом конце мира зажглась'); ok(!on7(w, 61, T, 70), 'приёмник другого цвета молчит'); use7([20, T, 20]); ok(!on7(w, 61, T, 60) && !on7(w, 60, T, 60), 'рычаг выключили — приёмник замолчал (сам себя не держит)');
+    K.editCells([[62, T, 60, B.wire, 0], [63, T, 60, B.radio_tx, 2]]); use7([20, T, 20]); use7([20, T, 20]); ok(!on7(w, 60, T, 60), 'передатчик рядом с приёмником не замыкает радио навсегда'); }
+  { const w = flat5(); K.editCells([[30, T, 30, B.motion, 2], [31, T, 30, B.lamp, 0]]); const step = (t, who) => K.setMeta(K.autoSources(w, t, false, who));
+    step(1000, [[33, T, 30]]); ok(on7(w, 31, T, 30), 'датчик движения: подошли — лампа горит'); step(2000, [[50, T, 30]]); ok(on7(w, 31, T, 30), 'отошли — ещё горит'); step(2000 + K.MOTION_HOLD, [[50, T, 30]]); ok(!on7(w, 31, T, 30), 'потом гаснет'); }
+  { const w = flat5(); K.editCells([[40, T, 40, B.stone, 0], [40, T + 1, 40, B.stone, 0], [41, T, 40, B.door, 5], [41, T + 1, 40, B.door, 5 | K.UP], [40, T + 1, 39, B.doorbell, 5]]); use7([40, T + 1, 39]); ok(on7(w, 41, T, 40), 'звонок открывает дверь рядом'); K.tickTimers(Date.now() + 5000); ok(!on7(w, 41, T, 40), 'и она закрывается'); }
+  { const w = flat5(); K.editCells([[40, T, 40, B.colorlamp, 5]]); use7([40, T, 40]); ok(on7(w, 40, T, 40) && (K.getMeta(w, 40, T, 40) & K.FMASK) === 5, 'цветная лампа включается касанием и помнит цвет'); const w2 = K.unpackWorld(K.packWorld(w), 'flat', 1); ok(K.getMeta(w2, 40, T, 40) === K.getMeta(w, 40, T, 40), 'и сохраняется'); }
+}
+
+if (sec('Версия 7 (v7): подъёмный мост и поршень')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, cnt = (w, id) => { let c = 0; for (let i = 0; i < w.id.length; i++) if (w.id[i] === id) c++; return c; };
+  { const w = flat5(), C = []; for (let x = 20; x < 25; x++) for (let z = 20; z < 26; z++) C.push([x, T - 1, z, B.water, 0]); K.editCells(C); K.editCells(C.filter((c) => c[0] > 20 && c[0] < 24).map((c) => [c[0], c[1], c[2], B.bridge, 4])); const n0 = cnt(w, B.bridge);
+    const e = K.bridgeGo(w, 22, T - 1, 22, true); ok(!!e && cnt(w, B.bridge) === 0 && n0 === 18, 'мост поднимается, пока едет — его в мире нет'); run6(w, 0.6); { const q = K.unpackWorld(K.packWorld(w), 'flat', 1); ok(cnt(q, B.bridge) === n0 && w.ents.length === 1, 'сохранили посреди подъёма — в файле мост цел: ' + cnt(q, B.bridge)); } run6(w, 3); ok(cnt(w, B.bridge) === n0 && !w.ents.length, 'мост поднялся целиком'); ok(key7(w, 22, T - 1, 22) === 'water', 'под поднятым мостом вода');
+    const up = []; for (let i = 0; i < w.id.length; i++) if (w.id[i] === B.bridge) up.push(K.cellXYZ(i)); K.bridgeGo(w, ...up[0], false); run6(w, 3); ok(cnt(w, B.bridge) === n0 && key7(w, 22, T - 1, 22) === 'bridge' && !w.ents.length, 'опускается на прежнее место'); }
+  { const w = flat5(); K.editCells([[30, T, 30, B.bridge, 5], [30, T, 31, B.bridge, 5], [30, T, 32, B.bridge, 5], [31, T, 31, B.lever, 2]]); use7([31, T, 31]); run6(w, 3); ok(cnt(w, B.bridge) === 3 && [...w.mech].filter((i) => w.id[i] === B.bridge).every((i) => w.meta[i] & K.UP), 'рычаг рядом поднимает мост'); use7([31, T, 31]); run6(w, 3); ok([0, 1, 2].every((k) => key7(w, 30, T, 30 + k) === 'bridge'), 'и опускает'); }
+  { const w = flat5(); K.editCells([[40, T, 40, B.piston, 0], [41, T, 40, B.gold, 0], [42, T, 40, B.bricks, 0], [40, T, 41, B.lever, 2]]); const id0 = w.id.slice(); use7([40, T, 41]); run6(w, 1); ok(key7(w, 41, T, 40) === 'piston_head' && key7(w, 42, T, 40) === 'gold' && key7(w, 43, T, 40) === 'bricks', 'поршень толкает два блока'); use7([40, T, 41]); run6(w, 1); ok(key7(w, 41, T, 40) === 'gold' && key7(w, 42, T, 40) === 'air' && key7(w, 43, T, 40) === 'bricks', 'назад тянет один'); use7([40, T, 41]); run6(w, 1); ok(key7(w, 42, T, 40) === 'gold', 'и снова толкает'); ok(id0.length === w.id.length && cnt(w, B.gold) === 1 && cnt(w, B.bricks) === 1, 'блоки не теряются и не множатся'); }
+  { const w = flat5(), C = [[40, T, 40, B.piston, 0], [40, T, 41, B.lever, 2]]; for (let k = 1; k <= 9; k++) C.push([40 + k, T, 40, B.stone, 0]); K.editCells(C); use7([40, T, 41]); run6(w, 1); ok(key7(w, 41, T, 40) === 'stone' && !on7(w, 40, T, 40), 'девять блоков поршню не сдвинуть'); K.editCells([[49, T, 40, 0, 0]]); use7([40, T, 41]); use7([40, T, 41]); run6(w, 1); ok(key7(w, 49, T, 40) === 'stone', 'восемь — сдвигает'); }
+  { const w = flat5(); K.editCells([[40, T, 40, B.piston, 2], [41, T, 40, B.lever, 2]]); use7([41, T, 40]); const who = { x: 40.5, y: T + 1, z: 40.5, vy: 0 }; K.editCells([[40, T, 40, 0, 0]]); run6(w, 1, {}, who); ok(cnt(w, B.piston_head) === 0 && !w.ents.length, 'поршень убрали на ходу — шток не остаётся'); }
+  { const w = flat5(); K.editCells([[40, T, 40, B.piston, 0], [41, T, 40, B.gold, 0], [40, T, 41, B.lever, 2]]); use7([40, T, 41]); const w2 = K.unpackWorld(K.packWorld(w), 'flat', 1); ok(key7(w2, 42, T, 40) === 'gold' && key7(w2, 41, T, 40) === 'piston_head', 'мир сохранили в момент толчка — всё на месте'); }
+}
+
+if (sec('Версия 7 (v7): эскалатор и канатная дорога')) {
+  const B = K.BID, T = K.FLAT_TOP + 1;
+  { const w = flat5(), C = []; for (let k = 0; k < 6; k++) { C.push([30, T + k, 30 + k, B.escalator, 5]); for (let y = 0; y < k; y++) C.push([30, T + y, 30 + k, B.stone, 0]); } for (let z = 36; z < 40; z++) for (let y = 0; y < 6; y++) C.push([30, T + y, z, B.stone, 0]); K.editCells(C);
+    ok(K.escFlight(w, 30, T + 2, 32).length === 6, 'весь пролёт — один эскалатор'); const p = { x: 30.5, y: T + 0.6, z: 30.3, vx: 0, vy: 0, vz: 0, onGround: true }; let fell = 0; for (let i = 0; i < 60 * 9; i++) { const y = p.y; if (!K.escCarry(w, p, 1 / 60)) break; if (p.y < y - 0.3) fell++; } ok(p.z > 35.9 && Math.abs(p.y - T - 6) < 0.3 && !fell, `довозит до верха (z ${p.z.toFixed(1)}, y +${(p.y - T).toFixed(2)})`);
+    for (let k = 0; k < 6; k++) w.meta[K.idx(30, T + k, 30 + k)] = 5 | 64; p.z = 35.6; p.y = T + 5.9; for (let i = 0; i < 60 * 9; i++) if (!K.escCarry(w, p, 1 / 60)) break; ok(p.z < 30.4 && p.y < T + 1.2, `и спускает (z ${p.z.toFixed(1)}, y +${(p.y - T).toFixed(2)})`); }
+  { const w = flat5(), C = [[20, T, 20, B.cable, 4], [60, T + 9, 40, B.cable, 4], [22, T, 60, B.cable, 4]]; for (let y = 0; y < 9; y++) C.push([60, T + y, 40, B.stone, 0]); K.editCells(C); const P = K.cablePairs(w); ok(P.length === 1, 'станций три — пара одна'); const q = P[0]; let jump = 0, seen = [0, 0], last = null; for (let t = 0; t < K.cablePeriod(q) * 1.1; t += 0.05) { const c = K.cabinAt(q, 0, t); if (c.at >= 0) seen[c.at]++; if (last) jump = Math.max(jump, Math.hypot(c.x - last.x, c.y - last.y, c.z - last.z)); last = c; } ok(seen[0] > 20 && seen[1] > 20 && jump < 0.6, `кабинка бывает на обеих станциях и едет без рывков (${jump.toFixed(2)})`); const k = K.cableCall(q, 1, 100); ok(K.cabinAt(q, k, 100).at === 1, 'вызвали — кабинка у станции'); K.editCells([[20, T, 20, 0, 0]]); ok(K.cablePairs(w).every((r) => r.a[0] !== 20 && r.b[0] !== 20), 'станцию убрали — пара другая'); }
+}
+
+if (sec('Версия 7 (v7): карусель, колесо обозрения, качели-лодка; жители катаются')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, w = flat5(), put = (x, z, k) => { const r = K.planPlace({ x, y: T - 1, z, id: K.getId(w, x, T - 1, z), meta: 0, face: 2, fy: 1 }, B[k], [x + 0.5, T + 3, z - 9], null, 0); if (r.changes) K.editCells(r.changes); return r.why || ''; };
+  ok(!put(30, 30, 'carousel') && !put(50, 30, 'ferris') && !put(70, 30, 'swingboat'), 'три аттракциона встают на ровное место'); ok(/свободное место/.test(put(33, 30, 'carousel')), 'вплотную второй не встаёт');
+  ok(!!K.planPlace({ x: 32, y: T - 1, z: 30, id: B.grass, meta: 0, face: 2, fy: 1 }, B.stone, [32, T + 3, 20], null, 0).why, 'в карусель блок не поставить');
+  for (const x of [30, 50, 70]) K.setMeta([[K.idx(x, T, 30), K.getMeta(w, x, T, 30) | K.ON]]); for (let i = 0; i < 60 * 6; i++) K.ridesTick(w, 1 / 60); for (const [x, k] of [[30, 'carousel'], [50, 'ferris'], [70, 'swingboat']]) { const i = K.idx(x, T, 30), a = K.rideSeat(w, i, 1); let mv = 0; for (let q = 0; q < 300; q++) { K.ridesTick(w, 1 / 60); const b = K.rideSeat(w, i, 1); mv = Math.max(mv, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)); if (!Number.isFinite(b.x + b.y + b.z + b.yaw) || b.y < T) mv = -99; } ok(mv > 1, k + ': сиденье едет и не уходит под землю (' + mv.toFixed(1) + ')'); }
+  const e = K.folkNew(w, 'man', 30, T, 24, 0, 0); w.ents.push(e); K.folkToRide(w, e, K.idx(30, T, 30)); let rode = 0, off = 0; run6(w, 90, { folk: true, night: false }, null, () => { if (e.st === 'ride') rode++; else if (rode) off = 1; }); ok(rode > 60, 'житель катается на карусели (' + Math.round(rode / 60) + ' с)'); run6(w, 60, { folk: true, night: true }); ok(e.st !== 'ride', 'ночью слезает'); K.editCells([[30, T, 30, 0, 0]]); run6(w, 5, { folk: true, night: false }); ok(w.ents.length === 1 && e.y >= T - 0.1 && e.y < T + 1.2, 'карусель убрали — житель на земле'); }
+
+if (sec('Версия 7 (v7): соединяющиеся диваны и кухни, картины из кусочков')) {
+  const B = K.BID, T = K.FLAT_TOP + 1, w = flat5();
+  const nt = (cells) => { K.editCells(cells); const out = new K.MeshBuf(), o2 = new K.MeshBuf(), [x, y, z] = cells[0]; K.blockMesh(out, o2, w, x, y, z, K.getId(w, x, y, z), K.getMeta(w, x, y, z)); return out.n + ':' + K.shapeBoxes(w, x, y, z, K.getId(w, x, y, z), K.getMeta(w, x, y, z)).length; };
+  const one = nt([[30, T, 30, B.csofa_red, 5]]), two = nt([[30, T, 30, B.csofa_red, 5], [31, T, 30, B.csofa_red, 5]]), three = nt([[30, T, 30, B.csofa_red, 5], [31, T, 30, B.csofa_red, 5], [29, T, 30, B.csofa_red, 5]]); ok(one !== two && two !== three, `диван меняется рядом с соседом (${one}, ${two}, ${three})`);
+  const W0 = []; for (let x = 40; x < 46; x++) for (let y = 0; y < 4; y++) W0.push([x, T + y, 40, B.stone, 0]); K.editCells(W0); const fr = K.BL.find((b) => b.key === 'photoframe'); const F0 = []; for (let x = 41; x < 44; x++) for (let y = 1; y < 3; y++) F0.push([x, T + y, 39, fr.id, 5]); K.editCells(F0); const g = K.artGroup(w, 42, T + 1, 39); ok(g.n === 3 && g.m === 2 && g.cells.length === 6, 'шесть рамок рядом — одна картина 3 × 2'); const ij = new Set(F0.map((c) => K.artIJ(g, c[0], c[1], c[2]).join())); ok(ij.size === 6, 'у каждой рамки свой кусочек');
+}
+
+if (sec('Версия 7 (v7): построенные механизмы работают')) {
+  { const { w, at } = place7('radiogate'), G0 = at('sgate'); ok(G0.length === 15 && G0.every((c) => !on7(w, ...c)), 'ворота по радио закрыты'); use7(at('lever')[0]); ok(G0.every((c) => on7(w, ...c)), 'рычаг в будке открывает ворота'); K.setMeta(K.autoSources(w, 1, true, [])); ok(at('lamp').some((c) => on7(w, ...c)), 'ночью горят фонари у ворот'); }
+  { const { w, at } = place7('secretstairs'), out0 = at('piston').length; use7(at('lever')[0]); run6(w, 2); const st = at('piston').filter((c) => K.BL[K.getId(w, c[0], c[1], c[2] - 1)].key === 'piston_head' && K.BL[K.getId(w, c[0], c[1], c[2] - 2)].key === 'smoothstone'); ok(out0 === 6 && st.length === 6, `тайная лестница: выехали ступеньки (${st.length} из ${out0})`); use7(at('lever')[0]); run6(w, 2); ok(at('piston').every((c) => K.BL[K.getId(w, c[0], c[1], c[2] - 1)].key === 'smoothstone'), 'и спрятались'); }
+  { const { w, at } = place7('vaultroom'), c = at('codelock')[0], G0 = at('sgate'); K.pressFor(K.idx(...c), 4000); ok(G0.length === 9 && G0.every((q) => on7(w, ...q)), 'хранилище: верный код открывает дверь'); const m = at('motion')[0]; K.setMeta(K.autoSources(w, 5000, false, [[m[0], m[1] - 4, m[2]]])); ok(at('lamp').every((q) => on7(w, ...q)), 'внутри от шагов загорается свет'); }
+  { const { w, at } = place7('smarthouse'), m = at('motion')[0]; K.setMeta(K.autoSources(w, 5000, false, [[m[0], m[1] - 3, m[2]]])); ok(at('lamp').filter((q) => q[1] === m[1] + 1).length >= 3 && at('lamp').filter((q) => q[1] === m[1] + 1).every((q) => on7(w, ...q)), 'умный дом: крыльцо светится, когда подходят'); K.pressFor(K.idx(...at('codelock')[0]), 4000); const d = at('door').find((q) => q[2] === at('codelock')[0][2] + 1); ok(d && on7(w, ...d), 'код открывает дверь'); K.setMeta(K.autoSources(w, 1, true, [])); ok(at('lamp').filter((q) => q[1] < m[1]).length === 4 && at('lamp').filter((q) => q[1] < m[1]).every((q) => on7(w, ...q)), 'ночью горит сад'); }
+  { const { w, at } = place7('disco'), L = at('colorlamp'), seen = new Set(); for (let t = 0; t < 8000; t += 250) { K.setMeta(K.autoSources(w, t, false, [])); seen.add(L.filter((q) => on7(w, ...q)).length); } ok(L.length === 24 && seen.size > 2 && Math.max(...seen) >= 12, 'танцпол мигает дорожками: ' + [...seen].join()); }
+  { const { w, at } = place7('citadel'), G0 = at('sgate').filter((c) => c[2] === Math.min(...at('sgate').map((q) => q[2]))); use7(at('lever').sort((a, b) => a[2] - b[2])[0]); ok(G0.length === 12 && G0.every((c) => on7(w, ...c)), 'большой замок: рычаг поднимает решётку (' + G0.length + ')'); }
+  { const { w, at } = place7('drawcastle'), n = at('bridge').length; const lv = at('lever'); for (const l of lv) use7(l); run6(w, 3); const B1 = [...w.mech].filter((i) => w.id[i] === K.BID.bridge); ok(n > 5 && lv.length > 0 && B1.length === n, `замок с подъёмным мостом: мост цел после подъёма (${B1.length} из ${n})`); }
+  { const { w } = place7('cableway'); const P = K.cablePairs(w); ok(P.length === 1 && Math.abs(P[0].a[1] - P[0].b[1]) > 8, 'канатная дорога: станции нашли друг друга'); let hit = 0; for (let l = 0.06; l < 0.95; l += 0.01) for (const q of [-1, 1]) { const r = K.ropeAt(P[0], l, q * K.CABLE.side); for (const dy of [-3, -2, -1]) if (K.T_SOLID[K.getId(w, Math.floor(r[0]), Math.floor(r[1] + dy), Math.floor(r[2]))]) hit++; } ok(!hit, 'кабинка по дороге ни во что не врезается (' + hit + ')'); }
+}
+
+if (sec('Версия 7 (v7): стили и конструктор домов', true)) {
+  const N = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) { const m = Math.abs(a) + Math.abs(b) + Math.abs(e); if (m > 0 && m <= 2) N.push([a, b, e]); }
+  const floats = (d) => { const S = new Set(d.cells.map((c) => c[0] + ',' + c[1] + ',' + c[2])), seen = new Set(d.cells.filter((c) => !c[1]).map((c) => c.slice(0, 3).join())), q = [...seen]; while (q.length) { const [x, y, z] = q.pop().split(',').map(Number); for (const [a, b, e] of N) { const k = (x + a) + ',' + (y + b) + ',' + (z + e); if (S.has(k) && !seen.has(k)) { seen.add(k); q.push(k); } } } return S.size - seen.size; };
+  const whole = (id, rot, mir) => { const { b, rest } = place7(id, rot, mir), d = K.bpGet(id); const who = K.bpPeople(), want = (b.items || []).length; return (rest ? 'не встало ' + rest + ' ' : '') + (floats(d) ? 'висит ' + floats(d) + ' ' : '') + (want && (!who || who.n !== want) ? 'жителей ' + (who ? who.n : 0) + ' из ' + want : ''); };
+  // дома конструктора: все стили и крыши, случайные дополнения; один номер — всегда один и тот же дом
+  const r = K.rng(20 + PK); for (let k = 0; k < Math.ceil(64 / PN); k++) { const o = K.genRandom(r); o.s = Object.keys(K.GEN_STY)[k % 8]; if (k % 3 === 0) o.r = (k / 3) % 4; const id = K.genId(o), why = whole(id, k % 4, k % 2 > 0); ok(!why, 'дом ' + id + ': ' + why); }
+  if (mine(0)) { const id = 'gen:11.9.2.brick.0.37.5', a = K.bpGet(id); ok(K.load === undefined && JSON.stringify(a.cells) === JSON.stringify(K.bpMake(K.genMake(K.genRead(id))).filter((c) => !K.BL[c[3]].item)), 'дом по номеру собирается один в один'); ok(!K.bpGet('gen:чушь') && !K.bpGet('gen:1.2.3') && !K.bpGet('нет@brick') && !K.bpGet('eiffel@brick'), 'чужие номера не ломают справочник'); const o = K.genRead('gen:99.1.9.brick.9.999.-7'); ok(o.w === 17 && o.d === 7 && o.f === 4 && o.r === 3, 'размеры — в пределах'); }
+  // стили: у каждой подходящей постройки — случайные два, размер прежний, ничего не падает
+  const L = K.BLUEPRINTS.filter((d) => K.bpStylable(d)); if (mine(1)) ok(L.length >= 50 && K.BP_STYLES.length >= 5, `стилей ${K.BP_STYLES.length}, построек ${L.length}`);
+  L.forEach((d, i) => { if (!mine(i)) return; for (const s of [K.BP_STYLES[i % K.BP_STYLES.length], K.BP_STYLES[(i * 3 + 2) % K.BP_STYLES.length]]) { const id = d.id + '@' + s.id, q = K.bpGet(id), why = whole(id, i % 4, i % 2 > 0); ok(!why && (q.cells.length === K.bpGet(d.id).cells.length || (s.id === 'winter' && q.cells.length > K.bpGet(d.id).cells.length * 0.97)) && JSON.stringify(q.cells) !== JSON.stringify(K.bpGet(d.id).cells), id + ': ' + (why || 'стиль ничего не поменял или потерял блоки')); } });
+}
+
+if (sec('Версия 7 (v7): жители построек, земля вровень, деревья на месте стройки, свои заготовки')) {
+  const B = K.BID, F0 = K.FLAT_TOP;
+  let folk = 0; for (const d of K.BLUEPRINTS) { const it = d.items || []; if (it.some((c) => K.FOLK[K.BL[c[3]].key])) folk++; } ok(folk >= 100, 'построек с жителями: ' + folk);
+  { const { w, b } = place7('school'); ok(b.o[1] === F0 && K.getId(w, b.o[0], F0, b.o[2]) !== undefined, 'низ постройки — вровень с землёй'); const n = w.ents.length, r = K.bpPeople(); ok(r && r.n === b.items.length && w.ents.length === n + r.n, 'жители заселились: ' + (r ? r.n : 0)); ok(K.bpPeople() === null, 'второй раз не заселяются'); K.undo(); ok(w.ents.length === n, 'заселение отменяется'); }
+  { const w = flat5(), T = F0 + 1; K.editCells([[48, T, 48, B.log_oak, 0], [48, T + 1, 48, B.log_oak, 0], [48, T + 2, 48, B.leaves_oak, 0], [47, T, 47, B.tulip, 0]]); K.bpStart('cottage'); K.bpAt(48, F0, 48); K.G.bp.placed = true; K.bpRefresh(); const m = K.bpWild(); ok(m.length > 0, 'дерево внутри будущего дома замечено'); K.editCells(m); const r = K.bpBuild(); ok(r.rest === 0 && ![48].some((x) => key7(w, x, T, 48) === 'log_oak' && !K.G.bp.cells.some((c) => c[3] === B.log_oak)), 'убрали — дом построен'); }
+  { const cells = K.bpGet('school').cells.slice(0, 300), r = K.mineAdd('Проверка', cells, 1); ok(!r.why && K.mineList().some((d) => d.name === 'Проверка' && d.sink), '«Мои» помнят, что низ вровень с землёй'); }
+  for (const c of K.BP_COLL) { const has = c.ids ? c.ids.filter((id) => K.BP[id]) : K.BLUEPRINTS.filter(c.fn); ok(has.length >= 5 && (!c.ids || has.length === c.ids.length && new Set(c.ids).size === c.ids.length), 'подборка «' + c.name + '»: ' + has.length); }
+  ok(K.BLUEPRINTS.length >= 240, 'построек в справочнике: ' + K.BLUEPRINTS.length); ok(K.BLUEPRINTS.filter((d) => d.cells.length > 2000).length >= 20, 'гигантов не меньше двадцати'); ok(K.BLUEPRINTS.every((d) => d.size[1] <= 43 && d.size[0] <= 90 && d.size[2] <= 90), 'каждая помещается в обычный мир');
+  const t = performance.now(); place7('citadel'); const ms = performance.now() - t; ok(ms < 3000, 'десять тысяч блоков — за ' + Math.round(ms) + ' мс');
 }
 
 (async () => {

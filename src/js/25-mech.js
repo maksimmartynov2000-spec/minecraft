@@ -41,6 +41,7 @@ function canStay(w, x, y, z) {
     const other = getId(w, X, y, Z) === id && ((getMeta(w, X, y, Z) & UP) !== (meta & UP)) && ((getMeta(w, X, y, Z) & FMASK) === (meta & FMASK));
     return other && topOK(getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
   }
+  if (id === BID.piston_head) return !pistonOrphan(w, x, y, z);
   if (b.attach === 'floor' && (b.shape === 'cross' || b.on)) return plantOK(b, getId(w, x, y - 1, z), getMeta(w, x, y - 1, z));
   const f = supportFace(id, meta);
   if (f < 0) return true;
@@ -50,7 +51,7 @@ function canStay(w, x, y, z) {
 
 // кому нужен ток: лампа, двери, ворота, лифт, ноты, фейерверк, остановка, всё с выключателем (кроме шкафа и сундука)
 const T_CONS = new Uint8Array(NBLOCKS);
-for (const k of ['lamp', 'door', 'trapdoor', 'note', 'lift', 'sgate', 'firework', 'rail_station', 'musicbox']) T_CONS[BID[k]] = 1;
+for (const k of ['lamp', 'door', 'trapdoor', 'note', 'lift', 'sgate', 'firework', 'rail_station', 'musicbox', 'radio_tx', 'bridge', 'piston']) T_CONS[BID[k]] = 1;
 BL.forEach((b) => { if (b.sw && b.sw !== 'open') T_CONS[b.id] = 1; });
 const isConsumer = (id) => T_CONS[id] === 1;
 const isGate = (id) => !!id && BL[id].shape === 'gate';
@@ -92,7 +93,12 @@ function updatePower(w, ev) {
   const id = w.id, meta = w.meta;
   const logic = new Map(); // логический блок → включён ли его выход
   for (const i of w.mech) if (id[i] === BID.logic) logic.set(i, !!(meta[i] & ON));
-  let powered, wires, inp;
+  // радио: каналы, на которых сейчас есть ток у передатчиков; начинаем с тишины — иначе приёмник держал бы сам себя
+  const radios = [...w.mech].filter((i) => id[i] === BID.radio_tx);
+  let powered, wires, inp, air = 0;
+  // мост слушает ток там, где лежит опущенным: в самих ячейках и на клетку выше (там провода и рычаги)
+  const homes = new Map();
+  for (const i of w.mech) if (id[i] === BID.bridge) { const h = bridgeHome(w, i); homes.set(h, i); if (h + W * D < id.length) homes.set(h + W * D, i); }
   const spreadPower = () => {
     powered = new Set(); wires = new Set(); inp = new Map();
     const visit = [];
@@ -101,17 +107,19 @@ function updatePower(w, ev) {
       const i = idx(x, y, z), b = id[i];
       if (b === BID.wire) { if (!wires.has(i)) { wires.add(i); visit.push(i); } }
       else if (b === BID.logic) { if (f >= 0) inp.set(i, (inp.get(i) || 0) | 1 << (f ^ 1)); }
-      else if (T_CONS[b]) powered.add(i);
+      else if (T_CONS[b] && b !== BID.bridge) powered.add(i);
+      if (homes.size) { const h = homes.get(i); if (h !== undefined) powered.add(h); }
     };
     const around = (x, y, z) => { for (let f = 0; f < 6; f++) { const d = DIRS[f]; touch(x + d[0], y + d[1], z + d[2], f); } };
     for (const i of w.mech) {
       const b = id[i];
-      if (!(meta[i] & ON) && !logic.get(i)) continue;
+      const rx = b === BID.radio_rx;
+      if (rx ? !(air >> var2(meta[i]) & 1) : !(meta[i] & ON) && !logic.get(i)) continue;
       const x = i % W, z = Math.floor(i / W) % D, y = Math.floor(i / (W * D));
       if (b === BID.logic) { if (logic.get(i)) { const f = (meta[i] & FMASK) ^ 1, d = DIRS[f]; touch(x + d[0], y + d[1], z + d[2], f); } continue; }
       if (BL[b].mech !== 'src') continue;
       around(x, y, z);
-      if (b === BID.timer || b === BID.nightsensor) continue; // стоят на полу сами по себе: сквозь пол ток не идёт
+      if (rx || b === BID.timer || b === BID.nightsensor) continue; // стоят на полу сами по себе: сквозь пол ток не идёт
       const f = supportFace(b, meta[i]), d = DIRS[f];
       around(x - d[0], y - d[1], z - d[2]);
     }
@@ -131,6 +139,8 @@ function updatePower(w, ev) {
     spreadPower();
     let ch = false;
     for (const [i, was] of logic) { const v = logicOut(w, i, inp.get(i) || 0); if (v !== was) { logic.set(i, v); ch = true; } }
+    let a2 = 0; for (const i of radios) if (powered.has(i)) a2 |= 1 << var2(meta[i]);
+    if (a2 !== air) { air = a2; ch = true; }
     if (!ch) break;
   }
   // дверь: ток в любой половине — ток всей двери; ворота — всем связным сразу
@@ -145,24 +155,34 @@ function updatePower(w, ev) {
     const b = id[i], m = meta[i];
     let nm = m;
     if (b === BID.wire) nm = wires.has(i) ? m | ON : m & ~ON;
+    else if (b === BID.radio_rx) nm = air >> var2(m) & 1 ? m | ON : m & ~ON;
     else if (b === BID.logic) nm = logic.get(i) ? m | ON : m & ~ON;
     else if (T_CONS[b]) {
       const p = powered.has(i), was = !!(m & PW), sw = BL[b].sw;
-      if (b === BID.lamp || b === BID.rail_station) nm = p ? m | ON : m & ~ON;
+      if (b === BID.lamp || b === BID.rail_station || b === BID.radio_tx) nm = p ? m | ON : m & ~ON;
       else if (p === was) continue;
       else if (b === BID.door || b === BID.trapdoor || b === BID.sgate) nm = p ? m | PW | ON : (m & ~PW) & ~ON;
       else if (sw) { nm = p ? m | PW : m & ~PW; nm = p === (sw !== 'off') ? nm | ON : nm & ~ON; }
-      else { nm = p ? m | PW : m & ~PW; if (p && ev) ev.push([i, b]); }
+      else { nm = p ? m | PW : m & ~PW; if (ev && (p || b === BID.bridge || b === BID.piston)) ev.push([i, b, p]); }
     }
     if (nm !== m) { meta[i] = nm; changed.push(i); }
   }
   return changed;
 }
-// Таймеры и датчики ночи: что переключить сейчас. t — время в мс, dark — темно ли на улице. Возвращает [[ячейка, meta]]
-function autoSources(w, t, dark) {
+// Таймеры, датчики ночи и движения: что переключить сейчас. t — время в мс, dark — темно ли на улице,
+// who — кто рядом: [[x, y, z]] — вы в «Прогулке» и жители. Возвращает [[ячейка, meta]]
+const MOTION_R = 4.5, MOTION_HOLD = 1500;
+function autoSources(w, t, dark, who) {
   const out = [];
   for (const i of w.mech) {
     const b = w.id[i];
+    if (b === BID.motion) {
+      const [x, y, z] = cellXYZ(i), h = w.seen || (w.seen = new Map());
+      if (who && who.some((p) => Math.hypot(p[0] - x - 0.5, p[2] - z - 0.5) < MOTION_R && p[1] - y < 3.5 && y - p[1] < 5.5)) h.set(i, t + MOTION_HOLD);
+      const on = (h.get(i) || -1e9) > t, m = w.meta[i];
+      if (on !== !!(m & ON)) out.push([i, on ? m | ON : m & ~ON]);
+      continue;
+    }
     if (b !== BID.timer && b !== BID.nightsensor) continue;
     const m = w.meta[i], half = TIMER_SEC[bits2(m)] * 500;
     const on = b === BID.timer ? Math.floor(t / half) % 2 === 1 : !!dark;

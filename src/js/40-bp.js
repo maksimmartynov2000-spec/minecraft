@@ -52,8 +52,8 @@ function bpMake(fn) {
     tree(x, y, z, kind, h, r) {
       const log = 'log_' + kind, lv = 'leaves_' + kind;
       for (let k = 0; k < h; k++) S.set(x, y + k, z, log);
-      const top = y + h, R = r || 2;
-      for (let yy = top - 2; yy <= top + (kind === 'spruce' ? 3 : 1); yy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+      const top = y + h, R = r || 2, Q = Math.ceil(R) + 1;
+      for (let yy = top - 2; yy <= top + (kind === 'spruce' ? 3 : 1); yy++) for (let dz = -Q; dz <= Q; dz++) for (let dx = -Q; dx <= Q; dx++) {
         const rr = kind === 'spruce' ? Math.max(0.6, R - (yy - top + 2) * 0.6) : R + 0.4 - Math.abs(yy - top + 0.5) * (kind === 'sakura' ? 0.7 : 0.55);
         if (Math.hypot(dx, dz) <= rr && !S.get(x + dx, yy, z + dz)) S.set(x + dx, yy, z + dz, lv);
       }
@@ -64,6 +64,34 @@ function bpMake(fn) {
       if (gate) S.set(gate[0], y, gate[1], gate[2], gate[3]);
     },
   };
+  // ---------- помощники версии 7 ----------
+  // поставить другую заготовку углом в (x, y, z), повернув rot раз (и отразив mir); skip — какие ячейки пропустить
+  S.put = (id, x, y, z, rot, mir, skip) => {
+    const d = bpGet(id), a = d.cells.concat(d.items);
+    for (const c of bpRotate(mir ? bpMirror(a) : a, rot || 0)) { if (skip && skip(c)) continue; const q = [x + c[0], y + c[1], z + c[2], c[3], c[4]]; if (c[5]) q.push(c[5]); m.set(q[0] + ',' + q[1] + ',' + q[2], q); }
+  };
+  S.clear = (x0, y0, z0, x1, y1, z1) => { for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) S.del(x, y, z); };
+  S.cyl = (cx, cz, r, y0, y1, key, inner) => { for (let y = y0; y <= y1; y++) S.disk(cx, cz, r, y, key, inner); };
+  // шар (или купол, если y0 ограничен): inner — пустота внутри
+  S.ball = (cx, cy, cz, r, key, inner, y0, ky) => {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r * (ky || 1)); y++) for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      const d = Math.hypot(x - cx, (y - cy) / (ky || 1), z - cz); if (d <= r && (!inner || d > inner) && (y0 === undefined || y >= y0)) S.set(x, y, z, key);
+    }
+  };
+  // отрезок кубиками
+  S.line = (a, b, key, meta) => { const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2])) || 1; for (let k = 0; k <= n; k++) S.set(Math.round(a[0] + (b[0] - a[0]) * k / n), Math.round(a[1] + (b[1] - a[1]) * k / n), Math.round(a[2] + (b[2] - a[2]) * k / n), key, meta); };
+  // двускатная крыша с коньком вдоль x (S.gable — вдоль z)
+  S.gablex = (x0, x1, z0, z1, y, mat, wall, over) => {
+    const o = over === undefined ? 1 : over;
+    for (let k = 0; k < 40; k++) {
+      const a = z0 - o + k, b = z1 + o - k, yy = y + k;
+      if (a > b) break;
+      for (let x = x0 - o; x <= x1 + o; x++) { if (a === b) S.sl(x, yy, a, mat); else { S.st(x, yy, a, mat, 5); S.st(x, yy, b, mat, 4); } }
+      if (wall) for (let z = Math.max(a + 1, z0); z <= Math.min(b - 1, z1); z++) { S.set(x0, yy, z, wall); S.set(x1, yy, z, wall); }
+    }
+  };
+  // зеркально слева направо вокруг столбца cx: f(x, side) — side −1 и 1
+  S.pair = (cx, dx, f) => { f(cx - dx, -1); f(cx + dx, 1); };
   fn(S);
   return normBp([...m.values()]);
 }
@@ -472,7 +500,7 @@ const BLUEPRINTS = [
 // разделы справочника
 const BP_SECS = [
   { id: 'home', name: 'Дома' }, { id: 'town', name: 'Город' }, { id: 'nature', name: 'Природа и море' }, { id: 'castle', name: 'Замки' },
-  { id: 'fairy', name: 'Сказка и Восток' }, { id: 'mech', name: 'Механизмы' }, { id: 'sets', name: 'Наборы' },
+  { id: 'marks', name: 'Чудеса света' }, { id: 'fairy', name: 'Сказка и Восток' }, { id: 'trans', name: 'Транспорт' }, { id: 'big', name: 'Кварталы' }, { id: 'mech', name: 'Механизмы' }, { id: 'sets', name: 'Наборы' },
 ];
 // «Мои» — заготовки, сохранённые самим игроком (43-tools.js); раздел виден, когда в нём что-то есть
 const BP_MINE = { id: 'mine', name: 'Мои' };
@@ -481,5 +509,21 @@ const BP_SEC_V2 = { house: 'home', cabin: 'home', twostory: 'home', bridge: 'tow
   tower: 'castle', pyramid: 'castle', castle: 'castle', temple: 'castle', fortwall: 'castle', bigtree: 'fairy', teahouse: 'fairy', autodoor: 'mech', lamps: 'mech' };
 for (const b of BLUEPRINTS) b.sec = BP_SEC_V2[b.id];
 const BP = {};
-function bpIndex() { for (const b of BLUEPRINTS) if (!BP[b.id]) { b.cells = bpMake(b.make); b.size = bpSize(b.cells); BP[b.id] = b; } }
+// Ячейки считаются при первом обращении (d.cells, d.size, d.items): построек много, а на экране — десяток.
+// items — жители, животные, паровозики: в заготовке они записаны как блоки-предметы, а встают, когда постройка готова.
+function bpLazy(b) {
+  const calc = () => { bpPut(b, bpMake(b.make)); return b; };
+  for (const k of ['cells', 'size', 'items']) Object.defineProperty(b, k, { configurable: true, enumerable: true, get: () => calc()[k] });
+  return b;
+}
+function bpPut(b, all) {
+  const s = bpSplit(all);
+  for (const [k, v] of [['cells', s[0]], ['items', s[1]], ['size', bpSize(s[0])]]) Object.defineProperty(b, k, { value: v, writable: true, configurable: true, enumerable: true });
+}
+// ячейки сетки и предметы — отдельно
+function bpSplit(all) {
+  const it = all.filter((c) => BL[c[3]].item);
+  return it.length ? [all.filter((c) => !BL[c[3]].item), it] : [all, it];
+}
+function bpIndex() { for (const b of BLUEPRINTS) if (!BP[b.id]) BP[b.id] = bpLazy(b); }
 bpIndex();

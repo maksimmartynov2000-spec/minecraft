@@ -53,6 +53,8 @@ function lightAt(w, x, y, z) {
 const opaqueAt = (w, x, y, z) => (inb(x, y, z) ? T_OPAQUE[w.id[idx(x, y, z)]] : 0);
 
 function cubeTile(b, meta, f) {
+  if (b.id === BID.colorlamp) return TILE['cl_' + (meta & FMASK) + (meta & ON ? '_on' : '_off')];
+  if (b.turnTop && f === 2 && (meta & FMASK) < 2) return TILE[b.tex.top + '_x']; // разметка — вдоль дороги
   const t = b.texOn && (meta & ON) ? b.texOn : b.tex;
   if (t.front && f === (meta & FMASK) && f !== 2 && f !== 3) return TILE[t.front];
   if (t.front && b.orient && !(meta & FMASK) && f === 4) return TILE[t.front]; // без направления — лицом к +z
@@ -268,7 +270,7 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       if (!same(1)) out.push(B([1, 13, 1, 15, 16, 15]));
       return out;
     }
-    case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: one('ladder') }];
+    case 'ladder': return [{ b: orientBox([0, 0, 0, 16, 1, 16], meta & FMASK), tile: tl }];
     case 'painting': {
       const a = meta & FMASK, pic = TILE[b.tex.side], e = b.full ? 0 : 1;
       return [{ b: orientBox([e, 0, e, 16 - e, 1, 16 - e], a), tile: (g) => (g === a ? pic : b.bare ? -1 : b.full ? pic : T.planks_dark), skip: a ^ 1 }];
@@ -369,7 +371,7 @@ function shapeBoxes2(w, x, y, z, id, meta) {
       const up = w ? railOf(w, x, y, z).up : -1;
       return [B(up < 0 ? [0, 0, 0, 16, 1, 16] : [0, 0, 0, 16, 9, 16])];
     }
-    default: return b.model ? modelBoxes(b, f, on) : [];
+    default: return b.model ? modelBoxes(b, f, on) : shapeBoxes7(w, x, y, z, id, meta, f, on, up, tl, B);
   }
 }
 const SIGN_WALL = [1, 0, 4, 15, 1.5, 12], SIGN_FLOOR = [0.5, 6, 7, 15.5, 15, 9];
@@ -451,6 +453,9 @@ function collShape(w, x, y, z, id, meta) {
   const b = BL[id];
   // забор, ограда и калитка выше прыжка (24/16), панель — в блок
   if (b.shape === 'gate') return meta & ON ? [] : [rotBox([0, 0, 6, 16, 24, 10], hface(meta))];
+  if (b.shape === 'bridge') return [rotBox(meta & UP ? [0, 0, 16 - BR_T, 16, 16, 16] : [0, 16 - BR_T, 0, 16, 16, 16], hface(meta))];
+  if (b.shape === 'cable') return [[5, 0, 5, 11, 16, 11]];
+  if (b.shape === 'escalator') return escSteps(hface(meta));
   if (b.shape === 'fence' || b.shape === 'wall' || b.shape === 'pane') return shapeBoxes(w, x, y, z, id, meta).map((s) => [s.b[0], 0, s.b[2], s.b[3], b.shape === 'pane' ? 16 : 24, s.b[5]]);
   return shapeBoxes(w, x, y, z, id, meta).filter((s) => s.b).map((s) => s.b);
 }
@@ -497,6 +502,8 @@ function blockMesh(out, outB, w, x, y, z, id, meta) {
 // предмет из коробочек (и маленьких «крестов»: цветок в горшке, цепь). cw — сосед для отсечения граней (null — призрак)
 function shapeMesh(out, w, x, y, z, id, meta, l, cw) {
   if (cw && BL[id].shape === 'rail') { railMesh(out, w, x, y, z, id, l); return; }
+  if (BL[id].group === 'art') { artMesh(out, w, x, y, z, id, meta, l, cw); return; }
+  if (cw && BL[id].shape === 'escalator') { for (const s of escPanels(w, x, y, z, id, meta)) boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv, cw); return; } // ступени едут — их рисует 52b-life7.js
   for (const s of shapeBoxes(w, x, y, z, id, meta)) {
     if (s.cross) crossMesh(out, x, y, z, s.tile(0), l, s.cross);
     else boxMesh(out, x, y, z, s.b, s.tile, l, s.skip, s.uv, cw);

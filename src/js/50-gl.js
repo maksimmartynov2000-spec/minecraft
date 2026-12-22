@@ -282,7 +282,7 @@ function ghostMesh() {
   const mc = bymat ? MAT_COLS.map(() => ({ cur: new MeshBuf(), dim: new MeshBuf() })) : null;
   for (const [i, [id, meta, isCur, col]] of G.ghost) {
     const [x, y, z] = cellXYZ(i);
-    let out = !isCur ? dim : replaceable(G.w.id[i]) ? cur : wrong;
+    let out = !isCur ? dim : replaceable(G.w.id[i]) || bpSoilAt(x, y, z) ? cur : wrong;
     if (mc && out !== wrong) out = mc[col || 0][out === cur ? 'cur' : 'dim'];
     ghostCell(out, x, y, z, id, meta, 0xF0, out === wrong ? 0.4 : 0.15);
     if (outline && out === cur) edges.push(selData([x, y, z, x + 1, y + 1, z + 1], 0.035));

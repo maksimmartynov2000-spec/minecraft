@@ -82,6 +82,9 @@ function restMeta(id, m) {
   const b = BL[id];
   if (id === BID.door || id === BID.trapdoor || id === BID.sgate) return m & ~(ON | PW);
   if (id === BID.wire || id === BID.lamp || id === BID.button || id === BID.plate || id === BID.rail_station || id === BID.nightsensor || id === BID.timer || id === BID.logic) return m & ~ON;
+  if (id === BID.motion || id === BID.doorbell || id === BID.codelock || id === BID.radio_tx || id === BID.radio_rx) return m & ~ON;
+  if (id === BID.piston) return m & FMASK;
+  if (id === BID.bridge) return m & ~PW;
   if (b.sw || id === BID.firework || id === BID.lift) return m & ~PW;
   return m;
 }
@@ -89,7 +92,7 @@ function restMeta(id, m) {
 function areaCopy(q) {
   const w = G.w, out = [];
   for (const [x, y, z] of areaCells(q, 'fill')) {
-    const id = getId(w, x, y, z); if (!id || BL[id].unbreak) continue;
+    const id = getId(w, x, y, z); if (!id || BL[id].unbreak || id === BID.piston_head) continue;
     const text = BL[id].text ? w.signs.get(idx(x, y, z)) : '';
     out.push([x, y, z, id, restMeta(id, getMeta(w, x, y, z)), text]);
   }
@@ -133,14 +136,14 @@ function mineLoad() {
   const list = store.get('mybp', []);
   MINE = Array.isArray(list) ? list.filter((r) => r && typeof r.id === 'string' && /^my_/.test(r.id)) : [];
   for (const k of Object.keys(BP)) if (/^my_/.test(k)) delete BP[k];
-  for (const r of MINE) { const cells = mineUnpack(r); if (cells) BP[r.id] = { id: r.id, sec: 'mine', name: String(r.name || 'Моя постройка'), note: 'Ваша постройка', mine: true, cells, size: bpSize(cells) }; }
+  for (const r of MINE) { const cells = mineUnpack(r); if (cells) BP[r.id] = { id: r.id, sec: 'mine', name: String(r.name || 'Моя постройка'), note: 'Ваша постройка', mine: true, sink: r.s ? 1 : 0, cells, size: bpSize(cells) }; }
   MINE = MINE.filter((r) => BP[r.id]);
 }
-function mineAdd(name, cells) {
+function mineAdd(name, cells, sink) {
   if (cells.length > MINE_MAX) return { why: 'Слишком большая постройка для справочника: больше ' + MINE_MAX.toLocaleString('ru') + ' блоков' };
   if (MINE.length >= MINE_N) return { why: 'В «Моих» уже ' + MINE_N + ' построек — удалите лишнюю' };
   const id = 'my_' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
-  const list = MINE.concat([{ id, name, ...minePack(cells) }]);
+  const list = MINE.concat([{ id, name, ...minePack(cells), ...(sink ? { s: 1 } : {}) }]);
   if (!store.set('mybp', list)) return { why: 'На устройстве не хватило места — удалите лишнюю постройку из «Моих»' };
   mineLoad();
   return { id };

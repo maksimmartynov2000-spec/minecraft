@@ -18,6 +18,11 @@ const G = {
   kind: { timer: 0, logic: 0 }, // какой таймер и какую логику ставить (последние выбранные)
 };
 const UNDO_MAX = 300;
+const ART_ANY = BL.some((b) => b.group === 'art');
+// последние выбранные вид и цвет: канал радио, цвет лампы, ход эскалатора
+const KEEP7 = {};
+const keepOf = (b) => KEEP7[b.key] || 0;
+const tipOnce = (k) => { if (G.onUse) G.onUse('tip7', k); };
 const chunkOf = (x, y, z) => Math.floor(x / CS) + NCX * (Math.floor(z / CS) + NCZ * Math.floor(y / CS));
 function markBox(x0, y0, z0, x1, y1, z1) {
   const cx0 = Math.max(0, Math.floor((x0 - 1) / CS)), cx1 = Math.min(NCX - 1, Math.floor((x1 + 1) / CS));
@@ -32,7 +37,7 @@ function settle(cells) {
   const groups = [];
   for (const i of cells) {
     const [x, y, z] = cellXYZ(i);
-    markBox(x, y, z, x, y, z);
+    markBox(x, y, z, x, y, z); if (ART_ANY) groupDirty(G.w, x, y, z);
     const b = { x0: x - 15, x1: x + 15, z0: z - 15, z1: z + 15 };
     let g = groups.find((q) => !(b.x1 < q.x0 || b.x0 > q.x1 || b.z1 < q.z0 || b.z0 > q.z1));
     if (g) { g.x0 = Math.min(g.x0, b.x0); g.x1 = Math.max(g.x1, b.x1); g.z0 = Math.min(g.z0, b.z0); g.z1 = Math.max(g.z1, b.z1); } else groups.push(b);
@@ -55,9 +60,11 @@ function powerAndSettle(cells) {
 // ток пришёл: нота звучит, фейерверк взлетает, лифт едет
 function flushEv() {
   const list = G.ev; G.ev = [];
-  for (const [i, id] of list) {
+  for (const [i, id, p] of list) {
     if (G.w.id[i] !== id) continue;
     const [x, y, z] = cellXYZ(i);
+    if (id === BID.piston) { if (pistonGo(G.w, x, y, z, p) && G.onFx) G.onFx('piston', x, y, z, p); continue; }
+    if (id === BID.bridge) { if (bridgePower(G.w, x, y, z) && G.onFx) G.onFx('bridge', x, y, z); continue; }
     if (id === BID.lift) { if (liftGo(G.w, x, y, z) && G.onFx) G.onFx('lift', x, y, z); } else if (G.onFx) G.onFx(id === BID.note ? 'note' : id === BID.musicbox ? 'music' : 'firework', x, y, z, G.w.meta[i]);
   }
 }
@@ -84,6 +91,7 @@ function editCells(changes, opt) {
       const X = x + d[0], Y = y + d[1], Z = z + d[2];
       if (!inb(X, Y, Z) || !getId(w, X, Y, Z)) continue;
       if (!canStay(w, X, Y, Z)) { setRec(X, Y, Z, 0, 0); q.push(idx(X, Y, Z)); }
+      else if (getId(w, X, Y, Z) === BID.piston && pistonOrphan(w, X, Y, Z)) setRec(X, Y, Z, BID.piston, getMeta(w, X, Y, Z) & ~ON);
     }
   }
   if (!rec.length) return null;
@@ -97,6 +105,7 @@ function editCells(changes, opt) {
 }
 function applyRec(rec, back) {
   const w = G.w, cells = [];
+  if (rec.ents) { for (const e of rec.ents) entPut(w, e, back !== rec.add); if (G.onEdit) G.onEdit(null); return; } // жители новой постройки
   if (rec.ent) { // вагонетка или животное: появилось или убрали
     entPut(w, rec.ent, back !== rec.add);
     if (G.onEdit) G.onEdit(null);
@@ -108,6 +117,7 @@ function applyRec(rec, back) {
     if (back) rawSet(w, x, y, z, oid, om); else rawSet(w, x, y, z, nid, nm);
     if (text) w.signs.set(i, text); else w.signs.delete(i);
     cells.push(i);
+    for (const d of [[0, 0, 0], ...DIRS]) { const X = x + d[0], Y = y + d[1], Z = z + d[2]; if (inb(X, Y, Z) && pistonOrphan(w, X, Y, Z)) { const h = getId(w, X, Y, Z) === BID.piston_head; rawSet(w, X, Y, Z, h ? 0 : BID.piston, h ? 0 : getMeta(w, X, Y, Z) & ~ON); cells.push(idx(X, Y, Z)); } }
   }
   settle(powerAndSettle(cells));
   G.ev.length = 0; // отмена — без салютов и нот
@@ -137,9 +147,9 @@ function setMeta(cells, quiet) {
   flushEv();
   if (G.onEdit && !quiet) G.onEdit(null);
 }
-// таймеры и датчики ночи — раз в кадр
-function tickAuto(t) {
-  const ch = G.w ? autoSources(G.w, t, G.dark) : [];
+// таймеры и датчики — раз в кадр
+function tickAuto(t, who) {
+  const ch = G.w ? autoSources(G.w, t, G.dark, who) : [];
   if (ch.length) setMeta(ch, true);
   return ch.length > 0;
 }
@@ -176,7 +186,7 @@ function planPlace(hit, id, cam, player, rot) {
     // в ячейке уже есть такой полублок — достроить вторую половину
     return finish([[x, y, z, b.baseId, 0]], [x, y, z]);
   }
-  if (!replaceable(cur)) return { why: 'Здесь уже стоит блок' };
+  if (!replaceable(cur) && !(hit.ghost && bpSoilAt(x, y, z))) return { why: 'Здесь уже стоит блок' };
   let meta = 0;
   const below = getId(w, x, y - 1, z), belowM = getMeta(w, x, y - 1, z);
   if (b.vert) {
@@ -188,13 +198,23 @@ function planPlace(hit, id, cam, player, rot) {
   if (hit.ghost && (b.sw || id === BID.lever)) meta |= hit.meta & ON;
   if (id === BID.timer || id === BID.logic) meta = setBits2(meta, hit.ghost ? bits2(hit.meta) : G.kind[b.key]);
   if (id === BID.note && hit.ghost) meta = hit.meta & (FMASK | UP);
+  const kp = b.keep ? (hit.ghost ? hit.meta & b.keep : keepOf(b) & b.keep) : 0; // канал, цвет, ход — как в заготовке или как в прошлый раз
+  if (b.keep) meta |= kp;
+  if (id === BID.piston) meta = hit.ghost ? hit.meta & FMASK : pistonFace(x, z, cam, rot || 0, hit.face);
+  if (id === BID.bridge && !hit.ghost) { // продолжаем уже начатый мост
+    for (const g of HF) { const X = x + DIRS[g][0], Z = z + DIRS[g][2]; if (getId(w, X, y, Z) === id && !(getMeta(w, X, y, Z) & UP)) { meta = getMeta(w, X, y, Z) & FMASK; break; } }
+  }
+  if (!hit.ghost && (b.shape === 'art' || b.shape === 'photo' || b.shape === 'csofa' || b.shape === 'kit')) tipOnce(b.shape);
+  if (b.ride) { const why = rideFits(w, x, y, z, id, meta & FMASK); if (why) return { why }; }
+  else { const r = rideNear(w, x, y, z); if (r) return { why: 'Здесь ' + (r === BID.swingboat ? 'качаются' : 'крутится') + ' ' + BL[r].name.toLowerCase() }; }
+  if (id === BID.cable) for (let k = 1; k <= 4; k++) if (!replaceable(getId(w, x, y + k, z)) || !inb(x, y + k, z)) return { why: 'Станции нужно пять свободных клеток в высоту' };
   if (b.attach === 'any' || b.attach === 'wall' || b.attach === 'side') {
     const f = hit.ghost ? hit.meta & FMASK : hit.face;
     if (b.attach === 'wall' && f === 3) return { why: b.name + ': на потолок не вешается' };
     if (b.attach === 'side' && (f === 2 || f === 3)) return { why: b.name + ' вешается на стену' };
     const d = DIRS[f], X = x - d[0], Y = y - d[1], Z = z - d[2];
     if (!heldBy(f, getId(w, X, Y, Z), getMeta(w, X, Y, Z))) return { why: f === 2 ? b.name + ' ставится на ровную опору' : b.name + ' крепится к целому блоку' };
-    meta = f | (id === BID.lever ? meta & ON : 0);
+    meta = f | (id === BID.lever ? meta & ON : 0) | kp;
     if (b.shape === 'sign' && f === 2) meta = 2 | (hit.ghost ? hit.meta & (UP | PW) : signBits(toward(x, z)));
   } else if (b.attach === 'hang' || b.attach === 'ceil') {
     const above = getId(w, x, y + 1, z), aboveM = getMeta(w, x, y + 1, z);
@@ -203,7 +223,8 @@ function planPlace(hit, id, cam, player, rot) {
     else if (f !== 2 && f !== 3) f = ceilOK(above, aboveM) ? 3 : 2;
     if (f === 3 && !ceilOK(above, aboveM)) return { why: b.name + (b.attach === 'ceil' ? ' вешается к потолку' : ' вешается к потолку или ставится на пол') };
     if (f === 2 && !topOK(below, belowM)) return { why: b.name + ' ставится на пол или вешается к потолку' };
-    meta = f | (meta & ON);
+    meta = b.orient ? toward(x, z) : f | (meta & ON);
+    if (b.orient && hit.ghost) meta = hit.meta & FMASK;
   } else if (b.attach === 'floor') {
     if (b.shape === 'cross' || b.on) {
       if (!plantOK(b, below, belowM)) return { why: b.on && b.on[0] === 'water' ? b.name + ' плавает на воде' : b.on === 'any' ? b.name + ' ставится на ровную опору' : b.on ? b.name + ': нужна опора — ' + onNames(b) : 'Растения сажают на траву или землю' };
@@ -243,6 +264,8 @@ function blocksPlayer(p, ch) {
 function planBreak(hit) {
   if (BL[hit.id].unbreak) return { why: 'Это основание мира — его не сломать' };
   const ch = [[hit.x, hit.y, hit.z, 0, 0]];
+  if (hit.id === BID.piston && hit.meta & ON) { const d = DIRS[PIS_F(hit.meta)]; if (getId(G.w, hit.x + d[0], hit.y + d[1], hit.z + d[2]) === BID.piston_head) ch.push([hit.x + d[0], hit.y + d[1], hit.z + d[2], 0, 0]); }
+  if (hit.id === BID.piston_head) { const d = DIRS[PIS_F(hit.meta)]; if (getId(G.w, hit.x - d[0], hit.y - d[1], hit.z - d[2]) === BID.piston) ch.push([hit.x - d[0], hit.y - d[1], hit.z - d[2], 0, 0]); }
   if (hit.id === BID.door) { const dy = hit.meta & UP ? -1 : 1; ch.push([hit.x, hit.y + dy, hit.z, 0, 0]); }
   if (BL[hit.id].attach === 'bed') { const d = bedHead(hit.meta), s = hit.meta & UP ? -1 : 1; ch.push([hit.x + d[0] * s, hit.y, hit.z + d[2] * s, 0, 0]); }
   return { changes: ch };
@@ -263,6 +286,14 @@ function useBlock(hit) {
     setMeta([[i, nm], [j, (w.meta[j] & ~ON) | (nm & ON)]]);
     return nm & ON ? 'door_open' : 'door_close';
   }
+  if (id === BID.motion) { (w.seen || (w.seen = new Map())).set(i, now() + 3000); return 'button'; }
+  if (id === BID.doorbell) { pressFor(i, 1200); if (G.onFx) G.onFx('bell', hit.x, hit.y, hit.z); return 'none'; }
+  if (id === BID.piston) { if (m & PW) { open('pwheld'); return 'button'; } const r = pistonGo(w, hit.x, hit.y, hit.z, !(m & ON)); if (r) return 'piston'; open('pistonno'); return 'button'; }
+  if (id === BID.bridge) { const r = bridgeGo(w, hit.x, hit.y, hit.z, !(m & UP)); if (r) return 'bridge'; if (bridgeWhy) open('bridgeno'); return 'button'; }
+  if (id === BID.escalator) { const k = (var2(m) + 1) % 3; setMeta(escFlight(w, hit.x, hit.y, hit.z).map((j) => [j, setVar2(w.meta[j], k)])); open('escalator'); return 'switch'; }
+  if (USE7.has(id)) { open(b.key); return 'none'; }
+  if (b.ride) { open('ride'); return 'none'; }
+  if (id === BID.colorlamp) { setMeta([[i, m ^ ON]]); open('colorlamp'); return 'switch'; }
   if (id === BID.trapdoor) { setMeta([[i, m ^ ON]]); return m & ON ? 'door_close' : 'door_open'; }
   if (id === BID.sgate) { setMeta(sgateGroup(w, i).map((j) => [j, m & ON ? w.meta[j] & ~ON : w.meta[j] | ON])); return 'gate'; }
   if (isGate(id)) { setMetaPlain(i, m ^ ON); return m & ON ? 'door_close' : 'door_open'; }
@@ -286,7 +317,9 @@ function setMetaPlain(i, m) {
 }
 // Что срабатывает от касания. У плиты, шкафа, камина — только передняя грань (на остальные можно ставить блоки),
 // у нотного блока — верх. Стул и кровать — только в прогулке (walk): в макете они не мешают строить.
-const USABLE = new Set(['lever', 'button', 'plate', 'door', 'trapdoor', 'sgate', 'lift', 'firework', 'timer', 'logic', 'sign', 'piano', 'musicbox'].map((k) => BID[k]));
+const USABLE = new Set(['lever', 'button', 'plate', 'door', 'trapdoor', 'sgate', 'lift', 'firework', 'timer', 'logic', 'sign', 'piano', 'musicbox',
+  'motion', 'doorbell', 'piston', 'bridge', 'escalator', 'radio_tx', 'radio_rx', 'codelock', 'colorlamp', 'clockboard', 'cable', 'photoframe'].map((k) => BID[k]));
+const USE7 = new Set(['radio_tx', 'radio_rx', 'codelock', 'clockboard', 'cable', 'photoframe'].map((k) => BID[k])); // открывают своё окно или панель
 function usable(id, hit, walk) {
   const b = BL[id];
   if (USABLE.has(id) || isGate(id)) return true;
@@ -312,7 +345,9 @@ function setSign(x, y, z, text) {
   const i = idx(x, y, z), id = G.w.id[i], n = BL[id].text; if (!n) return null;
   return editCells([[x, y, z, id, G.w.meta[i], String(text || '').slice(0, n)]]);
 }
-// кнопка и плита: нажать и отпустить через ms
+const T_PRESS = new Uint8Array(NBLOCKS); // нажимаются и сами отпускаются
+for (const k of ['button', 'plate', 'doorbell', 'codelock']) T_PRESS[BID[k]] = 1;
+// кнопка, плита, звонок, замок: нажать и отпустить через ms
 function pressFor(i, ms, t) {
   const w = G.w;
   G.timers.set(i, (t === undefined ? now() : t) + ms);
@@ -324,7 +359,7 @@ function tickTimers(t) {
   for (const [i, until] of G.timers) {
     if (t < until) continue;
     G.timers.delete(i);
-    if ((w.id[i] === BID.button || w.id[i] === BID.plate) && w.meta[i] & ON) rel.push([i, w.meta[i] & ~ON]);
+    if (T_PRESS[w.id[i]] && w.meta[i] & ON) rel.push([i, w.meta[i] & ~ON]);
   }
   if (rel.length) { setMeta(rel); return true; }
   return false;
@@ -336,8 +371,8 @@ function tickTimers(t) {
 //         mir — отражена слева направо,
 //         sub — замена материалов {номер в заготовке: свой блок}, alt — чем эта ячейка уже бывала (построенное прежним материалом — готово)}
 function bpStart(id) {
-  const def = BP[id];
-  G.bp = { id, rot: 0, mir: false, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
+  const def = bpGet(id);
+  G.bp = { id, items: def.items, rot: 0, mir: false, o: null, cells: def.cells, size: def.size, layer: 0, all: false, placed: false, built: false, sub: {}, alt: {} };
   bpRefresh();
 }
 // ---------- свои материалы ----------
@@ -403,7 +438,8 @@ function bpSetRot(n, mir) {
   const b = G.bp; if (!b) return;
   b.rot = ((n % 4) + 4) % 4;
   if (mir !== undefined) b.mir = !!mir;
-  b.cells = bpRotate(b.mir ? bpMirror(BP[b.id].cells) : BP[b.id].cells, b.rot);
+  const def = bpGet(b.id), all = def.items && def.items.length ? def.cells.concat(def.items) : def.cells;
+  [b.cells, b.items] = bpSplit(bpRotate(b.mir ? bpMirror(all) : all, b.rot));
   b.size = bpSize(b.cells);
   if (b.o) b.o = [clamp(b.o[0], 0, Math.max(0, W - b.size[0])), b.o[1], clamp(b.o[2], 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
@@ -411,7 +447,7 @@ function bpSetRot(n, mir) {
 // поставить угол так, чтобы заготовка стояла серединой на ячейке над (x, y, z)
 function bpAt(x, y, z) {
   const b = G.bp; if (!b) return;
-  b.o = [clamp(x - Math.floor(b.size[0] / 2), 0, Math.max(0, W - b.size[0])), clamp(y + 1, 1, Math.max(1, H - b.size[1])), clamp(z - Math.floor(b.size[2] / 2), 0, Math.max(0, D - b.size[2]))];
+  b.o = [clamp(x - Math.floor(b.size[0] / 2), 0, Math.max(0, W - b.size[0])), clamp(y + 1 - (bpGet(b.id).sink || 0), 1, Math.max(1, H - b.size[1])), clamp(z - Math.floor(b.size[2] / 2), 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
 }
 // сдвинуть на клетку (стрелки): пока не построен ни один блок по подсказке
@@ -501,9 +537,10 @@ function raycastGhost(o, d, maxT, hitT) {
   for (const [i, g] of G.ghost) {
     if (!g[2]) continue;
     const [x, y, z] = cellXYZ(i);
-    if (!replaceable(G.w.id[i])) continue;
+    const soil = !replaceable(G.w.id[i]);
+    if (soil && !bpSoilAt(x, y, z)) continue;
     const h = rayBox(o, d, [x, y, z, x + 1, y + 1, z + 1]);
-    if (h && h[0] <= maxT && (hitT === undefined || h[0] < hitT) && (!best || h[0] < best.t)) best = { ghost: true, x, y, z, id: g[0], meta: g[1], text: g[4], t: h[0], face: h[1] };
+    if (h && h[0] <= maxT && (hitT === undefined || h[0] < hitT + (soil ? 0.01 : 0)) && (!best || h[0] < best.t)) best = { ghost: true, x, y, z, id: g[0], meta: g[1], text: g[4], t: h[0], face: h[1] };
   }
   return best;
 }
@@ -525,6 +562,7 @@ function bpBuild(layer) {
       if (q.attach === undefined && !q.on) first.push([x, y, z, id, c[4]]);
       else if (!replaceable(getId(w, x, y, z))) first.push([x, y, z, 0, 0]);
     }
+    if (!bpGet(b.id).clip) for (const q of bpWild()) if (q[1] <= b.o[1] + L) first.push(q); // земля и деревья внутри постройки
     step(first);
     for (let pass = 0; pass < 12; pass++) {
       const ch = [], taken = new Set();

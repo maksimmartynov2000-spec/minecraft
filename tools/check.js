@@ -100,6 +100,8 @@ const SIZES = [
     await page.waitForFunction(() => __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 20000 });
     await page.waitForTimeout(300);
   };
+  // справочник: карточка → окно постройки → «Построить»
+  const pickBp = async (page, id) => { await page.click(`#sheet .bpc[data-id="${id}"]`); await page.waitForTimeout(250); await page.click('#sheet [data-act="bp"]'); };
   // экранная точка середины верхней грани ячейки (по последнему кадру)
   const proj = (page, x, y, z) => page.evaluate(([x, y, z]) => {
     const m = __app.R.mvp, cv = __app.R.cv;
@@ -416,7 +418,7 @@ const SIZES = [
     await newWorld(page, 'flat');
     await page.click('[data-act="book"]');
     await page.waitForTimeout(300);
-    await page.click('#sheet [data-act="bp"][data-id="house"]');
+    await pickBp(page, 'house');
     await page.waitForTimeout(200);
     await page.click('[data-act="view"][data-v="walk"]');
     await page.waitForTimeout(500);
@@ -441,7 +443,7 @@ const SIZES = [
     await page.waitForTimeout(300);
     await page.click('[data-act="book"]');
     await page.waitForTimeout(300);
-    await page.click(`#sheet [data-act="bp"][data-id="${bp}"]`);
+    await pickBp(page, bp);
     await page.waitForTimeout(300);
     ok(await page.isVisible('#bppanel'), `${bp}: появилась подсказка-призрак и панель`);
     const [gx, gy] = await proj(page, 47.5, 20, 47.5);
@@ -583,13 +585,15 @@ const SIZES = [
     await page.fill('#bpQ', 'мост');
     await page.waitForTimeout(100);
     const found = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).map((b) => b.dataset.id));
-    ok(found.includes('bridge') && found.includes('moonbridge') && found.length < 8, 'поиск «мост» находит мосты (' + found.join(', ') + ')');
+    ok(found.includes('bridge') && found.includes('moonbridge') && found.length < 25, 'поиск «мост» находит мосты (' + found.length + ')');
+    const top = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).sort((a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return p.top - q.top || p.left - q.left; }).map((b) => /мост/i.test(BP[b.dataset.id].name)));
+    ok(top[0] && top.lastIndexOf(true) < top.indexOf(false), 'мосты по названию — первыми (' + top.map((x) => +x).join('') + ')');
     await page.fill('#bpQ', 'ёлка-нет-такого');
     ok(await page.isVisible('#sheet .pnone'), 'ничего не нашлось — так и пишет');
     await page.fill('#bpQ', '');
     await page.click('#sheet [data-act="ghost"][data-v="outline"]');
     ok(await page.evaluate(() => __app.R.ghostStyle === 'outline' && localStorage.getItem('sht:ghost') === '"outline"' && document.querySelectorAll('#sheet [data-act="ghost"]').length === 2), 'подсветка (по материалам или контур) выбирается в справочнике и запоминается');
-    await page.click('#sheet [data-act="bp"][data-id="cottage"]');
+    await pickBp(page, 'cottage');
     await page.waitForTimeout(300);
     const [gx, gy] = await proj(page, 47.5, 20, 47.5);
     await page.touchscreen.tap(gx, gy);
@@ -638,7 +642,7 @@ const SIZES = [
     await newWorld(page, 'flat');
     await page.click('[data-act="book"]');
     await page.waitForTimeout(300);
-    await page.click('#sheet [data-act="bp"][data-id="pagoda"]');
+    await pickBp(page, 'pagoda');
     await page.waitForTimeout(300);
     const [gx, gy] = await proj(page, 47.5, 20, 47.5);
     await page.touchscreen.tap(gx, gy);
@@ -859,7 +863,7 @@ const SIZES = [
     await page.waitForTimeout(300);
     await page.click('[data-act="book"]');
     await page.waitForTimeout(300);
-    await page.click('#sheet [data-act="bp"][data-id="cottage"]');
+    await pickBp(page, 'cottage');
     await page.waitForTimeout(300);
     const o0 = await page.evaluate(() => __app.G.bp.o.slice());
     const mv = await page.evaluate(() => {
@@ -1045,7 +1049,7 @@ const SIZES = [
     // в другом мире, после перезапуска
     await page.click('[data-act="home"]'); await page.waitForTimeout(400); await page.reload(); await page.waitForTimeout(300); await newWorld(page, 'flat'); await cam5(page, [48, Y, 52], 34, 0.9, 0);
     await page.click('[data-act="book"]'); await page.waitForTimeout(250); await page.click('#sheet [data-act="bsec"][data-s="mine"]'); await page.waitForTimeout(100); await shot(page, 'v5-mine-' + name);
-    await page.click('#sheet .bpc:has-text("Мой пол")'); await page.waitForTimeout(250); await page.click('[data-act="bpgo"]'); await page.waitForTimeout(150); await page.click('[data-act="bpfl"]'); await page.waitForTimeout(100);
+    await page.click('#sheet .bpc:has-text("Мой пол")'); await page.waitForTimeout(250); await page.click('#sheet [data-act="bp"]'); await page.waitForTimeout(250); await page.click('[data-act="bpgo"]'); await page.waitForTimeout(150); await page.click('[data-act="bpfl"]'); await page.waitForTimeout(100);
     ok(!(await clash(page)), `${name}: «Достроить сразу» помещается ${await clash(page)}`); await page.click('[data-act="bpfill"][data-d="all"]'); await page.waitForTimeout(200);
     ok(await count(page, 'bricks') === 12, `${name}: своя заготовка построена в другом мире одной кнопкой`);
     await page.click('[data-act="book"]'); await page.waitForTimeout(200); await page.click('#sheet [data-act="minemenu"]'); await page.waitForTimeout(150); await page.click('#sheet [data-act="minedel"]'); await page.click('#sheet [data-act="minedel"]'); await page.waitForTimeout(200);
@@ -1115,7 +1119,7 @@ const SIZES = [
     await page.click('[data-act="palette"]'); await page.waitForTimeout(300);
     const seen = () => page.evaluate(() => [...document.querySelectorAll('#sheet .pb')].filter((b) => b.offsetParent).map((b) => b.dataset.f || +b.dataset.id));
     let v = await seen(); ok(v.filter((x) => typeof x === 'string').join() === 'wool,concrete,carpet' && !v.includes(await page.evaluate(() => __app.BID.wool_red)), '48 цветов свёрнуты в три плитки');
-    await page.fill('#palQ', 'красный ковёр'); await page.waitForTimeout(120); v = await seen(); ok(v.length === 1 && v[0] === await page.evaluate(() => __app.BID.carpet_red), 'поиск находит отдельный цвет'); await page.fill('#palQ', '');
+    await page.fill('#palQ', 'красный ковёр'); await page.waitForTimeout(120); v = await seen(); ok(v.length === 2 && v.join() === await page.evaluate(() => [__app.BID.carpet_red, __app.BID.rug_red].join()), 'поиск находит отдельный цвет (' + v.join() + ')'); await page.fill('#palQ', '');
     await page.waitForTimeout(300); ok(await page.evaluate(() => { const b = document.getElementById('sheet').getBoundingClientRect(); const l = [...document.querySelectorAll('#sheet .pb img')].filter((i) => { const r = i.getBoundingClientRect(); return r.height && r.top < b.bottom && r.bottom > b.top; }); return l.length > 15 && l.every((i) => i.src.length > 200 && i.naturalWidth); }), 'у каждой плитки на экране есть картинка');
     await page.click('#sheet [data-act="favedit"]'); const id = await page.evaluate(() => __app.BID.bricks); await page.click(`#sheet .pb[data-id="${id}"] >> visible=true`); await shot(page, 'v5-fav'); await page.click('#sheet [data-act="close"]');
     await page.reload(); await page.waitForTimeout(300); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
@@ -1183,6 +1187,79 @@ const SIZES = [
     await page.waitForTimeout(1900); await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
     ok(await page.evaluate(() => { const l = __app.G.w.ents, c = l.find((e) => e.k === 'cart'); return l.length === 5 && __app.trainCars(c).length === 3 && [...__app.G.w.signs.values()].some((t) => t.startsWith('Наша песня|')) && l.some((e) => e.k === 'woman' && e.bed); }), `${name}: поезд, лодка, жительница и мелодия на месте после перезагрузки`);
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+
+  // ---------- версия 7 ----------
+  const fits = (page) => page.evaluate(() => { // всё в окне помещается по ширине, кнопки не мельче 44 px
+    const s = document.getElementById('sheet').getBoundingClientRect(), bad = [];
+    for (const b of document.querySelectorAll('#sheet button, #sheet input')) { const r = b.getBoundingClientRect(); if (!r.width || b.closest('.opts.bsec, .bkf, .v3d')) continue; if (r.left < s.left - 0.5 || r.right > s.right + 0.5) bad.push((b.dataset.act || b.id) + ' сбоку'); if (r.height < 40) bad.push((b.dataset.act || b.id) + ' ' + Math.round(r.height) + 'px'); }
+    if (document.documentElement.scrollWidth > innerWidth) bad.push('прокрутка вбок'); return [...new Set(bad)].slice(0, 5).join(', ');
+  });
+  const setup7 = (page, list) => page.evaluate(([list, Y]) => { __app.editCells(list.map(([x, y, z, k, m, t]) => { const c = [x, Y + y, z, __app.BID[k], m || 0]; if (t) c.push(t); return c; })); }, [list, 20]);
+
+  if (part('Справочник версии 7', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0], SIZES[3]] : [SIZES[0], SIZES[1], SIZES[2], SIZES[3], SIZES[5]])) {
+    const { ctx, page } = await open(w, h, name === 'ipadpro11' ? { colorScheme: 'dark' } : {}); await newWorld(page, 'flat', 'Стройка');
+    const vis = () => page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).map((b) => b.dataset.id));
+    const t0 = Date.now(); await page.click('[data-act="book"]'); await page.waitForSelector('#sheet .bpc'); const ms = Date.now() - t0; ok(ms < 2500, `${name}: справочник открылся за ${ms} мс`); await page.waitForTimeout(500);
+    const all = await vis(); ok(all.length >= 240, `${name}: в справочнике ${all.length} построек`); ok(!(await fits(page)), `${name}: справочник помещается ${await fits(page)}`); await shot(page, 'v7-book-' + name);
+    await page.click('#sheet [data-act="bsize"][data-s="s"]'); const small = await vis(); await page.click('#sheet [data-act="bsize"][data-s="xl"]'); const xl = await vis(); ok(small.length > 10 && xl.length > 20 && small.every((q) => !xl.includes(q)), `${name}: фильтр размера (${small.length} маленьких, ${xl.length} гигантов)`); await page.click('#sheet [data-act="bsize"][data-s=""]');
+    await page.click('#sheet [data-act="bcoll"][data-s="winter"]'); const win = await vis(), low = await page.evaluate(() => { const s = document.getElementById('sheet'), y = s.scrollTop, r = [...document.querySelectorAll('#sheet .bpc')].find((b) => !b.hidden).getBoundingClientRect(); return [y, Math.round(s.getBoundingClientRect().bottom - r.top)]; }); ok(low[0] === 0 && low[1] > 90, `${name}: постройки видны сразу, без прокрутки (${low[1]} px)`); await page.evaluate(() => { document.getElementById('sheet').scrollTop = 220; });  ok(win.length === 11 && win.includes('q_winter'), `${name}: подборка «Зима» (${win.length})`); await page.waitForTimeout(700);
+    ok(await page.evaluate(() => { const s = document.getElementById('sheet').getBoundingClientRect(), l = [...document.querySelectorAll('#sheet .bpc img')].filter((i) => { const r = i.getBoundingClientRect(); return r.height && r.top < s.bottom && r.bottom > s.top; }); return l.length > 0 && l.every((i) => i.naturalWidth > 0); }), `${name}: у построек на экране есть картинки`); await page.click('#sheet [data-act="bcoll"][data-s="winter"]'); ok((await vis()).length === all.length, `${name}: второе касание снимает подборку`);
+    // постройка со всех сторон
+    await page.fill('#bpQ', 'коттедж'); await page.waitForTimeout(150); await page.click('#sheet .bpc[data-id="cottage"]'); await page.waitForTimeout(500); ok(!(await fits(page)), `${name}: окно постройки помещается ${await fits(page)}`);
+    const pic = async () => { await page.evaluate(() => { PV.spin = false; }); await page.waitForTimeout(150); return (await page.locator('#v3d').screenshot()).toString('base64'); }; // холст WebGL читаем снимком экрана
+    const a0 = await pic(), bx = await page.locator('#v3d').boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.mouse.move(bx.x + bx.width / 2 + 70, bx.y + bx.height / 2 + 6, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(250); const a1 = await pic(); ok(a0.length > 9000 && a0 !== a1, `${name}: постройка нарисована и крутится`);
+    await page.click('#sheet [data-act="bpsty"][data-s="winter"]'); await page.waitForTimeout(250); const a2 = await pic(); ok(a2 !== a1 && await page.innerText('#v3t') !== 'Коттедж', `${name}: стиль меняет дом: «${await page.innerText('#v3t')}»`); await shot(page, 'v7-bp-' + name);
+    await page.click('#sheet [data-act="book7"]'); await page.waitForTimeout(250); ok(await page.inputValue('#bpQ') === 'коттедж', `${name}: «К списку» помнит, что искали`);
+    // конструктор: поменять всё по разу, случайный, в «Мои», построить целиком
+    await page.click('#sheet [data-act="gen"]'); await page.waitForTimeout(350); ok(!(await fits(page)), `${name}: конструктор помещается ${await fits(page)}`); const g0 = await pic();
+    await page.click('#sheet [data-act="gensty"][data-s="brick"]'); await page.click('#sheet [data-act="genroof"][data-s="1"]'); await page.click('#sheet [data-act="genstep"][data-k="f"][data-d="1"]'); await page.click('#sheet [data-act="genx"][data-s="garage"]'); await page.waitForTimeout(250); ok(await pic() !== g0 && await page.evaluate(() => UI.gen.f === 3 && UI.gen.r === 1 && UI.gen.s === 'brick' && !!(UI.gen.x & GX.garage)), `${name}: стиль, крыша, этаж и гараж меняются`); await shot(page, 'v7-gen-' + name);
+    await page.click('#sheet [data-act="genrnd"]'); await page.click('#sheet [data-act="genvar"]'); await page.click('#sheet [data-act="gensave"]'); ok(await page.evaluate(() => mineList().length === 1), `${name}: дом — в «Мои»`);
+    const gid = await page.evaluate(() => genId(UI.gen)); await page.click('#sheet .gn [data-act="bp"]'); await page.waitForTimeout(400); await page.click('[data-act="bpgo"]'); await page.waitForTimeout(150); await page.click('[data-act="bpfl"]'); await page.waitForTimeout(100); await page.click('[data-act="bpfill"][data-d="all"]'); await page.waitForTimeout(500); ok(await page.evaluate((g) => bpGet(g).cells.length > 150 && __app.bpLeft() === 0, gid), `${name}: случайный дом построен целиком`); await shot(page, 'v7-genbuilt-' + name);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+
+  if (part('Гигант и квартал с жителями', true)) for (const [id, name, w, h] of each(QUICK ? [['q_street', ...SIZES[0]]] : [['citadel', ...SIZES[2]], ['q_street', ...SIZES[0]], ['q_port', ...SIZES[6]], ['q_funfair', ...SIZES[1]]])) {
+    const { ctx, page } = await open(w, h); await newWorld(page, 'flat', 'Большое'); await page.click('[data-act="book"]'); await page.waitForTimeout(250); await pickBp(page, id); await page.waitForTimeout(400); await page.click('[data-act="bpgo"]'); await page.waitForTimeout(200); ok(!(await clash(page)), `${name}: ${id} — панель стройки ${await clash(page)}`); await page.click('[data-act="bpfl"]'); await page.waitForTimeout(100);
+    const t = Date.now(); await page.click('[data-act="bpfill"][data-d="all"]'); await page.waitForFunction(() => __app.bpLeft() === 0 || !G.bp, null, { timeout: 9000 }); const ms = Date.now() - t; ok(ms < 6000, `${id}: достроено за ${ms} мс`); await page.waitForTimeout(700);
+    const st = await page.evaluate((id) => { const d = bpGet(id); return { n: __app.G.w.ents.length, want: d.items.length, folk: d.items.filter((c) => FOLK[BL[c[3]].key]).length }; }, id); ok(st.n >= st.want * 0.95 && st.folk > 3, `${id}: заселились ${st.n} из ${st.want}`); await shot(page, 'v7-big-' + id);
+    const h0 = await page.evaluate(() => Array.from(__app.G.w.id).reduce((a, v, i) => (a * 31 + v * (i % 97)) % 1000003, 7)); await page.waitForTimeout(1900); await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 30000 });
+    ok(await page.evaluate(() => Array.from(__app.G.w.id).reduce((a, v, i) => (a * 31 + v * (i % 97)) % 1000003, 7)) === h0 && await page.evaluate(() => __app.G.w.ents.length) === st.n, `${id}: после перезагрузки всё на месте`); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+
+  if (part('Механизмы версии 7', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0]] : [SIZES[0], SIZES[1], SIZES[3], SIZES[5]])) {
+    const { ctx, page } = await open(w, h); await newWorld(page, 'flat', 'Механизмы'); const Y = 20, low = h < 500, L = [];
+    for (let x = 40; x < 47; x++) for (let y = 0; y < 3; y++) L.push([x, y, 30, 'whitebricks']); L.push([41, 1, 31, 'codelock', 4], [41, 0, 31, 'lamp'], [43, 1, 31, 'clockboard', 4], [40, 0, 40, 'radio_tx', 2], [43, 0, 40, 'radio_rx', 2 | 64], [46, 0, 40, 'colorlamp', 0], [48, 0, 74, 'carousel', 4], [20, 0, 60, 'cable', 4], [50, 0, 62, 'cable', 4], [44, 0, 34, 'lamp'], [44, 1, 34, 'motion', 2]);
+    for (let k = 0; k < 5; k++) { L.push([60, k, 45 - k, 'escalator', 4]); for (let y = 0; y < k; y++) L.push([60, y, 45 - k, 'stone']); } for (let y = 0; y < 5; y++) L.push([60, y, 40, 'stone'], [60, y, 39, 'stone']); await setup7(page, L);
+    const at = async (x, y, z, d) => { await cam5(page, [x, y, z + (low ? 0.6 : 1)], d || (low ? 9 : 11), 0.55, 0); await page.waitForTimeout(250); await tap5(page, x, y, z); };
+    const lit = (x, y, z) => page.evaluate(([x, y, z]) => !!(getMeta(G.w, x, y, z) & ON), [x, y, z]);
+    // замок: придумать код, неверный, верный
+    await at(41.5, Y + 1.5, 31.2); ok(await page.isVisible('#sheet .keys') && !(await fits(page)), `${name}: кодовый замок — цифры на экране ${await fits(page)}`); await shot(page, 'v7-code-' + name); const code = async (s) => { for (const k of s) { await page.click('#sheet [data-act="cdk"][data-d="' + k + '"]'); await page.waitForTimeout(40); } await page.waitForTimeout(500); };
+    await code('2580'); await at(41.5, Y + 1.5, 31.2); await code('1111'); ok(!(await lit(41, Y, 31)) && await page.isVisible('#sheet .keys'), `${name}: неверный код не открывает`); await code('2580'); ok(await lit(41, Y, 31), `${name}: верный — даёт ток`);
+    // табло: свой текст
+    await at(43.5, Y + 1.5, 31.2); await page.fill('#sgT', 'Привет'); await page.click('#sheet [data-act="signok"]'); ok(await page.evaluate((Y) => G.w.signs.get(idx(43, Y + 1, 31)) === 'Привет', Y), `${name}: на табло — свой текст`);
+    // радио: канал приёмника и передатчика
+    await at(43.5, Y + 0.3, 40.5); ok(await page.isVisible('[data-act="setradio"]') && !(await clash(page)), `${name}: панель радио ${await clash(page)}`); await page.click('[data-act="setradio"][data-d="0"]'); ok(await page.evaluate((Y) => var2(getMeta(G.w, 43, Y, 40)) === 0, Y), `${name}: канал меняется`); await shot(page, 'v7-radio-' + name); await page.click('[data-act="ctxx"]').catch(() => {});
+    await at(46.5, Y + 0.7, 40.5); ok(await page.isVisible('[data-act="setlamp"]') && !(await clash(page)), `${name}: панель цветной лампы ${await clash(page)}`); await page.click('[data-act="setlamp"][data-d="5"]'); ok(await page.evaluate((Y) => (getMeta(G.w, 46, Y, 40) & FMASK) === 5 && !!(getMeta(G.w, 46, Y, 40) & ON), Y), `${name}: лампа горит выбранным цветом`); await page.click('[data-act="ctxx"]').catch(() => {});
+    await at(60.5, Y + 2.6, 43.5); ok(await page.isVisible('[data-act="setesc"]') && !(await clash(page)), `${name}: панель эскалатора ${await clash(page)}`); await page.click('[data-act="setesc"][data-d="1"]'); ok(await page.evaluate((Y) => [0, 1, 2, 3, 4].every((k) => var2(getMeta(G.w, 60, Y + k, 45 - k)) === 1), Y), `${name}: весь эскалатор едет вниз`); await page.click('[data-act="ctxx"]').catch(() => {});
+    // карусель: пустить, прокатиться, сойти
+    await cam5(page, [48.5, Y + 2, 74.5], low ? 13 : 17, 0.45, 0.3); await page.waitForTimeout(250); await tap5(page, 48.5, Y + 5.1, 74.5); ok(await lit(48, Y, 74) && await page.isVisible('[data-act="rideme"]') && !(await clash(page)), `${name}: карусель поехала, панель на экране ${await clash(page)}`); await page.click('[data-act="rideme"]'); await page.waitForTimeout(1500);
+    const p0 = await page.evaluate(() => [CAM.p.x, CAM.p.z]); await page.waitForTimeout(900); const p1 = await page.evaluate(() => [CAM.p.x, CAM.p.z]); ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 0.25 && !(await clash(page)), `${name}: катаемся (${Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(1)}) ${await clash(page)}`); await shot(page, 'v7-ride-' + name); await page.click('[data-act="stand"]'); await page.waitForTimeout(400); ok(await page.evaluate((Y) => !ST.ride && Math.abs(CAM.p.y - Y) < 0.6, Y), `${name}: сошли на землю`);
+    // датчик движения видит вас в прогулке
+    await page.evaluate((Y) => Object.assign(CAM.p, { x: 46.5, y: Y + 0.01, z: 34.5, vx: 0, vy: 0, vz: 0 }), Y); await page.waitForTimeout(700); ok(await lit(44, Y, 34), `${name}: датчик движения зажёг лампу, когда подошли`); await page.evaluate(() => __app.setMode('orbit')); await page.waitForTimeout(700);
+    // канатка: сесть и ехать
+    await at(20.5, Y + 1.5, 60.5); ok(await page.isVisible('[data-act="cablego"]') && !(await clash(page)), `${name}: станция канатки ${await clash(page)}`); await page.click('[data-act="cablego"]'); await page.waitForTimeout(6500); ok(await page.evaluate((Y) => ST.ride && ST.ride.kind === 'cable' && CAM.p.x > 20.8, Y), `${name}: едем в кабинке`); await shot(page, 'v7-cable-' + name);
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+
+  if (part('Снимок в рамке и файл мира')) {
+    const { ctx, page } = await open(393, 852); await newWorld(page, 'flat', 'Альбом'); const Y = 20, L = []; for (let x = 40; x < 46; x++) for (let y = 0; y < 4; y++) L.push([x, y, 30, 'planks_oak']); for (const x of [42, 43]) for (const y of [1, 2]) L.push([x, y, 31, 'photoframe', 4]); await setup7(page, L);
+    await cam5(page, [43, Y + 1.5, 31], 8, 0.3, 0); await page.waitForTimeout(250); await tap5(page, 42.5, Y + 1.5, 31.1); ok(await page.isVisible('#sheet [data-act="frshot"]') && !(await fits(page)), 'окно рамки ' + await fits(page)); await page.click('#sheet [data-act="frshot"]'); await page.waitForTimeout(400); await page.click('[data-act="phshot"]'); await page.waitForSelector('#sheet [data-act="shotframe"]'); await page.click('#sheet [data-act="shotframe"]'); await page.waitForTimeout(900);
+    const id = await page.evaluate((Y) => { const t = [[42, 1], [43, 1], [42, 2], [43, 2]].map(([x, y]) => G.w.signs.get(idx(x, Y + y, 31))); return new Set(t).size === 1 && /^p:/.test(t[0] || '') ? t[0].slice(2) : ''; }, Y); ok(id, 'снимок — во всех четырёх рамках сразу'); await cam5(page, [43, Y + 1.5, 31], 6, 0.1, 0); await page.waitForTimeout(500); await shot(page, 'v7-frame');
+    await page.waitForTimeout(1900); const file = await page.evaluate(async () => { await saveNow(); const i = worldInfo(SV.id); return worldFile(i, packWorld(G.w), await photosOf(i.view)); }).catch((e) => String(e)); ok(file.includes('"photos"') && file.length > 20000, 'в файле мира — и снимок (' + Math.round(file.length / 1024) + ' КБ)');
+    await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }); await page.waitForTimeout(500); ok(await page.evaluate((id) => photoTexture(id) !== null, id), 'после перезагрузки снимок на месте'); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+    // на другом устройстве: открыть файл — снимок в рамке
+    const o = await open(834, 1194), q = o.page; await q.evaluate(async (t) => { const id = await importWorld(await readWorldFile(new File([t], 'm.json'))); if (!photos().length) throw new Error('нет снимка ' + id); }, file).catch((e) => ok(false, 'файл открывается: ' + String(e).slice(0, 160))); ok(await q.evaluate(() => photos().length === 1), 'снимок приехал вместе с миром'); await o.ctx.close();
   }
 
   await browser.close();

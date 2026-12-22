@@ -60,7 +60,7 @@ function viewState() {
     hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool,
     tod: Math.round(hourNorm(ST.photo ? ST.photo.tod : ST.todAnim ? ST.todAnim.to : ST.tod) * 100) / 100, go: ST.timeGo ? 1 : 0, wx: ST.wx, pets: ST.pets === false ? 0 : 1, folk: ST.folk === false ? 0 : 1,
     ents: entsSave(G.w), signs: [...G.w.signs].filter(([i, t]) => t && BL[G.w.id[i]].text),
-    bp: G.bp && !BP[G.bp.id].clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, sub: G.bp.sub, alt: G.bp.alt } : null,
+    bp: G.bp && !bpGet(G.bp.id).clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, lived: G.bp.lived ? 1 : 0, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
 function applyView(v) {
@@ -92,9 +92,9 @@ function applyView(v) {
   ST.slot = clamp(v.slot | 0, 0, 8); ST.tool = v.tool === 'break' ? 'break' : 'place';
   if (!entsLoad(w, v.ents)) w.ents = window.__calm ? [] : petsPopulate(w, W / 2, D / 2);
   G.bp = null; G.ghost.clear();
-  if (v.bp && BP[v.bp.id]) {
+  if (v.bp && bpGet(v.bp.id)) {
     bpStart(v.bp.id); bpSetRot(v.bp.rot | 0, !!v.bp.mir);
-    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed });
+    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed, lived: !!v.bp.lived });
     // своя замена материалов: только на существующие блоки
     const okId = (n) => Number.isInteger(n) && BL[n] && BL[n].id > 0;
     if (v.bp.sub && typeof v.bp.sub === 'object') for (const [k, t] of Object.entries(v.bp.sub)) if (okId(+k) && okId(t)) G.bp.sub[+k] = t;
@@ -181,8 +181,8 @@ async function deleteWorld(id) {
 
 // ---------- файл мира ----------
 // {format: 'shahta-world', v: 2 (до версии 6 — 1), name, type, seed, size: [W, H, D] (96 или 160 по x и z), saved, data: base64(packWorld)}
-function worldFile(info, bytes) {
-  return JSON.stringify({ format: 'shahta-world', v: 2, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, data: b64enc(bytes) });
+function worldFile(info, bytes, photos) {
+  return JSON.stringify({ format: 'shahta-world', v: 2, name: info.name, type: info.type, seed: info.seed, size: [info.dim || 96, H, info.dim || 96], saved: new Date().toISOString(), view: info.view || null, photos: photos && Object.keys(photos).length ? photos : undefined, data: b64enc(bytes) });
 }
 // имя файла — латиницей: кириллицу в имени скачиваемого файла понимают не все браузеры
 const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -195,7 +195,7 @@ async function exportWorld(id) {
   if (id === SV.id) await saveNow();
   const info = worldInfo(id), bytes = id === SV.id ? packWorld(G.w) : await dbGet(id);
   if (!info || !bytes) throw new Error('мир не найден');
-  const text = worldFile(info, bytes), name = fileName(info.name);
+  const text = worldFile(info, bytes, await photosOf(info.view)), name = fileName(info.name);
   const file = new File([text], name, { type: 'application/json' });
   // на iPhone и iPad — меню «Поделиться» (сохранить в «Файлы», отправить); на компьютере — обычная загрузка
   if (navigator.canShare && navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -223,11 +223,12 @@ async function readWorldFile(file) {
   try { w = unpackWorld(bytes, type, j.seed >>> 0, j.size[0]); } finally { if (G.w) setWorldSize(G.w.size); } // открытый мир не трогаем
   let blocks = 0;
   for (let i = 0; i < w.id.length; i++) if (w.id[i] > 1) blocks++;
-  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, dim: w.size, bytes: packWorld(w), w, blocks, view: j.view || null, saved: j.saved };
+  return { name: String(j.name || 'Мир из файла').slice(0, 40), type, seed: j.seed >>> 0, dim: w.size, bytes: packWorld(w), w, blocks, view: j.view || null, photos: j.photos, saved: j.saved };
 }
 async function importWorld(r) {
   const id = newId();
   await dbPut(id, r.bytes);
+  await photosPut(r.photos).catch(() => {}); // снимки в рамках
   const names = new Set(worlds().map((x) => x.name));
   let name = r.name, k = 2;
   while (names.has(name)) name = r.name + ' (' + k++ + ')';
