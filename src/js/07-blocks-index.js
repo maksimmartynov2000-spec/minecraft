@@ -76,12 +76,12 @@ const signBits = (f) => { const k = [4, 1, 5, 0].indexOf(f); return (k & 1 ? UP 
 function rotMeta(id, meta, n) {
   const f = meta & FMASK;
   if (BL[id].shape === 'sign' && f === 2) return 2 | signBits(rotFace(signDir(meta), n));
-  return BL[id].faced ? (meta & ~FMASK) | rotFace(f, n) : meta;
+  return BL[id].faced || BL[id].item ? (meta & ~FMASK) | rotFace(f, n) : meta;
 }
 function mirMeta(id, meta) {
   const f = meta & FMASK, m = (g) => (g === 0 ? 1 : g === 1 ? 0 : g);
   if (BL[id].shape === 'sign' && f === 2) return 2 | signBits(m(signDir(meta)));
-  return BL[id].faced ? (meta & ~FMASK) | m(f) : meta;
+  return BL[id].faced || BL[id].item ? (meta & ~FMASK) | m(f) : meta;
 }
 // виды логического блока и таймера: два бита meta — UP и PW
 const bits2 = (meta) => (meta & UP ? 1 : 0) + (meta & PW ? 2 : 0);

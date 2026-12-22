@@ -46,3 +46,6 @@ function b64dec(str) {
   for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
   return u8;
 }
+// 1 блок, 2 блока, 5 блоков
+const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c);
+const cnt5 = (n, a, b, c) => n + ' ' + plural(n, a, b, c);

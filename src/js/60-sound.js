@@ -142,6 +142,16 @@ function sfxPlay(c, name, mat) {
     case 'cat': if (Math.random() < 0.4) { for (let k = 0; k < 16; k++) noiseHit(t + k * 0.045, { freq: 240, q: 1.5, type: 'lowpass', peak: 0.3, dec: 0.03 }); } else cry(t, 0.55 * r, [[0, 520 * r], [0.35, 760 * r], [1, 430 * r]], { f0: 1250, q: 1.8, peak: 0.2 }); break;
     case 'hen': for (const [k, f, d] of [[0, 520, 0.08], [0.13, 560, 0.08], [0.27, 700, 0.26]]) cry(t + k, d, [[0, f * r], [0.4, f * 1.35 * r], [1, f * 0.85 * r]], { type: 'square', f0: 1500, q: 2, peak: 0.12 }); break;
     case 'sheep': cry(t, 0.75 * r, [[0, 300 * r], [0.3, 340 * r], [1, 270 * r]], { f0: 950, q: 1.4, peak: 0.24, wob: 11 }); break;
+    // версия 7
+    case 'piston': noiseHit(t, { freq: 1100, q: 1.2, peak: 0.4, a: 0.01, dec: 0.14, rate: 0.7 }); tone(t, { f: 150, f2: 95, type: 'triangle', peak: 0.22, dec: 0.14 }); noiseHit(t + 0.17, { freq: 2300, q: 3, peak: 0.2, dec: 0.04 }); break;
+    case 'bridge': for (let k = 0; k < 9; k++) noiseHit(t + k * 0.17, { freq: 1500 + (k % 2) * 350, q: 4, peak: 0.2, dec: 0.05 }); tone(t, { f: 74, f2: 96, type: 'sawtooth', peak: 0.05, a: 0.15, dec: 1.4 }); noiseHit(t + 1.66, { freq: 260, q: 1.2, type: 'lowpass', peak: 0.5, dec: 0.16 }); break;
+    case 'doorbell': for (const [k, f] of [[0, 659.3], [0.42, 523.3]]) { tone(t + k, { f, peak: 0.26, dec: 1.1 }); tone(t + k, { f: f * 3, peak: 0.07, dec: 0.5 }); } break;
+    case 'bell2': for (const k of [0, 0.16]) { tone(t + k, { f: 1568, peak: 0.12, dec: 0.5 }); tone(t + k, { f: 3920, peak: 0.035, dec: 0.25 }); } break;
+    case 'key': tone(t, { f: 1046 + (+mat || 0) * 60, type: 'square', peak: 0.05, dec: 0.06 }); break;
+    case 'code_ok': [784, 1047, 1319].forEach((f, i) => tone(t + i * 0.09, { f, type: 'triangle', peak: 0.16, dec: 0.18 })); noiseHit(t + 0.3, { freq: 1500, q: 4, peak: 0.3, dec: 0.05 }); break;
+    case 'code_no': for (const k of [0, 0.18]) tone(t + k, { f: 185, type: 'square', peak: 0.09, dec: 0.12 }); break;
+    case 'ride': [523, 659, 784, 659, 880, 784].forEach((f, i) => { tone(t + i * 0.15, { f, type: 'triangle', peak: 0.13, dec: 0.22 }); tone(t + i * 0.15, { f: f * 2, peak: 0.04, dec: 0.15 }); }); break;
+    case 'esc': noiseHit(t, { freq: 520 * r, q: 2, peak: 0.1, a: 0.05, dec: 0.2, rate: 0.6 }); break;
     default: break;
   }
 }

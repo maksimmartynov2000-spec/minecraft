@@ -96,6 +96,26 @@ function itemIcon(g, key, N) {
     isoQuad(g, S[2], T(), 0, 0, 16, 16, P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z1));
   }
 }
+const frame7 = (g, x, y, w, h, c) => { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = c; for (const q of [[x - 3, y - 3, w + 6, 4], [x - 3, y + h - 1, w + 6, 4], [x - 3, y - 3, 4, h + 6], [x + w - 1, y - 3, 4, h + 6]]) g.fillRect(...q); };
+// аттракционы — плоским рисунком
+function rideIcon(g, key) {
+  g.setTransform(1, 0, 0, 1, 0, 0); const R0 = (c, ...r) => { g.fillStyle = c; g.fillRect(...r); }, L = (c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); g.stroke(); };
+  if (key === 'carousel') {
+    for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#f4efe4' : '#d8352c'; g.beginPath(); g.moveTo(48, 6); g.lineTo(8 + k * 10, 32); g.lineTo(18 + k * 10, 32); g.fill(); }
+    R0('#e8b23a', 6, 32, 84, 6); R0('#2f6fb3', 40, 38, 16, 40); R0('#f4efe4', 45, 38, 6, 40); R0('#d8352c', 10, 78, 76, 8); R0('#e8b23a', 10, 78, 76, 2);
+    for (const [x, y, c] of [[22, 54, '#d8352c'], [74, 60, '#2f6fb3']]) { R0('#e8b23a', x - 1, 38, 2, 40); R0('#fbfaf5', x - 9, y, 18, 7); R0('#fbfaf5', x + 6, y - 8, 5, 9); R0('#fbfaf5', x + 8, y - 8, 7, 4); R0(c, x - 4, y - 2, 7, 4); R0('#fbfaf5', x - 8, y + 7, 3, 9); R0('#fbfaf5', x + 5, y + 7, 3, 9); }
+  } else if (key === 'ferris') {
+    L('#8b949c', 4, 26, 88, 48, 44, 70, 88); g.strokeStyle = '#d8352c'; g.lineWidth = 4; g.beginPath(); g.arc(48, 44, 33, 0, 7); g.stroke();
+    ['#e8b23a', '#3aafd9', '#70b919', '#bd44b3', '#f07613', '#35399d', '#d8352c', '#f4efe4'].forEach((c, k) => { const a = k * Math.PI / 4 + 0.39, x = 48 + Math.cos(a) * 33, y = 44 + Math.sin(a) * 33; L('#c3c9ce', 2, 48, 44, x, y); R0(c, x - 6, y - 2, 12, 9); R0('#4a4f55', x - 7, y - 5, 14, 3); });
+    R0('#4a4f55', 43, 39, 10, 10);
+  } else if (key === 'cable') {
+    R0('#8b949c', 18, 14, 7, 74); R0('#3a3f45', 12, 84, 19, 6); R0('#c23b2e', 6, 10, 31, 6); L('#3a3f45', 3, 36, 14, 92, 4); L('#3a3f45', 3, 64, 9, 64, 34);
+    R0('#c23b2e', 42, 34, 44, 7); R0('#c23b2e', 44, 62, 40, 20); R0('#9c2f24', 44, 78, 40, 4); R0('#bfe3f5', 48, 41, 32, 21); for (const x of [44, 62, 80]) R0('#8b949c', x, 41, 4, 21);
+  } else {
+    L('#5b3a1e', 5, 14, 86, 48, 12, 82, 86); L('#3a3f45', 2, 48, 12, 26, 54); L('#3a3f45', 2, 48, 12, 70, 66); g.save(); g.translate(48, 62); g.rotate(0.27); R0('#9c2f24', -30, -4, 60, 14); R0('#c23b2e', -30, -4, 60, 4); R0('#e8b23a', -38, -14, 9, 22); R0('#e8b23a', 29, -14, 9, 22); R0('#c79a5b', -20, -8, 8, 5); R0('#c79a5b', -4, -8, 8, 5); R0('#c79a5b', 12, -8, 8, 5); g.restore();
+    R0('#e8b23a', 42, 8, 12, 8);
+  }
+}
 function blockIcon(id) {
   if (ICON.cache.has(id)) return ICON.cache.get(id);
   const N = 96, [c, g] = iconCanvas(N), b = BL[id], S = iconAtlas();
@@ -104,8 +124,13 @@ function blockIcon(id) {
   else if (b.shape === 'cube' || b.shape === 'liquid') {
     const [k, ox, oy] = isoFit([[0, 0, 0, [0, 0, 0, 16, 16, 16]]], N, 46);
     if (b.shape === 'liquid') g.globalAlpha = 0.85;
-    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, b.orient ? 4 : 0, f)), k, ox, oy);
+    isoBox(g, 0, 0, 0, [0, 0, 0, 16, 16, 16], (f) => (b.shape === 'liquid' ? TILE.water : cubeTile(b, b.key === 'colorlamp' ? ON | 5 : b.orient ? 4 : 0, f)), k, ox, oy);
   } else if (b.shape === 'cross' || b.shape === 'torch') flat(TILE[b.tex.side], 12, 10, 72, 72);
+  else if (b.art) { for (let k = 0; k < 6; k++) flat(TILE[b.art + k], 6 + (k % 3) * 28, 20 + (k > 2 ? 28 : 0), 28, 28); frame7(g, 6, 20, 84, 56, b.frame === 'gold' ? '#c9962e' : '#4a3019'); }
+  else if (b.shape === 'photo') { flat(TILE.photo_empty, 14, 14, 68, 68); frame7(g, 14, 14, 68, 68, '#4a3019'); }
+  else if (b.shape === 'decal') flat(TILE[b.tex.side], 14, 14, 68, 68);
+  else if (b.shape === 'board') { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(boardCanvas('12:30'), 6, 26, 84, 42); frame7(g, 4, 24, 88, 46, '#3a4048'); }
+  else if (b.ride || b.shape === 'cable') rideIcon(g, b.key);
   else if (b.shape === 'painting' || b.shape === 'ladder' || b.shape === 'lily') flat(TILE[b.tex.side], 14, 14, 68, 68);
   else if (b.shape === 'bed') {
     const a = shapeBoxes(null, 0, 0, -1, id, 4 | UP), c2 = shapeBoxes(null, 0, 0, 0, id, 4);
@@ -146,7 +171,8 @@ let ICON_W = null;
 function bpIcon(bid) {
   const key = 'bp:' + bid;
   if (ICON.cache.has(key)) return ICON.cache.get(key);
-  const def = BP[bid], cells = def.cells, size = def.size;
+  const pic = pvIcon(bid, 300); if (pic) { ICON.cache.set(key, pic); return pic; }
+  const def = bpGet(bid), cells = def.cells, size = def.size;
   const N = 220, [c, g] = iconCanvas(N);
   const map = new Map();
   for (const q of cells) map.set(q[0] + ',' + q[1] + ',' + q[2], q);

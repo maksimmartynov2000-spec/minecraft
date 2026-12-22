@@ -124,6 +124,7 @@ function ctxPanel(el) {
   const c = UI.ctx, r = ST.ride;
   const t = (b, s) => '<div class="bt"><b>' + esc(b) + '</b>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</div>';
   const seg = (act, list, cur) => '<div class="aseg">' + list.map(([v, n]) => '<button type="button" data-act="' + act + '" data-d="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+  if (r && ridePanel7(el, r, t)) return true;
   if (r) {
     el.innerHTML = r.kind === 'sit' ? t('Вы сидите', 'Можно смотреть по сторонам') + pGo('stand', 'Встать')
       : r.kind === 'boat' ? t('Лодка', coarse() ? 'Плыть — левым джойстиком' : 'W A S D — плыть, мышь — смотреть') + pGo('stand', 'Выйти')
@@ -148,7 +149,7 @@ function ctxPanel(el) {
   } else if (c.kind === 'pet') {
     const P = PETS[c.e.k];
     el.innerHTML = t(P.name, c.e.tame ? 'Ходит за вами в «Прогулке»' : 'Довольна') + pGo('pettame', c.e.tame ? 'Гуляй сама' : 'Пойдём со мной', undefined, c.e.tame ? 'sec' : '') + X;
-  } else {
+  } else if (ctxPanel7(el, c, t, seg, X)) { if (!UI.ctx) return false; } else {
     const i = idx(c.x, c.y, c.z), id = G.w.id[i], m = G.w.meta[i];
     if (BL[id].key !== c.kind) { UI.ctx = null; return false; }
     if (c.kind === 'timer') el.innerHTML = t('Таймер', 'Как часто мигает') + X + seg('settimer', [[3, '0,5 с'], [0, '1 с'], [1, '2 с'], [2, '4 с']], bits2(m));
@@ -229,7 +230,7 @@ function photoOn() {
 }
 function photoOff() {
   const p = ST.photo; if (!p) return;
-  ST.photo = null;
+  ST.photo = null; UI.frameNext = null;
   if (p.bp) { G.bp = p.bp; bpRefresh(true); }
   setTod(p.tod); if (p.spin) CAM.pitch = clamp(CAM.pitch, ORBIT.pmin, ORBIT.pmax);
   $('#game').classList.remove('photo'); $('#phbar').hidden = true;
@@ -245,10 +246,11 @@ async function photoShot() {
   if (!blob) { toast('Не получилось сделать снимок'); return; }
   const info = worldInfo(SV.id) || { name: 'мир' };
   if (UI.shot) URL.revokeObjectURL(UI.shot.url);
-  UI.shot = { file: new File([blob], fileName(info.name).replace(/\.json$/, '-' + String(Date.now()).slice(-5) + '.jpg'), { type: 'image/jpeg' }), url: URL.createObjectURL(blob), name: info.name };
+  UI.shot = { file: new File([blob], fileName(info.name).replace(/\.json$/, '-' + String(Date.now()).slice(-5) + '.jpg'), { type: 'image/jpeg' }), url: URL.createObjectURL(blob), name: info.name, cv: c };
   let can = false; try { can = !!(navigator.canShare && navigator.canShare({ files: [UI.shot.file] })); } catch (e) { /* нельзя */ }
   let h = head('Снимок') + '<img class="shot" src="' + UI.shot.url + '" alt="Снимок мира">';
   h += '<div class="btns">' + (can ? '<button type="button" class="btn" data-act="shotsave">Скачать</button><button type="button" class="btn primary" data-act="shotshare">' + ICO.share + 'Поделиться</button>' : '<button type="button" class="btn primary" data-act="shotsave">Скачать</button>') + '</div>';
+  h += '<div class="btns"><button type="button" class="btn' + (UI.frameNext ? ' primary' : '') + '" data-act="shotframe">' + ICO.cam + (UI.frameNext ? 'Повесить в рамку' : 'В альбом для рамок') + '</button></div>';
   if (can && coarse()) h += '<p class="note">«Поделиться» → «Сохранить изображение» — снимок попадёт в «Фото».</p>';
   openSheet('shot', h, true);
 }
@@ -285,7 +287,7 @@ function palFav(on) {
 // ---------- нажатия ----------
 async function onAct5(act, el) {
   const d = el.dataset.d, c = UI.ctx, id = el.dataset.id, cart = ST.ride && ST.ride.kind === 'cart' ? ST.ride.e : c && c.kind === 'cart' ? c.e : null;
-  if (onMusic(act, el)) return;
+  if (onMusic(act, el) || onAct7(act, el) || onBook7(act, el)) return;
   switch (act) {
     // область
     case 'area': areaMode(G.area ? null : 'fill'); sfx('tick'); if (G.area) { ctxHide(); tip('area'); } break;
@@ -313,6 +315,7 @@ async function onAct5(act, el) {
     case 'bpfl': UI.fill = !UI.fill; uiBp(); sfx('tick'); break;
     case 'bpfill': {
       UI.fill = false;
+      if (d === 'wild') { const l = bpWild(); editCells(l); sfx('break', 'wool'); toast('Убрано: ' + cnt5(l.length, 'блок', 'блока', 'блоков') + ' земли, деревьев и травы', 2000); break; }
       const b = G.bp, one = d === 'layer', r = bpBuild(one ? b.layer : undefined);
       if (r.n) sfx('place', 'wood');
       toast(r.n ? 'Поставлено: ' + r.n + '. Не то — «Отменить»' : 'Здесь пока нечего ставить', 1800);

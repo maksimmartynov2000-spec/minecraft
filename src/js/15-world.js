@@ -23,6 +23,7 @@ function makeWorld(type, seed, size) {
     meta: new Uint8Array(W * H * D),
     light: new Uint8Array(W * H * D),
     mech: new Set(), // ячейки-механизмы (лампы, рычаги, провода, двери…)
+    rides: new Set(), rideNo: new Map(), rideKey: '', rs: new Map(), // аттракционы: основания, занятые ячейки, ход (44d-rides.js)
     top: new Uint8Array(W * D).fill(255), // верх столбцов (topOf, 21-sky.js); 255 — ещё не считали
     ents: [],         // вагонетки, животные, едущие лифты (44-ents.js)
     signs: new Map(), // тексты табличек: ячейка → строка
@@ -36,11 +37,12 @@ function rawSet(w, x, y, z, id, meta) {
   const i = idx(x, y, z);
   w.id[i] = id; w.meta[i] = meta || 0;
   if (IS_MECH[id]) w.mech.add(i); else w.mech.delete(i);
+  if (BL[id].ride) w.rides.add(i); else if (w.rides.size) w.rides.delete(i);
   w.top[x + W * z] = 255; // верх столбца пересчитать (topOf)
 }
 function rebuildMech(w) {
-  w.mech.clear();
-  for (let i = 0; i < w.id.length; i++) if (IS_MECH[w.id[i]]) w.mech.add(i);
+  w.mech.clear(); w.rides.clear();
+  for (let i = 0; i < w.id.length; i++) if (IS_MECH[w.id[i]]) { w.mech.add(i); if (BL[w.id[i]].ride) w.rides.add(i); }
 }
 
 // ---------- генерация ----------
@@ -231,13 +233,14 @@ function rleDecode(bytes, len) {
 // мир → байты: «SHT2», длины серий id (младший байт) и id (старший байт), сами серии, meta (кнопки и плиты — отпущенными).
 // До версии 6 — «SHT1»: номер блока — один байт; такие миры и файлы читаются по-прежнему.
 function packWorld(w) {
-  if (w.ents.some((e) => e.k === 'lift' && !e.packing)) { // лифт в пути — на время упаковки снова блоки
-    const l = w.ents.filter((e) => e.k === 'lift');
+  const moving = (e) => e.k === 'lift' || e.k === 'bridge' || e.k === 'push';
+  if (w.ents.some((e) => moving(e) && !e.packing)) { // лифт, мост, поршень в пути — на время упаковки снова блоки
+    const l = w.ents.filter(moving);
     l.forEach((e) => { e.packing = true; });
     try { return withLifts(w, () => packWorld(w)); } finally { l.forEach((e) => { e.packing = false; }); }
   }
   const meta = w.meta.slice(), n = w.id.length, lo = new Uint8Array(n), hi = new Uint8Array(n);
-  for (const i of w.mech) { const id = w.id[i]; if (id === BID.button || id === BID.plate) meta[i] &= ~ON; }
+  for (const i of w.mech) { const id = w.id[i]; if (id === BID.button || id === BID.plate || id === BID.doorbell || id === BID.codelock || id === BID.motion) meta[i] &= ~ON; }
   for (let i = 0; i < n; i++) { lo[i] = w.id[i] & 255; hi[i] = w.id[i] >> 8; }
   const a = rleEncode(lo), h = rleEncode(hi), b = rleEncode(meta);
   const out = new Uint8Array(12 + a.length + h.length + b.length), dv = new DataView(out.buffer);

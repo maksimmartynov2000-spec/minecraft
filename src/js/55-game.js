@@ -96,6 +96,7 @@ function hitAt(sx, sy, water) {
 function selBoxOf(h) {
   if (!h) return null;
   if (h.ghost) return [h.x, h.y, h.z, h.x + 1, h.y + 1, h.z + 1];
+  if (h.box) return h.box;
   const sb = selBoxes(G.w, h.x, h.y, h.z, h.id, h.meta);
   if (!sb) return [h.x, h.y, h.z, h.x + 1, h.y + 1, h.z + 1];
   let b = [1, 1, 1, 0, 0, 0];
@@ -104,6 +105,13 @@ function selBoxOf(h) {
 }
 function flashSel(box) { ST.sel = box; ST.selUntil = now() + 900; need(); }
 
+// луч попал в карусель, колесо или качели (они нарисованы, в сетке — одно основание)
+function rideHit(pos, d, tMax) {
+  const a = ST.ride && ST.ride.kind === 'cable' ? null : rayCable(G.w, pos, d, tMax, ST.time), r = G.w.rides.size ? rayRides(G.w, pos, d, a ? a.t : tMax) || a : a;
+  if (!r || (ST.ride && ST.ride.kind === 'ride' && ST.ride.i === r.i)) return null;
+  const [x, y, z] = cellXYZ(r.i);
+  return { x, y, z, id: G.w.id[r.i], meta: G.w.meta[r.i], face: 2, t: r.t, fy: 0.5, box: r.box };
+}
 // что случится от касания в точке экрана (не меняя мир): {kind, hit, r, id}
 function planAt(sx, sy, secondary) {
   if (!G.w) return null;
@@ -121,7 +129,8 @@ function planAt(sx, sy, secondary) {
   const player = CAM.mode === 'walk' ? CAM.p : null;
   if (tool === 'break') {
     const { cam, d, hit, reach } = hitAt(sx, sy, true);
-    const en = rayEnts(G.w, cam.pos, d, hit ? hit.t : reach);
+    const en = rayEnts(G.w, cam.pos, d, hit ? hit.t : reach), rd = rideHit(cam.pos, d, en ? en.t : hit ? hit.t : reach);
+    if (rd) return { kind: 'break', hit: rd, r: planBreak(rd) };
     if (en) return { kind: 'entdel', e: en.e, box: en.box };
     if (!hit) return null;
     return { kind: 'break', hit, r: planBreak(hit) };
@@ -135,6 +144,8 @@ function planAt(sx, sy, secondary) {
   }
   const shift = ST.keys.has('ShiftLeft') || ST.keys.has('ShiftRight');
   const en = shift ? null : rayEnts(G.w, cam.pos, d, hit ? hit.t : reach);
+  const rd = shift ? null : rideHit(cam.pos, d, en ? en.t : hit ? hit.t : reach);
+  if (rd) return { kind: 'use', hit: rd };
   if (en) return { kind: 'ent', e: en.e, box: en.box };
   if (!hit) return null;
   if (usable(hit.id, hit, CAM.mode === 'walk') && !shift) return { kind: 'use', hit };
@@ -222,8 +233,6 @@ function areaTap(c) {
   uiArea();
   return 'area';
 }
-const cnt5 = (n, a, b, c) => n + ' ' + plural(n, a, b, c);
-const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c);
 
 // ---------- сесть, поехать, поспать, погладить ----------
 function sitAt(x, y, z) {
@@ -247,9 +256,53 @@ function rideBoat(e) {
   CAM.wyaw = e.yaw; CAM.wpitch = -0.1; CAM.p.fly = false;
   sfx('sit'); uiMode(); need();
 }
+// аттракцион: сесть на свободное место поближе
+function rideGo(x, y, z) {
+  const w = G.w, i = idx(x, y, z); if (!T_RIDE[w.id[i]]) return;
+  const free = rideFree(w, i); if (!free.length) { toast('Все места заняты — подождите круг'); return; }
+  if (CAM.mode !== 'walk') { CAM.t = [x + 0.5, y, z + 0.5]; setMode('walk'); }
+  const p = CAM.p, ferris = w.id[i] === BID.ferris;
+  let best = free[0], bd = 1e9;
+  for (const k of free) { const s = rideSeat(w, i, k), q = ferris ? s.y : Math.hypot(s.x - p.x, s.z - p.z); if (q < bd) { bd = q; best = k; } }
+  const s = rideSeat(w, i, best);
+  ST.ride = { kind: 'ride', i, id: w.id[i], k: best, yaw: s.yaw, eye: 1.24 }; G.mySeat = [i, best];
+  CAM.wyaw = s.yaw; CAM.wpitch = -0.06; p.fly = false;
+  if (!(w.meta[i] & ON)) { setMeta([[i, w.meta[i] | ON]]); sfx('ride'); }
+  sfx('sit'); uiMode(); need();
+}
+// канатка: вызвать кабинку к этой станции и сесть
+function cableGo(x, y, z) {
+  const w = G.w, p = cablePair(w, x, y, z); if (!p) return;
+  if (CAM.mode !== 'walk') { CAM.t = [x + 0.5, y, z + 0.5]; setMode('walk'); }
+  const end = sameCell(p.a, [x, y, z]) ? 0 : 1, k = cableCall(p, end, ST.time), c = cabinAt(p, k, ST.time);
+  ST.ride = { kind: 'cable', p, k, end, eye: 1.24, out: false };
+  CAM.wyaw = c.yaw + (end ? Math.PI : 0); CAM.wpitch = -0.12; CAM.p.fly = false;
+  sfx('sit'); setTimeout(() => sfx('bell2'), 200); uiMode(); need();
+}
+// выйти на землю рядом: ближайшая свободная клетка с опорой вокруг (x, y, z)
+function landNear(x, y, z, r0) {
+  const w = G.w, no = w.rides.size ? ridesSync(w) : null, X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
+  for (let r = r0 || 1; r < 12; r++) for (const dy of [0, -1, 1, -2, 2, -3]) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+    const q = [X + dx, Y + dy, Z + dz]; if (!inb(q[0], q[1], q[2]) || (no && no.has(idx(q[0], q[1], q[2])))) continue;
+    if (!T_SOLID[getId(w, q[0], q[1] - 1, q[2])]) continue;
+    const a = playerAABB({ x: q[0] + 0.5, y: q[1] + 0.02, z: q[2] + 0.5 });
+    if (!boxesNear(w, a).some((b) => overlap(a, b)) && getId(w, q[0], q[1], q[2]) !== BID.water) return [q[0] + 0.5, q[1] + 0.02, q[2] + 0.5];
+  }
+  return [X + 0.5, freeY(X + 0.5, Z + 0.5, Y), Z + 0.5];
+}
 function standUp(quiet) {
   const r = ST.ride; if (!r) return;
-  ST.ride = null;
+  if (r.kind === 'cable' && !quiet) { const c = cabinAt(r.p, r.k, ST.time); if (c.at < 0) { if (!r.out) toast('Выйдем на станции', 1600); r.out = true; uiCtx(); return; } }
+  ST.ride = null; G.mySeat = null;
+  if (r.kind === 'ride' || r.kind === 'cable') {
+    let c;
+    if (r.kind === 'ride') { c = cellXYZ(r.i); const f = DIRS[hface(G.w.meta[r.i])], d = BL[r.id].ride ? (BL[r.id].ride.d === undefined ? BL[r.id].ride.r : BL[r.id].ride.d) + 1 : 1; c = [c[0] + f[0] * d, c[1], c[2] + f[2] * d]; }
+    else { const s = cabinAt(r.p, r.k, ST.time), a = s.at >= 0 ? (s.at ? r.p.b : r.p.a) : null; c = a || [Math.floor(s.x), Math.floor(s.y - 2.9), Math.floor(s.z)]; }
+    const q = landNear(c[0], c[1], c[2], r.kind === 'ride' ? 0 : 1);
+    Object.assign(CAM.p, { x: q[0], y: q[1], z: q[2], vx: 0, vy: 0, vz: 0 });
+    if (!quiet) { sfx('tick'); uiMode(); } need(); return;
+  }
   if (r.kind === 'boat') { // на берег, если он рядом, иначе — в воду у борта
     const s = boatShore(G.w, r.e), p = CAM.p;
     if (s) Object.assign(p, { x: s[0], y: s[1] + 0.02, z: s[2] }); else Object.assign(p, { x: r.e.x + Math.cos(r.e.yaw) * 0.9, y: r.e.y + 0.2, z: r.e.z - Math.sin(r.e.yaw) * 0.9 });
@@ -309,6 +362,7 @@ G.onUse = (k, x, y, z) => {
   else if (k === 'piano') showPiano();
   else if (k === 'musicbox') musicTap(x, y, z);
   else if (k === 'nolift') toast('Лифту некуда ехать: нужна шахта и второй этаж', 2600);
+  else if (!onUse7(k, x, y, z)) return;
   else ctxShow(k, { x, y, z });
 };
 
@@ -356,10 +410,11 @@ function rememberBlock(id) {
 // повернуть блок кнопкой ↻ (или R): следующий раз встанет повернутым на 90°
 function rotateNext() {
   if (G.area && G.area.b) return;
-  ST.rot = (ST.rot + 1) % 4;
-  sfx('tick');
   const id = ST.hotbar[ST.slot];
-  toast((BL[id] ? BL[id].name + ': ' : '') + 'поворот ' + ST.rot * 90 + '°', 1100);
+  ST.rot = (ST.rot + 1) % (id === BID.piston ? 6 : 4);
+  sfx('tick');
+  if (id === BID.piston) toast('Поршень: ' + PIS_NAME[ST.rot], 1300);
+  else toast((BL[id] ? BL[id].name + ': ' : '') + 'поворот ' + ST.rot * 90 + '°', 1100);
   updatePreview();
   need();
 }
@@ -532,7 +587,7 @@ function sameTarget(L, sx, sy) {
   if (raycastGhost(cam.pos, d, reach, hit ? hit.t : undefined)) return false;
   return !!hit && L.cells.has(idx(hit.x, hit.y, hit.z));
 }
-const ONCE = new Set(['note', 'firework', 'lift', 'timer', 'logic', 'sign', 'piano', 'musicbox', 'rail_switch'].map((k) => BID[k]));
+const ONCE = new Set(['note', 'firework', 'lift', 'timer', 'logic', 'sign', 'piano', 'musicbox', 'rail_switch', 'motion', 'doorbell', 'piston', 'bridge', 'escalator', 'radio_tx', 'radio_rx', 'codelock', 'colorlamp', 'clockboard', 'cable', 'photoframe', 'carousel', 'ferris', 'swingboat'].map((k) => BID[k]));
 const DBL_MS = 320, DBL_PX = 28;
 function pan(dx, dy) {
   const k = CAM.dist * 0.0016 * (R.cv ? 900 / Math.max(500, R.cv.clientHeight) : 1);
@@ -682,6 +737,9 @@ function orbitKeys(dt) {
 }
 
 // ---------- кадр ----------
+// кого видят датчики движения: вас в «Прогулке» и жителей
+const whoNear = () => { const l = []; if (CAM.mode === 'walk') l.push([CAM.p.x, CAM.p.y, CAM.p.z]); if (!G.w.folkOff) for (const e of G.w.ents) if (isFolk(e)) l.push([e.x, e.y, e.z]); return l; };
+G.walker = () => (CAM.mode === 'walk' && !ST.ride ? CAM.p : null);
 function frame(t) {
   if (!ST.running) return;
   requestAnimationFrame(frame);
@@ -709,12 +767,27 @@ function frame(t) {
       const e = r.e; e.inp = { mx: inp.mx, mz: inp.mz }; P0.x = e.x; P0.z = e.z; P0.y = e.y + 0.78 + Math.sin(ST.time * 1.5 + e.x) * 0.02; draw = true;
       if (e.sp > 0.8) { r.snd = (r.snd || 0) + dt; if (r.snd > 1.45) { r.snd = 0; sfx('paddle'); } }
       if (inp.jump || inp.up || !G.w.ents.includes(e)) standUp();
+    } else if (r.kind === 'ride') {
+      if (G.w.id[r.i] !== r.id) standUp();
+      else {
+        const s = rideSeat(G.w, r.i, r.k); let d = s.yaw - r.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        CAM.wyaw += d; r.yaw = s.yaw; P0.x = s.x; P0.y = s.y - 0.45; P0.z = s.z; draw = true;
+        if (inp.jump || inp.up) standUp();
+      }
+    } else if (r.kind === 'cable') {
+      if (!cablePairs(G.w).includes(r.p)) standUp(true);
+      else {
+        const s = cabinAt(r.p, r.k, ST.time); P0.x = s.x; P0.y = s.y - 2.94; P0.z = s.z; draw = true;
+        if (r.at !== s.at) { if (r.at !== undefined) { if (s.at >= 0) { sfx('bell2'); toast('Станция — можно выйти', 1800); } uiCtx(); } r.at = s.at; }
+        if (s.wait && r.out) standUp(); else if (inp.jump || inp.up) standUp();
+      }
     } else if (inp.jump || inp.up || Math.hypot(inp.mx, inp.mz) > 0.5 || getId(G.w, r.x, r.y, r.z) !== r.id) standUp();
   } else if (walk) {
     const inp = walkInput();
     const p = CAM.p, before = p.x + p.y * 7 + p.z * 13;
     p.autoJump = ST.autoJump !== false;
     stepPlayer(G.w, p, inp, dt);
+    if (escCarry(G.w, p, dt)) { draw = true; ST.walkSave = true; ST.escT = (ST.escT || 0) + dt; if (ST.escT > 0.5) { ST.escT = 0; sfx('esc'); } }
     if (p.fly !== ST.wasFly) { ST.wasFly = p.fly; uiMode(); }
     if (Math.abs(p.x + p.y * 7 + p.z * 13 - before) > 1e-5 || inp.moving) { draw = true; ST.walkSave = true; }
     for (const i of platesUnder(G.w, p)) pressFor(i, 350);
@@ -725,7 +798,7 @@ function frame(t) {
   if (camStep()) draw = true;
   if (tickTimers(now())) draw = true;
   if (skyTick(dt)) draw = true;
-  if (tickAuto(now())) draw = true;
+  if (tickAuto(now(), whoNear())) draw = true;
   if (musicTick()) draw = true;
   if (typeof ambTick === 'function') ambTick(t);
   const cam = camNow();

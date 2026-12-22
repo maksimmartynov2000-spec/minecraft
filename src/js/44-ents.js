@@ -299,6 +299,7 @@ function boatShore(w, e) {
 function standY(w, x, y, z) {
   if (x < 0 || z < 0 || x >= W || z >= D || y < 1 || y >= H - 1) return null;
   if (getId(w, x, y, z) === BID.water || getId(w, x, y - 1, z) === BID.water) return null;
+  if (w.rideNo.size && w.rideNo.has(idx(x, y, z))) return null; // здесь крутится карусель
   let bx = []; collBoxes(w, x, y, z, bx);
   let top = y;
   for (const b of bx) { if (b[4] - y > 0.6) return null; top = Math.max(top, b[4]); }
@@ -446,6 +447,7 @@ function planItem(w, hit, it, yaw) {
   if (it === 'cart' || it === 'loco') {
     let { x, y, z } = hit;
     if (!isRail(getId(w, x, y, z)) && isRail(getId(w, x, y + 1, z))) y++;
+    else if (!isRail(getId(w, x, y, z)) && isRail(getId(w, x, y - 1, z))) y--; // в готовой постройке вагон записан клеткой выше рельсов
     if (!isRail(getId(w, x, y, z))) return { why: (it === 'loco' ? 'Паровозик' : 'Вагонетка') + ' ставится на рельсы' };
     if (w.ents.some((e) => e.k === 'cart' && e.x === x && e.y === y && e.z === z)) return { why: 'Здесь уже стоит ' + (it === 'loco' ? 'вагон' : 'вагонетка') };
     if (w.ents.filter((e) => e.k === 'cart').length >= 30) return { why: 'Больше 30 вагонеток — уже пробка' };
@@ -467,10 +469,13 @@ function entsStep(w, dt, who, opt) {
     if (e.k === 'cart') { if (cartStep(w, e, dt, w.ents)) moved = true; }
     else if (e.k === 'lift') { e.dy = liftStep(w, e, dt); moved = true; }
     else if (e.k === 'boat') { if (boatStep(w, e, dt)) moved = true; }
+    else if (e.k === 'bridge') { e.t = Math.min(1, e.t + dt / BRIDGE_T); moved = true; if (e.t >= 1) bridgeLand(w, e); }
+    else if (e.k === 'push') { pushStep(w, e, dt, who); moved = true; }
     else if (isFolk(e)) { if (opt && opt.folk) folkStep(w, e, dt, who, opt); }
     else if (isPet(e) && opt && opt.pets) petStep(w, e, dt, who);
   }
   if (opt && opt.folk) folkThink(w);
+  if (ridesTick(w, dt)) moved = true;
   if (w.ents.some((e) => e.gone)) w.ents = w.ents.filter((e) => !e.gone);
   dynSync(w);
   return moved;
@@ -479,6 +484,7 @@ function entsStep(w, dt, who, opt) {
 function dynSync(w) {
   w.dyn = [];
   for (const e of w.ents) if (e.k === 'lift') for (const [x, z] of e.cells) w.dyn.push([x, e.y, z, x + 1, e.y + 3 / 16, z + 1]);
+  if (w.rides.size) { ridesSync(w); w.dyn.push(...w.rideDyn); }
 }
 // едущий лифт везёт того, кто на нём стоит: вернуть лифт под ногами (y — где были ноги до шага)
 function liftUnder(w, p) {
@@ -537,6 +543,14 @@ function entsLoad(w, list) {
 // блоки едущих лифтов — на время упаковки мира вернуть на место (ближайшая высота)
 function withLifts(w, fn) {
   const put = [];
-  for (const e of w.ents) if (e.k === 'lift') for (const [x, z, m] of e.cells) { const i = idx(x, Math.round(e.y), z); if (w.id[i] === 0) { w.id[i] = BID.lift; w.meta[i] = m; put.push(i); } }
-  try { return fn(); } finally { for (const i of put) { w.id[i] = 0; w.meta[i] = 0; } }
+  for (const e of w.ents) if (e.k === 'lift') for (const [x, z, m] of e.cells) { const i = idx(x, Math.round(e.y), z); if (w.id[i] === 0) { w.id[i] = BID.lift; w.meta[i] = m; put.push([i, 0]); } }
+  // мост и поршень в пути — уже там, куда доедут
+  for (const e of w.ents) {
+    if (e.k === 'bridge') for (const [x, y, z, m] of e.cells) { const i = idx(x, y, z); if (replaceable(w.id[i])) { put.push([i, w.id[i], w.meta[i]]); w.id[i] = BID.bridge; w.meta[i] = m; } }
+    if (e.k === 'push') {
+      if (e.back && w.id[e.i] === BID.piston) { put.push([e.i, w.id[e.i], w.meta[e.i]]); w.meta[e.i] &= ~ON; }
+      for (const [x, y, z, id, m] of e.cells) { const i = idx(x, y, z); if (!(e.back && id === BID.piston_head) && replaceable(w.id[i])) { put.push([i, w.id[i], w.meta[i]]); w.id[i] = id; w.meta[i] = m; } }
+    }
+  }
+  try { return fn(); } finally { for (const [i, id, m] of put.reverse()) { w.id[i] = id; w.meta[i] = m || 0; } }
 }

@@ -156,6 +156,7 @@ function lifeTick(dt, t) {
   const h = ST.tod;
   let mv = entsStep(w, dt, who, { pets: live && !w.petsOff, folk: live && !w.folkOff, night: h >= 20.8 || h < 6.3, rain: WX.rain > 0.5 });
   if (LIFE.dots.length) { dotsStep(dt); mv = true; }
+  if (!live && !mv && cablePairs(w).length) mv = true; // кабинки идут и в экономном режиме
   if (!live) return mv;
   lifeFind(t); emitStep(dt); entsFx(dt);
   return true;
@@ -163,7 +164,7 @@ function lifeTick(dt, t) {
 function lifeReset() { LIFE.dots.length = 0; LIFE.emit = []; LIFE.bugs = []; LIFE.fish = []; LIFE.flies = []; LIFE.falls = []; LIFE.emitAt = LIFE.findAt = 0; }
 
 // ---------- рисунок: коробочки с поворотом ----------
-function lifeSetup() { const gl = R.gl; LIFE.buf = gl.createBuffer(); LIFE.dotBuf = gl.createBuffer(); LIFE.signTex.clear(); LIFE.signBuf = gl.createBuffer(); }
+function lifeSetup() { const gl = R.gl; LIFE.buf = gl.createBuffer(); LIFE.dotBuf = gl.createBuffer(); LIFE.signTex.clear(); CLOCK.tex = null; PHOTO.tex.clear(); LIFE.signBuf = gl.createBuffer(); }
 const QF = [
   (b) => [[b[3], b[4], b[5]], [b[3], b[4], b[2]], [b[3], b[1], b[2]], [b[3], b[1], b[5]]],
   (b) => [[b[0], b[4], b[2]], [b[0], b[4], b[5]], [b[0], b[1], b[5]], [b[0], b[1], b[2]]],
@@ -262,7 +263,7 @@ const LOOK = {
 };
 function folkMesh(out, e) {
   const P0 = FOLK[e.k], K = P0.k, [top, low, hair, sk, hat] = LOOK[e.k][(e.v | 0) % FOLK_LOOKS], skin = 'skin_' + sk, dress = e.k === 'woman' || (e.k === 'kid' && e.nm % 2 === 1);
-  const T = tAt(e.x, e.y, e.z, e.yaw), sit = e.st === 'sit', lie = e.st === 'sleep', mv = e.walk > 0 && !sit && !lie, sw = mv ? Math.sin(e.anim * 7.5) * 0.62 : 0, br = Math.sin(e.anim * 1.6) * 0.012;
+  const T = tAt(e.x, e.y, e.z, e.yaw), sit = e.st === 'sit' || e.st === 'ride', lie = e.st === 'sleep', mv = e.walk > 0 && !sit && !lie, sw = mv ? Math.sin(e.anim * 7.5) * 0.62 : 0, br = Math.sin(e.anim * 1.6) * 0.012;
   if (sit) T.y -= 0.64 * K;
   if (lie) { T.y += 0.13; T.rx = Math.PI / 2; T.py = 0; }
   const P = (b, t, rx, py, pz) => part(out, T, b.map((v) => v * K), t, rx, (py || 0) * K, (pz || 0) * K), kk = e.k === 'kid' ? 1.18 : 1, hd = (b, t) => { const c = 1.28; P([b[0] * kk, c + (b[1] - c) * kk, b[2] * kk, b[3] * kk, c + (b[4] - c) * kk, b[5] * kk], t, nod, 1.3, 0); };
@@ -335,6 +336,7 @@ function lifeSolid(cam, opt) {
     else if (isFolk(e)) { if (!w.folkOff && Math.hypot(e.x - cam.pos[0], e.z - cam.pos[2]) < cam.fogFar) folkMesh(out, e); }
     else if (e.k === 'lift') for (const [x, z] of e.cells) { const T = tAt(x + 0.5, e.y, z + 0.5, 0); T.sky = Math.max(T.sky, 0.3); part(out, T, [-0.5, 0, -0.5, 0.5, 3 / 16, 0.5], { a: 'iron', t: 'lift_top' }); }
   }
+  life7(out, cam, opt);
   if (!eco()) smallLife(out, opt.time);
   gl.disable(gl.CULL_FACE);
   if (out.n) { gl.uniform1f(R.pb.u.uSnow, 0); upload(LIFE.buf, out.a.subarray(0, out.n)); bindBlockAttribs(LIFE.buf); gl.drawArrays(gl.TRIANGLES, 0, out.n / VSTRIDE); }
@@ -369,14 +371,17 @@ function signTexture(text) {
   return tex;
 }
 function signsDraw(cam) {
-  const w = G.w, gl = R.gl; if (!w.signs.size) return;
-  const list = [];
-  for (const [i, text] of w.signs) { if (w.id[i] !== BID.sign || !text) continue; const [x, y, z] = cellXYZ(i), d = Math.hypot(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2]); if (d < 90) list.push([d, i, x, y, z, text]); }
+  const w = G.w, gl = R.gl, list = [];
+  const add = (i, text) => { const [x, y, z] = cellXYZ(i), d = Math.hypot(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2]); if (d < 90) list.push([d, i, x, y, z, text]); };
+  for (const [i, text] of w.signs) if (text && (w.id[i] === BID.sign || w.id[i] === BID.photoframe)) add(i, text);
+  for (const i of w.mech) if (w.id[i] === BID.clockboard) add(i, w.signs.get(i) || '');
   if (!list.length) return;
   list.sort((a, b) => a[0] - b[0]);
   const out = new MeshBuf(), runs = [];
-  for (const [, i, x, y, z, text] of list.slice(0, 60)) {
-    const m = w.meta[i], f = m & FMASK, l = w.light[i], sky = (l >> 4) / 15, blk = (l & 15) / 15, from = out.n / VSTRIDE;
+  for (const [, i, x, y, z, text] of list.slice(0, 80)) {
+    if (w.id[i] === BID.photoframe) { photoQuad(out, runs, w, i, x, y, z, text); continue; }
+    const led = w.id[i] === BID.clockboard;
+    const m = w.meta[i], f = m & FMASK, l = w.light[i], sky = (l >> 4) / 15, blk = led ? 1 : (l & 15) / 15, from = out.n / VSTRIDE;
     // грань, на которой текст: вправо по тексту — вдоль r, ширина и высота — в шестнадцатых
     const face = (g, cx, cy, cz, hw, hh) => {
       const rx = g === 4 ? 1 : g === 5 ? -1 : 0, rz = g === 0 ? -1 : g === 1 ? 1 : 0;
@@ -384,12 +389,13 @@ function signsDraw(cam) {
       for (const k of QI) out.v(p[k][0], p[k][1], p[k][2], QUV[k][0], QUV[k][1], sky, blk, 0.98);
     };
     const e = 0.12;
-    if (f === 2) { const g = signDir(m), n = DIRS[g]; face(g, 8 + n[0] * (1 + e), 10.5, 8 + n[2] * (1 + e), 7.4, 4.4); face(g ^ 1, 8 - n[0] * (1 + e), 10.5, 8 - n[2] * (1 + e), 7.4, 4.4); }
+    if (led) { const n = DIRS[f], q = 2.2 + e; face(f, 8 + n[0] * (q - 8), 8, 8 + n[2] * (q - 8), 7.2, 4); }
+    else if (f === 2) { const g = signDir(m), n = DIRS[g]; face(g, 8 + n[0] * (1 + e), 10.5, 8 + n[2] * (1 + e), 7.4, 4.4); face(g ^ 1, 8 - n[0] * (1 + e), 10.5, 8 - n[2] * (1 + e), 7.4, 4.4); }
     else { const n = DIRS[f], q = 1.5 + e; face(f, 8 + n[0] * (q - 8), 8, 8 + n[2] * (q - 8), 6.9, 3.9); }
-    runs.push([text, from, out.n / VSTRIDE - from]);
+    runs.push([led ? boardTexture(text) : signTexture(text), from, out.n / VSTRIDE - from]);
   }
   upload(LIFE.signBuf, out.done()); bindBlockAttribs(LIFE.signBuf);
-  for (const [text, from, n] of runs) { const tex = signTexture(text); gl.bindTexture(gl.TEXTURE_2D, tex); gl.drawArrays(gl.TRIANGLES, from, n); }
+  for (const [tex, from, n] of runs) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.drawArrays(gl.TRIANGLES, from, n); }
   gl.bindTexture(gl.TEXTURE_2D, R.tex);
 }
 
@@ -462,5 +468,7 @@ G.onFx = (k, x, y, z, m) => {
   else if (k === 'lift') sfx('lift', null, d);
   else if (k === 'door') { if (d < 26) sfx(m ? 'door_open' : 'door_close', null, d + 6); }
   else if (k === 'music') musicStart(x, y, z, true);
+  else if (k === 'piston' || k === 'bridge') sfx(k, null, d);
+  else if (k === 'bell') sfx('doorbell', null, d * 0.6);
   need();
 };

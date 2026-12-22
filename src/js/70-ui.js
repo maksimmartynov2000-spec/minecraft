@@ -104,7 +104,7 @@ async function openWorld(id, cont) {
   if (SV.id && SV.id !== id) await saveNow();
   const base = cont ? cont.base : 0;
   if (!cont) loadShow(info.name, OPEN_STEPS);
-  SCREEN = 'game';
+  SCREEN = 'game'; bpWarm();
   closeSheet();
   $('#home').hidden = true; $('#game').hidden = false;
   document.documentElement.classList.add('in-game');
@@ -189,7 +189,7 @@ function uiRot() {
   const b = $('#bRot'); if (!b) return;
   const show = SCREEN === 'game' && ST.tool === 'place' && faced(ST.hotbar[ST.slot]) && !(G.bp && !G.bp.placed);
   b.hidden = !show;
-  $('#rotV').textContent = ST.rot ? ST.rot * 90 + '°' : '';
+  $('#rotV').textContent = !ST.rot ? '' : ST.hotbar[ST.slot] === BID.piston ? ST.rot : ST.rot * 90 + '°';
   b.classList.toggle('on', !!ST.rot);
 }
 function uiTop() { const b = $('#bTop'); if (b) { b.hidden = CAM.mode !== 'orbit'; b.classList.toggle('on', CAM.mode === 'orbit' && isTop()); } }
@@ -246,7 +246,7 @@ function uiBp0() {
     if ((ST.ride || UI.ctx) && ctxPanel(el)) { el.hidden = false; el.classList.add('ctxp'); return; }
   }
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
-  const def = BP[b.id];
+  const def = bpGet(b.id);
   el.hidden = false;
   const matBtn = '<button type="button" class="gb mt" data-act="bpmat" aria-label="Материалы" title="Материалы: какие блоки нужны, свои блоки">' + ICO.mats + '<span>Материалы</span></button>';
   // стрелки: сдвинуть на клетку — пока не поставлен ни один блок по подсказке. «Вперёд» — от вас
@@ -278,7 +278,7 @@ function uiBp0() {
     + matBtn
     + '<button type="button" class="gb' + (UI.fill ? ' on' : '') + '" data-act="bpfl" aria-expanded="' + !!UI.fill + '" aria-label="Достроить сразу" title="Достроить сразу: слой или всё">' + ICO.wand + '</button>'
     + '<button type="button" class="gb px" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>'
-    + (UI.fill ? '<div class="bpfl"><span>Достроить сразу</span>' + pGo('bpfill', 'Этот слой', 'layer', 'sec') + pGo('bpfill', 'Всё', 'all', 'sec') + '</div>' : mv);
+    + (UI.fill ? '<div class="bpfl"><span>Достроить сразу</span>' + pGo('bpfill', 'Этот слой', 'layer', 'sec') + pGo('bpfill', 'Всё', 'all', 'sec') + (bpWild().length ? pGo('bpfill', 'Расчистить место', 'wild', 'sec') : '') + '</div>' : mv);
 }
 // сдвинуть заготовку на клетку: стрелки — относительно экрана (↑ — дальше от вас), u/d — выше и ниже
 function bpNudge(d) {
@@ -297,7 +297,7 @@ function bpNudge(d) {
 function showMats() {
   const b = G.bp; if (!b) return;
   const list = bpMats(true);
-  let h = head('Материалы · ' + BP[b.id].name);
+  let h = head('Материалы · ' + bpGet(b.id).name);
   h += '<p>' + (b.o ? 'Сколько блоков нужно и сколько осталось поставить. ' : '') + 'Коснитесь материала, чтобы строить своим блоком: подсказка перекрасится, уже построенное останется как есть.</p>';
   h += swRow('matcol', ICO.mats, 'Подсветка по материалам', R.ghostStyle === 'mat', 'Каждый материал в подсказке — своим цветом, как кружки ниже');
   h += '<div class="mats">';
@@ -348,7 +348,7 @@ G.onEdit = () => {
   const b = G.bp;
   if (b && b.placed) {
     const left = bpLeft();
-    if (left === 0 && lastLeft !== 0) sfx('done');
+    if (left === 0 && lastLeft !== 0) { sfx('done'); setTimeout(bpHome, 60); }
     else if (b.layer !== lastLayer && lastLayer >= 0 && b.layer > lastLayer) sfx('layer');
     lastLeft = left; lastLayer = b.layer;
   }
@@ -358,8 +358,13 @@ G.onEdit = () => {
 const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
 // подходит ли название: есть все слова запроса, в любом порядке («красный ковёр» — «Ковёр: красный»)
 const qHit = (n, t) => t.split(/\s+/).every((w) => n.includes(w));
+const SET_NAME = Object.fromEntries(SETS7), FUN7 = new Set(['carousel', 'ferris', 'swingboat', 'cable']);
+// группы палитры: разделы CATS, потом наборы по темам (кафе, школа…) и парк развлечений
+const PAL_GROUPS = [...CATS.map((c) => ({ s: c.id, name: c.name, has: (b) => b.cat === c.id && !b.set && !FUN7.has(b.key), fams: FAMS.filter((f) => f.cat === c.id) })),
+  ...SETS7.map(([k, n]) => ({ s: 'sets', name: n, has: (b) => b.set === k, fams: [] })), { s: 'fun', name: 'Парк развлечений', has: (b) => FUN7.has(b.key), fams: [] }];
+const PAL_CHIPS = [...CATS.map((c) => [c.id, c.chip || c.name]), ['sets', 'Наборы по темам'], ['fun', 'Парк развлечений']];
 function palBtn(b) {
-  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name)) + '"><img data-ic="' + b.id + '" alt=""><span>' + esc(b.name) + '</span></button>';
+  return '<button type="button" class="pb' + (b.id === ST.hotbar[ST.slot] ? ' on' : '') + '" data-act="pick" data-id="' + b.id + '" data-n="' + esc(norm(b.name + (b.set ? ' ' + SET_NAME[b.set] : FUN7.has(b.key) ? ' аттракцион парк' : ''))) + '"><img data-ic="' + b.id + '" alt=""><span>' + esc(b.name) + '</span></button>';
 }
 function showPalette() {
   const n = BL.filter((b) => b.cat && !b.hidden).length;
@@ -367,17 +372,16 @@ function showPalette() {
   h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
     + '<button type="button" class="ib favb" data-act="favedit" aria-pressed="false" aria-label="Собрать «Избранное»" title="Собрать «Избранное»">' + ICO.star + '</button></div>'
     + '<p class="note" id="favNote" hidden>Касайтесь блоков — они попадут в «Избранное» вверху палитры; ещё касание — уберёт. Готово — снова нажмите звёздочку.</p>';
-  const ps = UI.palSec = CATS.some((c) => c.id === UI.palSec) ? UI.palSec : 'all', chip = (id, name) => '<button type="button" data-act="psec" data-s="' + id + '" class="' + (id === ps ? 'on' : '') + '">' + esc(name) + '</button>';
-  h += '<div class="opts bsec psec">' + chip('all', 'Все') + CATS.map((c) => chip(c.id, c.chip || c.name)).join('') + '</div>';
+  const ps = UI.palSec = PAL_CHIPS.some((c) => c[0] === UI.palSec) ? UI.palSec : 'all', chip = (id, name) => '<button type="button" data-act="psec" data-s="' + id + '" class="' + (id === ps ? 'on' : '') + '">' + esc(name) + '</button>';
+  h += '<div class="opts bsec psec">' + chip('all', 'Все') + PAL_CHIPS.map((c) => chip(c[0], c[1])).join('') + '</div>';
   const fv = favs();
   if (fv.length) h += '<div class="pgrp" data-rec="1" id="favG"><div class="cat">Избранное</div><div class="pal">' + fv.map((id) => palBtn(BL[id])).join('') + '</div></div>';
   const rec = store.get('recent', []).filter((id) => BL[id] && !BL[id].hidden && BL[id].cat);
   if (rec.length) h += '<div class="pgrp" data-rec="1"><div class="cat">Недавние</div><div class="pal">' + rec.map((id) => palBtn(BL[id])).join('') + '</div></div>';
-  for (const c of CATS) {
-    const list = BL.filter((b) => b.cat === c.id && !b.hidden);
+  for (const c of PAL_GROUPS) {
+    const list = BL.filter((b) => b.cat && !b.hidden && c.has(b)), fams = c.fams;
     // 48 цветов — тремя плитками; по одному они видны только в поиске
-    const fams = FAMS.filter((f) => f.cat === c.id);
-    h += '<div class="pgrp" data-s="' + c.id + '"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + fams.map(famTile).join('') + list.map((b) => (b.fam ? palBtn(b).replace('class="pb', 'hidden data-solo="1" class="pb') : palBtn(b))).join('') + '</div></div>';
+    h += '<div class="pgrp" data-s="' + c.s + '"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + fams.map(famTile).join('') + list.map((b) => (b.fam ? palBtn(b).replace('class="pb', 'hidden data-solo="1" class="pb') : palBtn(b))).join('') + '</div></div>';
   }
   h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово.</p>';
   h += '<p style="margin-top:16px">Выбранный блок встаёт первым в нижней панели. Долгое касание блока в мире — взять такой же.</p>';
@@ -404,24 +408,6 @@ function lazyIcons() {
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '500px 0px' });
   imgs.forEach((im) => io.observe(im));
 }
-function showBook() {
-  const n = (d) => d.cells.length, mine = mineList(), all = mine.concat(BLUEPRINTS);
-  if (UI.bookSec === 'mine' && !mine.length) UI.bookSec = 'all';
-  const sec = UI.bookSec || 'all';
-  let h = head('Справочник · ' + BLUEPRINTS.length);
-  h += '<p>Выберите постройку: она появится полупрозрачной подсказкой. Стройте по слоям снизу вверх — касание подсказки ставит нужный блок.</p>';
-  h += '<label class="fld srch"><input id="bpQ" type="search" placeholder="Найти: дом, мост, кухня…" autocomplete="off" enterkeyhint="search"></label>';
-  h += '<div class="opts bsec">' + [{ id: 'all', name: 'Все' }].concat(mine.length ? [BP_MINE] : [], BP_SECS).map((c) => '<button type="button" data-act="bsec" data-s="' + c.id + '" class="' + (c.id === sec ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div>';
-  h += '<div class="bps">' + all.map((d) => {
-    const sn = d.mine ? 'мои' : (BP_SECS.find((c) => c.id === d.sec) || {}).name || '';
-    return (d.mine ? '<div class="bpw"' + (sec !== 'all' && sec !== 'mine' ? ' hidden' : '') + '>' : '') + '<button type="button" class="bpc" data-act="bp" data-id="' + d.id + '" data-sec="' + d.sec + '" data-n="' + esc(norm(d.name + ' ' + d.note + ' ' + sn)) + '"' + (sec !== 'all' && d.sec !== sec ? ' hidden' : '') + '><div class="bi"><img alt="" data-bp="' + d.id + '"' + (ICON.cache.has('bp:' + d.id) ? ' src="' + bpIcon(d.id) + '"' : '') + '></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + cnt5(n(d), 'блок', 'блока', 'блоков') + ' · ' + cnt5(d.size[1], 'слой', 'слоя', 'слоёв') + '</small>' + (d.mech ? '<span class="tag">Механизм</span>' : '') + '</div></button>' + (d.mine ? '<button type="button" class="ib more" data-act="minemenu" data-id="' + d.id + '" aria-label="Переименовать или удалить «' + esc(d.name) + '»">' + ICO.dots + '</button></div>' : '');
-  }).join('') + '</div>';
-  h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово или раздел «Все».</p>';
-  h += '<div style="margin-top:18px">' + ghostPicker() + '</div>';
-  openSheet('book', h, true);
-  $('#bpQ').addEventListener('input', bookFilter);
-  bookIcons();
-}
 // картинки заготовок рисуются, когда карточка показалась на экране (все сразу — заметная пауза на телефоне)
 function bookIcons() {
   const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src])')];
@@ -429,15 +415,6 @@ function bookIcons() {
   if (!window.IntersectionObserver) { imgs.forEach(draw); return; }
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
   imgs.forEach((im) => io.observe(im));
-}
-// фильтр справочника: раздел и слово вместе
-function bookFilter() {
-  const q = $('#bpQ'); if (!q) return;
-  keepHeight();
-  const t = norm(q.value.trim()), sec = UI.bookSec || 'all';
-  let any = false;
-  for (const b of document.querySelectorAll('#sheet .bpc')) { const ok = (sec === 'all' || b.dataset.sec === sec) && (!t || qHit(b.dataset.n, t)); b.hidden = !ok; if (b.parentNode.classList.contains('bpw')) b.parentNode.hidden = !ok; if (ok) any = true; }
-  document.querySelector('#sheet .pnone').hidden = any;
 }
 function swRow(act, ico, label, on, note) {
   return '<button type="button" class="row" data-act="' + act + '" role="switch" aria-checked="' + !!on + '">' + ico + '<span>' + label + (note ? '<br><small>' + note + '</small>' : '') + '</span><i class="sw' + (on ? ' on' : '') + '"></i></button>';
@@ -496,7 +473,15 @@ function showHelp() {
   h += '<h3>Механизмы</h3><ul>'
     + '<li>Ток идёт по проводу от рычага, кнопки, плиты, таймера или датчика ночи к лампам, дверям, воротам, фонтану, фейерверку, нотам и мебели, которая включается.</li>'
     + '<li>Таймер мигает сам — коснитесь его, чтобы выбрать, как часто. Логика «И», «ИЛИ», «НЕ»: входы сзади и с боков, выход — куда смотрит стрелка.</li>'
-    + '<li>Лифт — площадка в шахте: касание или ток везёт её на следующий этаж, кнопка у шахты — вызывает.</li></ul>';
+    + '<li>Лифт — площадка в шахте: касание или ток везёт её на следующий этаж, кнопка у шахты — вызывает.</li>'
+    + '<li>Датчик движения даёт ток, когда рядом вы (в прогулке) или житель. Радио передаёт ток без провода: передатчик и приёмник одного цвета. Кодовый замок — придумайте четыре цифры.</li>'
+    + '<li>Подъёмный мост — от касания или тока; ставьте ячейки рядом, поднимутся вместе. Поршень толкает до 8 блоков.</li>'
+    + '<li>Эскалатор везёт сам. Канатная дорога — две станции в 4–90 клетках друг от друга, кабинки появятся сами.</li></ul>';
+  h += '<h3>Парк развлечений</h3><ul>'
+    + '<li>Карусель, колесо обозрения, качели-лодка — в палитре, раздел «Парк развлечений». Коснитесь — поедет; «Кататься» — сесть самому. Жители приходят сами, или позовите их кнопкой.</li></ul>';
+  h += '<h3>Мебель, которая соединяется</h3><ul>'
+    + '<li>Диваны, кухонные шкафы, длинные столы, стойки, большие ковры и картины рядом с такими же становятся одним целым.</li>'
+    + '<li>Рамка для фото: коснитесь её и сделайте снимок — он повиснет на стене. Рамки рядом сливаются в одну большую.</li></ul>';
   h += '<h3>Мир вокруг и фото</h3><ul>'
     + '<li>Меню → «Мир вокруг»: час, идёт ли время само, погода, животные, жители, звуки природы и экономия батареи.</li>'
     + '<li>Меню → «Фоторежим»: кнопки исчезают, можно выбрать час, включить облёт и сделать снимок.</li></ul>';
@@ -509,7 +494,11 @@ function showHelp() {
     + '<li>Левый джойстик — идти, правый — смотреть по сторонам (или ведите пальцем по экрану).</li>'
     + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
     + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
-  h += '<h3>Заготовки</h3><ul><li>Справочник (книга вверху) — выберите постройку, коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем. Не хочется по одному — волшебная палочка на панели: этот слой или всё сразу.</li>'
+  h += '<h3>Справочник</h3><ul>'
+    + '<li>Коснитесь постройки — её можно покрутить, приблизить и сменить стиль: кирпич, дерево, зима, восток, модерн. Сверху — разделы, размер и подборки.</li>'
+    + '<li>«Конструктор» собирает дом по вашим размерам, стилю и крыше, «Случайный дом» — сам. Понравился — сохраните в «Мои».</li>'
+    + '<li>Когда постройка готова целиком, в неё заселяются жители и животные.</li></ul>';
+  h += '<h3>Заготовки</h3><ul><li>В справочнике (книга вверху) выберите постройку, «Построить», коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем. Не хочется по одному — волшебная палочка на панели: этот слой или всё сразу.</li>'
     + '<li>Стрелки на панели заготовки сдвигают её на клетку: ↑ — дальше от вас, ↓ — ближе, ещё выше и ниже. Сдвигать можно, пока по подсказке не поставлен ни один блок.</li>'
     + '<li>«Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Коснитесь материала и выберите свой блок — подсказка перекрасится. Ступеньки и полублоки станут того же материала, если такие есть; уже построенное останется.</li>'
     + '<li>Подсветка «По материалам» — каждый материал в подсказке своим цветом, как кружки в окне «Материалы».</li></ul>';
@@ -548,7 +537,7 @@ function tipText(k) {
     case 'ride': return t ? 'Смотрите по сторонам правым джойстиком или пальцем. ▲ — выйти.' : 'Смотрите по сторонам мышью. Пробел или Esc — выйти.';
     case 'pet': return 'Животные гуляют сами. Коснитесь — погладить или позвать с собой.';
     case 'logic': return 'Коснитесь блока ещё раз — настроить. У логики входы сзади и с боков, выход — по стрелке.';
-    default: return '';
+    default: return T7[k] || '';
   }
 }
 let tipT = 0;
@@ -679,7 +668,6 @@ async function onAct(act, el) {
     case 'tipx': tipHide(); break;
     case 'menu': showMenu(); break;
     case 'book': showBook(); break;
-    case 'bsec': UI.bookSec = el.dataset.s; for (const x of document.querySelectorAll('.bsec button')) x.classList.toggle('on', x === el); bookFilter(); break;
     case 'psec': UI.palSec = el.dataset.s; for (const x of document.querySelectorAll('.psec button')) x.classList.toggle('on', x === el); $('#palQ').value = ''; palFilter(); break;
     case 'palette': showPalette(); palFav(false); break;
     case 'pick':
@@ -690,7 +678,7 @@ async function onAct(act, el) {
     case 'redo': doRedo(); break;
     case 'fly': toggleFly(); break;
     case 'bp': {
-      closeSheet(); if (G.area) areaMode(null); ctxHide();
+      closeSheet(); if (G.area) areaMode(null); ctxHide(); UI.gen = null;
       bpStart(id); lastLeft = -1; lastLayer = -1;
       // сразу поставить там, куда смотрит камера (середина экрана), — дальше можно коснуться другого места
       const cv = R.cv, at = (y) => { const h = hitAt(cv.clientWidth / 2, y, true).hit; if (h) bpAt(h.x, h.y, h.z); };
@@ -698,6 +686,8 @@ async function onAct(act, el) {
       setTool('place');
       // в макете — в середине свободного места над панелью, чтобы она не закрывала подсказку
       if (CAM.mode === 'orbit' && G.bp.o) { const top = $('#bppanel').getBoundingClientRect().top; if (top < cv.clientHeight * 0.72) at((60 + top) / 2 + 20); }
+      // большую постройку видно целиком: камера отъезжает
+      if (CAM.mode === 'orbit') { const s = G.bp.size, far = Math.min(ORBIT.dmax, Math.hypot(s[0], s[1], s[2]) * 1.35); if (CAM.dist < far && far > 26) camTo({ dist: far, t: G.bp.o ? [G.bp.o[0] + s[0] / 2, G.bp.o[1] + s[1] / 3, G.bp.o[2] + s[2] / 2] : CAM.t.slice() }, 600); }
       tip('bp'); tip('bpmat');
       uiRot();
       break;
