@@ -225,7 +225,7 @@ function loadShow(title, steps) {
   LOAD.scene = loadPickScene();
   const S = loadDraw(LOAD.scene);
   el.querySelector('.ld-t').textContent = title || S.title;
-  LOAD.steps = steps || []; LOAD.i = 0; LOAD.t0 = now(); LOAD.on = true;
+  LOAD.steps = steps || []; LOAD.i = 0; LOAD.t0 = now(); LOAD.on = true; LOAD.quiet = false;
   el.classList.remove('out');
   el.hidden = false;
   loadBar(0);
@@ -240,7 +240,8 @@ async function loadStep(i, part) {
   loadBar((i + (part || 0)) / n);
   const s = LOAD.steps[i];
   if (s) loadEl().querySelector('.ld-s').textContent = s + '…';
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  // в свёрнутом приложении кадров нет — не ждём их (мир открывается после обновления в фоне)
+  await new Promise((r) => { if (document.visibilityState === 'hidden') setTimeout(r, 0); else requestAnimationFrame(() => setTimeout(r, 0)); });
 }
 // убрать: не раньше LOAD_MIN после показа, плавно
 async function loadHide() {
@@ -248,7 +249,7 @@ async function loadHide() {
   loadBar(1);
   const el = loadEl();
   el.querySelector('.ld-s').textContent = 'Готово';
-  const wait = (window.__fastLoad ? 0 : LOAD_MIN) - (now() - LOAD.t0);
+  const wait = (window.__fastLoad || LOAD.quiet ? 0 : LOAD_MIN) - (now() - LOAD.t0);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   LOAD.on = false;
   el.classList.add('out');

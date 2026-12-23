@@ -1,7 +1,7 @@
 // Проверка «Шахты» в настоящем браузере (Chromium, WebGL): заставка; вид на телефонах, iPad и компьютере, светлая и тёмная тема;
 // стройка касаниями (поставить, сломать, отменить, взять блок), заготовка по слоям до конца, механизм (рычаг → лампы),
 // прогулка (клавиши и джойстик), ночь, сохранение после перезагрузки, файл мира (сохранить и открыть), переименовать и удалить,
-// самообновление (в списке — сразу, в мире — плашка и возврат в мир), работа без интернета;
+// обновление в фоне (скачивается незаметно, включается, когда свернули или открыли заново, на том же экране), работа без интернета;
 // версия 4: загрузочные экраны (восемь сцен, не меньше 1,5 с, шаги), окно «Материалы» и свои блоки, стрелки заготовки.
 // версия 5: живой мир (сутки, погода, животные, сохранение), область и свои заготовки, мебель, вагонетка, фоторежим, цвета и «Избранное».
 // версия 6: семь видов мира, поезд, лодка, жители (день, ночь, наряд, прогулка вместе), запись на пианино и шкатулка, разделы палитры, мир версии 5.
@@ -43,10 +43,17 @@ const each = (list) => list.filter(() => (ONLY && PART.length < 2) || mine(eachN
 const SITE = path.join(ROOT, '.work', 'site-' + PK);
 fs.mkdirSync(SITE, { recursive: true });
 const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const put = (build, ver) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build)
-  .replace(/(name="app-version" content=")[^"]*/, '$1' + (ver || SRC_VER)));
+const SW = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const SW_FILES = [...((SW.match(/^const FILES = \[([\s\S]*?)\];$/m) || [])[1] || '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const SITE_FILES = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const SRC_VER = (SRC.match(/name="app-version" content="(\d+)"/) || [])[1];
-for (const f of ['sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
+// выложить на «сайт» сборку с этой меткой: сначала страницу, потом sw.js с той же меткой
+const putSw = (build) => fs.writeFileSync(path.join(SITE, 'sw.js'), SW.replace(/^(const BUILD = ')[^']*/m, '$1' + build));
+const put = (build, ver) => {
+  fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build).replace(/(name="app-version" content=")[^"]*/, '$1' + (ver || SRC_VER)));
+  putSw(build);
+};
+for (const f of SITE_FILES) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   const p = path.join(SITE, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
@@ -71,7 +78,7 @@ const SIZES = [
   put('2026-01-01·aaaaaaaa');
   // новая страница: без заставки (кроме раздела о ней), без окна «Управление» при первом входе
   const open = async (w, h, opt = {}) => {
-    const ctx = await browser.newContext(Object.assign({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: w < 1300, colorScheme: 'light' }, opt));
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: w < 1300, colorScheme: 'light', serviceWorkers: 'block' }, opt));
     const page = await ctx.newPage();
     page.errs = []; page.setDefaultTimeout(9000);
     page.on('pageerror', (e) => page.errs.push(String(e)));
@@ -762,49 +769,126 @@ const SIZES = [
     await ctx.close();
   }
 
-  // ---------- самообновление ----------
+  // ---------- обновление в фоне ----------
   }
-  if (part('Самообновление')) {
-  {
-    const { ctx, page } = await open(393, 852);
-    await page.waitForTimeout(2000);
-    ok(await page.evaluate(() => __app.on && __app.found === null), 'та же сборка — ничего не происходит');
-    ok(/^\d+$/.test(SRC_VER || '') && await page.evaluate(() => __app.version) === SRC_VER, 'номер версии — целое число (' + SRC_VER + ')');
-    await page.click('[data-act="settings"]').catch(() => {});
-    await page.waitForTimeout(300);
-    ok(await page.evaluate((v) => (document.querySelector('.sheet') || document.body).innerText.includes('Версия ' + v), SRC_VER), 'в настройках — «Версия ' + SRC_VER + '»');
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    put('2026-01-02·bbbbbbbb');
-    await page.evaluate(() => __app.check());
-    await page.waitForFunction(() => window.__app && __app.build === '2026-01-02·bbbbbbbb', null, { timeout: 6000 }).catch(() => {});
-    ok(await page.evaluate(() => __app.build) === '2026-01-02·bbbbbbbb', 'в списке миров — обновилось само');
-    ok(!/[?&]v=/.test(page.url()), 'адрес после обновления чистый');
-    await page.waitForTimeout(300);
-    await newWorld(page, 'flat');
-    await page.evaluate(() => { const C = __app.CAM; C.t = [48, 20, 48]; C.dist = 24; C.pitch = 0.75; C.yaw = 0.6; __app.need(); });
-    await page.waitForTimeout(300);
-    const [sx, sy] = await proj(page, 48.5, 20, 48.5);
-    await page.touchscreen.tap(sx, sy);
-    await page.waitForTimeout(100);
-    put('2026-01-03·cccccccc', '999');
-    await page.evaluate(() => __app.check());
-    await page.waitForTimeout(600);
-    ok(await page.evaluate(() => __app.build) === '2026-01-02·bbbbbbbb', 'в мире — не перезагрузилось');
-    ok(await page.isVisible('#updbar'), 'в мире — плашка «Обновить»');
-    ok((await page.innerText('#updbar')).includes('Вышла версия 999'), 'на плашке — номер новой версии');
-    await shot(page, 'updbar');
-    await page.click('#updbar [data-upd="go"]');
-    await page.waitForFunction(() => window.__app && __app.build === '2026-01-03·cccccccc' && __app.screen === 'game' && __app.G.w, null, { timeout: 15000 }).catch(() => {});
-    ok(await page.evaluate(() => __app.build === '2026-01-03·cccccccc' && __app.screen === 'game'), '«Обновить» — обновилось и вернулось в мир');
-    ok(await count(page, 'planks_oak') === 1, 'только что поставленный блок не пропал');
-    await page.waitForFunction(() => /Обновлено до версии 999/.test(document.body.innerText), null, { timeout: 4000 }).catch(() => {});
-    ok(await page.evaluate(() => /Обновлено до версии 999/.test(document.body.innerText)), 'после обновления — «Обновлено до версии 999»');
-    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
-    await ctx.close();
-    put('2026-01-01·aaaaaaaa');
-  }
+  if (part('Обновление в фоне', true)) {
+  // своя страница: служебный sw.js включён; «свёрнуто» — подменяем видимость, и кадров в свёрнутом приложении нет, как на устройстве
+  const phone = async (opt = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 1, hasTouch: true, reducedMotion: 'reduce' });
+    await ctx.addInitScript((opt) => {
+      window.__calm = window.__noTips = true; if (!opt.splash) window.__noSplash = true;
+      let st = sessionStorage.getItem('__hid') ? 'hidden' : 'visible'; const q = [], raf = window.requestAnimationFrame.bind(window);
+      Object.defineProperty(document, 'visibilityState', { get: () => st, configurable: true });
+      window.requestAnimationFrame = (f) => { if (st === 'hidden') { q.push(f); return 0; } return raf(f); };
+      window.__vis = (s) => { st = s; if (s === 'hidden') sessionStorage.setItem('__hid', '1'); else { sessionStorage.removeItem('__hid'); q.splice(0).forEach((f) => raf(f)); } document.dispatchEvent(new Event('visibilitychange')); };
+      document.addEventListener('DOMContentLoaded', () => { const s = document.getElementById('splash'); window.__splashSeen = !!s && getComputedStyle(s).display !== 'none'; });
+      new MutationObserver((_, o) => { const s = document.getElementById('splash'); if (s) { window.__early = getComputedStyle(s).display !== 'none'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });
+    }, opt);
+    return ctx;
+  };
+  const start = async (ctx, addr) => {
+    const page = await ctx.newPage(); page.errs = []; page.setDefaultTimeout(9000); page.on('pageerror', (e) => page.errs.push(String(e)));
+    await page.goto(url + (addr || '')); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 9000 }).catch(() => {});
+    await page.waitForTimeout(200); await page.evaluate(() => { window.__same = true; }); return page;
+  };
+  const till = (page, k, v) => page.waitForFunction(([k, v]) => window.__app && __app[k] === v, [k, v], { timeout: 9000, polling: 100 }).then(() => true, () => false);
+  const vis = async (page, s) => { await page.evaluate((s) => window.__vis(s), s).catch(() => {}); await page.waitForTimeout(900); };
+  const same = (page) => page.evaluate(() => window.__same === true);
+  const mark = (page) => page.evaluate(() => { window.__same = true; });
+  const names = (page) => page.evaluate(async () => (await caches.keys()).sort().join());
+  const fresh = async (page, n, ver) => { put(V(n), ver); await page.evaluate(() => __app.check()); return till(page, 'found', V(n)); };
+  const V = (n) => `2026-01-0${n}·${String(n).repeat(8)}`;
+  const inWorld = (page) => page.waitForFunction(() => window.__app && __app.screen === 'game' && __app.G.w && __app.loaded(), null, { timeout: 15000, polling: 100 }).then(() => true, () => false); // polling: кадров в свёрнутом нет
 
+  if (each([1]).length) {
+    ok(SW_FILES.join() === ['./', ...SITE_FILES].join(), 'sw.js: в списке FILES — все файлы сайта');
+    ok((SRC.match(/name="app-build" content="([^"]*)/) || [])[1] === (SW.match(/^const BUILD = '([^']*)/m) || [])[1], 'метка в index.html и sw.js одна и та же');
+    ok(/^[1-9]\d*$/.test(SRC_VER || ''), `номер версии — целое число (${SRC_VER})`);
+    put(V(1));
+    const ctx = await phone({ splash: true }); let page = await start(ctx);
+    const first = [await names(page), ...await page.evaluate(() => [__app.on, __app.found, window.appUpdated])];
+    ok(first.join() === ['app:/:' + V(1), true, '', false].join(), `первый запуск — копия на устройстве, обычный запуск (${first.join(' · ')})`);
+    // заставка
+    ok(await page.evaluate(() => window.__early === true && !__app.splashGone()), 'обычный запуск — с заставкой');
+    ok(await fresh(page, 2), 'новая версия скачалась во время заставки');
+    await vis(page, 'hidden'); ok(await same(page), 'свернули на заставке — обновление ждёт'); await vis(page, 'visible');
+    await page.waitForSelector('#splash.tap', { timeout: 9000 }); await page.click('#splash'); await page.waitForTimeout(600);
+    ok(await same(page), 'заставка ушла, приложение на экране — не перезагружается');
+    await page.click('[data-act="settings"]'); await page.waitForTimeout(300);
+    ok((await page.innerText('.sheet')).includes('Версия ' + SRC_VER), 'в настройках — «Версия ' + SRC_VER + '»');
+    await vis(page, 'hidden'); ok(await same(page), 'открыто окно — обновление ждёт'); await vis(page, 'visible');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    // список миров: место в списке остаётся
+    await page.evaluate(() => { localStorage.setItem('sht:worlds', JSON.stringify(Array.from({ length: 14 }, (_, i) => ({ id: 'wx' + i, name: 'Мир ' + i, type: 'flat', seed: i, dim: 96, created: 1, updated: 1, view: null })))); });
+    await page.reload(); await page.waitForSelector('#splash.tap', { timeout: 9000 }); await page.click('#splash'); await page.waitForTimeout(600);
+    ok(await page.evaluate(() => __app.build) === V(2) && await page.evaluate(() => !window.appUpdated), 'открыли заново — сразу новая версия, и это обычный запуск');
+    await mark(page); await page.evaluate(() => window.scrollTo(0, 432)); await page.waitForTimeout(200);
+    const y0 = await page.evaluate(() => Math.round(scrollY)), before = await page.screenshot();
+    ok(await fresh(page, 3, '999'), 'следующая версия скачалась'); await page.waitForTimeout(700);
+    ok(await same(page) && before.equals(await page.screenshot()), 'на экране ничего не изменилось: ни плашки, ни перезагрузки');
+    await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
+    ok(await till(page, 'build', V(3)), 'свернули в списке миров — включилась новая версия');
+    await page.waitForTimeout(400); await vis(page, 'visible');
+    ok(y0 > 300 && await page.evaluate(() => Math.round(scrollY)) === y0, `место в списке прежнее (${y0})`);
+    ok(await page.evaluate(() => window.appUpdated && window.__early === false && __app.splashGone() && !document.getElementById('splash')), 'заставки после обновления нет — с первого кадра');
+    ok(!/Обновл|Вышла версия/.test(await page.evaluate(() => document.body.innerText)), 'сообщений об обновлении нет');
+    ok(page.url() === url, 'адрес чистый'); ok(await names(page) === 'app:/:' + V(3), 'прежняя копия удалена');
+    // только целиком: sw.js новый, а страницу сервер отдаёт прежнюю
+    await page.evaluate(() => caches.open('чужая копия')); putSw(V(4)); await page.evaluate(() => __app.check()); await page.waitForTimeout(1500);
+    ok(await page.evaluate(() => __app.found) === '' && await names(page) === 'app:/:' + V(3) + ',чужая копия', 'метки не совпали — работает прежняя версия, чужая копия цела');
+    put(V(4)); await page.evaluate(() => __app.check()); await till(page, 'found', V(4)); await page.close();
+    page = await start(ctx); ok(await page.evaluate(() => __app.build) === V(4) && await page.evaluate(() => window.__early === true), 'закрыли и открыли — новая версия, с заставкой');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+  for (const mode of each(['orbit', 'walk'])) {
+    const T = mode === 'walk' ? 'прогулка' : 'макет';
+    put(V(1));
+    const ctx = await phone(), page = await start(ctx);
+    await newWorld(page, 'flat', 'Мой'); await mark(page);
+    await page.evaluate((m) => { const A = __app; A.setMode(m); }, mode); await page.waitForTimeout(1200);
+    await page.evaluate((m) => { const A = __app, C = A.CAM; if (m === 'walk') { Object.assign(C.p, { x: 40.5, y: 20, z: 44.5, vx: 0, vy: 0, vz: 0, fly: false }); C.wyaw = 0.7; C.wpitch = -0.3; } else { C.t = [48, 20, 48]; C.dist = 24; C.pitch = 0.75; C.yaw = 0.6; } A.pickBlock(A.BID.stairs_marble); A.bpStart('well'); A.need(); }, mode);
+    await page.waitForTimeout(2300);
+    ok(await fresh(page, 2), `${T}: новая версия скачалась во время игры`); await page.waitForTimeout(800);
+    ok(await same(page) && !/Вышла версия|Обновить/.test(await page.evaluate(() => document.body.innerText)), `${T}: играем дальше — ни плашки, ни перезагрузки`);
+    // свернули и сразу вернулись: мир ещё пишется — под пальцами не перезагружаем
+    await page.evaluate(() => { window.__vis('hidden'); window.__vis('visible'); }); await page.waitForTimeout(900);
+    ok(await same(page), `${T}: свернули и сразу вернулись — игра идёт дальше`);
+    if (mode === 'orbit') {
+      await page.evaluate(() => { __app.areaMode(true); }); const area = await page.evaluate(() => !!__app.G.area);
+      await vis(page, 'hidden'); ok(area && await same(page), `${T}: выделена область — обновление ждёт`); await vis(page, 'visible');
+      await page.evaluate(() => { __app.areaMode(false); if (!__app.G.bp) __app.bpStart('well'); });
+      ok(await page.evaluate(() => !__app.G.area), `${T}: область закрыта`);
+    }
+    const look = () => page.evaluate(() => { const A = __app, C = A.CAM, r = (n) => Math.round(n * 100) / 100; return JSON.stringify({ id: A.SV.id, mode: C.mode, cam: C.mode === 'walk' ? [C.p.x, C.p.y, C.p.z, C.wyaw, C.wpitch].map(r) : [...C.t, C.dist, C.yaw, C.pitch].map(r), hot: A.ST.hotbar, slot: A.ST.slot, bp: A.G.bp && [A.G.bp.id, A.G.bp.o, A.G.bp.rot] }); });
+    // блок поставлен только что, автосохранения (1,5 с) ещё не было
+    await page.evaluate(() => { __app.editCells([[30, 20, 30, __app.BID.gold, 0]]); }); const a = await look();
+    await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
+    ok(await till(page, 'build', V(2)), `${T}: свернули — включилась новая версия`);
+    ok(await inWorld(page), `${T}: мир открылся, пока приложение свёрнуто` + (await page.evaluate(() => document.visibilityState) === 'hidden' ? '' : ' — а оно уже на экране'));
+    await vis(page, 'visible'); const b = await look();
+    ok(a === b, `${T}: тот же мир, камера, блоки в руке и заготовка` + (a === b ? '' : ` — было ${a}, стало ${b}`));
+    ok(await page.evaluate(() => __app.getId(__app.G.w, 30, 20, 30) === __app.BID.gold), `${T}: только что поставленный блок на месте`);
+    ok(await page.evaluate(() => window.appUpdated && window.__early === false && document.getElementById('load').hidden), `${T}: ни заставки, ни загрузочного экрана`);
+    await shot(page, 'upd-' + mode); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+  if (each([1]).length) {
+    // с настоящей версии 9: у неё последний раз была плашка и другая копия на устройстве
+    const V9 = '0b3c06377a284832d9610ed2185d489e9b707fe6', old = (f) => require('child_process').execFileSync('git', ['show', V9 + ':' + f], { cwd: ROOT, maxBuffer: 1 << 26 });
+    fs.writeFileSync(path.join(SITE, 'index.html'), old('index.html')); fs.writeFileSync(path.join(SITE, 'sw.js'), old('sw.js'));
+    const ctx = await phone(), page = await ctx.newPage(); page.errs = []; page.setDefaultTimeout(9000); page.on('pageerror', (e) => page.errs.push(String(e)));
+    await page.goto(url); await page.evaluate(() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)); await page.reload(); await page.waitForTimeout(400);
+    await newWorld(page, 'flat', 'Из девятой'); await page.evaluate(() => { __app.editCells([[30, 20, 30, __app.BID.gold, 0]]); });
+    ok(await page.evaluate(() => __app.version) === '9' && await names(page) === 'sht-v1', 'открыта версия 9 со своей копией');
+    put(V(5)); await page.evaluate(() => __app.check()); await page.click('#updbar [data-upd="go"]');
+    ok(await till(page, 'build', V(5)) && await inWorld(page), 'с версии 9 — обновилось и вернулось в мир');
+    ok(await page.evaluate(() => __app.getId(__app.G.w, 30, 20, 30) === __app.BID.gold && window.__early === false), 'блок на месте, заставки нет');
+    await page.waitForFunction(async () => (await caches.keys()).join().startsWith('app:'), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
+    ok(await names(page) === 'app:/:' + V(5) && page.url() === url, 'копия версии 9 заменена новой, адрес чистый');
+    await mark(page); ok(await fresh(page, 6), 'дальше — уже в фоне: скачалась'); await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
+    ok(await till(page, 'build', V(6)) && await inWorld(page), 'и включилась, когда свернули, в том же мире');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+  put('2026-01-01·aaaaaaaa');
 
   // ---------- версия 4: загрузочные экраны ----------
   }
@@ -959,8 +1043,7 @@ const SIZES = [
     await page.addInitScript(() => { window.__noSplash = true; });
     const lurl = url.replace('127.0.0.1', 'localhost');
     await page.goto(lurl);
-    await page.evaluate(() => navigator.serviceWorker.register('sw.js'));
-    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 9000 }); // копию приложение скачивает само
     await page.reload();
     await page.waitForTimeout(500);
     await ctx.setOffline(true);
