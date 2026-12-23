@@ -988,6 +988,8 @@ const SIZES = [
     if (vis(pn)) { const q = pn.getBoundingClientRect(); for (const e of pn.querySelectorAll('button')) { const r = e.getBoundingClientRect(); if (r.right > q.right + 1 || r.left < q.left - 1 || r.bottom > q.bottom + 1) bad.push('вылезла из панели: ' + (e.textContent || e.dataset.act)); if (r.height < 40) bad.push('низкая: ' + (e.textContent || e.dataset.act)); if (e.scrollWidth > e.clientWidth + 2) bad.push('обрезана: ' + e.textContent); } }
     return bad.join('; ');
   });
+  // «Пойдём со мной» — в сохранении почти сразу, не дожидаясь обычного автосохранения (1,5–4 с)
+  const saved = (page, k) => page.waitForFunction((k) => (((__app.worlds()[0] || {}).view || {}).ents || []).some((e) => e.k === k && e.tm), k, { timeout: 700 }).then(() => true, () => false);
   const cam5 = (page, t, dist, pitch, yaw) => page.evaluate(([t, dist, pitch, yaw]) => { const C = __app.CAM; C.t = t; C.dist = dist; C.pitch = pitch; C.yaw = yaw; __app.need(); }, [t, dist, pitch, yaw]);
   const tap5 = async (page, x, y, z) => { const q = await proj(page, x, y, z); if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(q[0], q[1]); else await page.mouse.click(q[0], q[1]); await page.waitForTimeout(420); };
   const bright = (page) => page.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 40; const g = c.getContext('2d'); __app.redraw(); g.drawImage(__app.R.cv, 0, 0, 60, 40); const d = g.getImageData(0, 0, 60, 40).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / d.length / 0.75 / 255 * 1; });
@@ -1100,6 +1102,7 @@ const SIZES = [
     await page.evaluate((Y) => { __app.entEdit(__app.petNew(__app.G.w, 'cat', 30, Y, 30), true); const P = __app.CAM.p; Object.assign(P, { x: 30.5, y: Y, z: 33.5 }); __app.ST.pets = false; __app.need(); }, Y); await page.waitForTimeout(300);
     const cp = await page.evaluate(() => { const e = __app.G.w.ents.find((q) => q.k === 'cat'); __app.ST.pets = true; e.wait = 30; return [e.x, e.y, e.z]; }); await page.waitForTimeout(150); await tap5(page, cp[0], cp[1] + 0.3, cp[2]);
     ok(await page.isVisible('[data-act="pettame"]'), `${name}: кошку можно погладить и позвать с собой`); await shot(page, 'v5-cat-' + name); await page.click('[data-act="pettame"]');
+    ok(await saved(page, 'cat'), `${name}: «Пойдём со мной» у кошки сохраняется сразу`);
     await page.waitForTimeout(1900); await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 });
     ok(await page.evaluate(() => [...__app.G.w.signs.values()].join() === 'Наш дом' && __app.G.w.ents.some((e) => e.k === 'cart') && __app.G.w.ents.some((e) => e.k === 'cat' && e.tame)), `${name}: табличка, вагонетка и кошка на месте после перезагрузки`);
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
@@ -1184,6 +1187,7 @@ const SIZES = [
     // житель: поставить, поздороваться, наряд, ночью — спать
     await take('жительница', 'woman'); await at(46.5, Y, 45.5); ok(await page.evaluate(() => __app.G.w.ents.some((e) => e.k === 'woman')), `${name}: жительница поставлена`);
     const fp = await page.evaluate(() => { const e = __app.G.w.ents.find((q) => q.k === 'woman'); e.wait = 60; return [e.x, e.y, e.z]; }); await at(fp[0], fp[1] + 0.9, fp[2]); ok(await page.isVisible('[data-act="folktame"]') && !(await clash(page)), `${name}: жительница здоровается (${await page.innerText('#bppanel').then((t) => t.split('\n').slice(0, 2).join(': '))}) ${await clash(page)}`);
+    await page.click('[data-act="folktame"]'); ok(await saved(page, 'woman'), `${name}: «Пойдём со мной» у жительницы сохраняется сразу`); await page.click('[data-act="folktame"]');
     const v0 = await page.evaluate(() => __app.G.w.ents.find((q) => q.k === 'woman').v); await page.click('[data-act="folkwear"]'); ok(await page.evaluate(() => __app.G.w.ents.find((q) => q.k === 'woman').v) !== v0, `${name}: наряд меняется`); await shot(page, 'v6-folk-' + name); await page.click('[data-act="ctxx"]').catch(() => {});
     const slept = await page.evaluate(() => { const e = __app.G.w.ents.find((q) => q.k === 'woman'); e.wait = 0; __app.setTod(23); for (let i = 0; i < 60 * 60 && e.st !== 'sleep'; i++) entsStep(__app.G.w, 1 / 60, null, { folk: true, night: true }); return e.st; }); ok(slept === 'sleep', `${name}: ночью ложится в кровать`); await cam5(page, [50.5, Y, 46.5], low ? 9 : 10, 0.8, 0); await page.waitForTimeout(400); await shot(page, 'v6-sleep-' + name); await page.evaluate(() => __app.setTod(12));
     // пианино: записать мелодию; шкатулка играет её
