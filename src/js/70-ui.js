@@ -1,6 +1,5 @@
 // ===================== Экраны: список миров, игра, окна =====================
 let SCREEN = 'home';
-let HOTBAR_N = 9;
 const UI = { sheet: null, kind: '', newType: 'island', imp: null };
 const ICO = {
   place: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5V20.5"/></svg>',
@@ -23,6 +22,12 @@ const ICO = {
   open: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   mats: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="#3D8BFF" stroke="none"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="#FFC21A" stroke="none"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="#36C46A" stroke="none"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="#E85BD8" stroke="none"/></svg>',
   ar: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  move: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>',
+  more: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/></svg>',
+  ctl: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',
+  hand: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5V5.2a1.6 1.6 0 0 1 3.2 0V11m0-1.6a1.6 1.6 0 0 1 3.2 0V11m0-.6a1.6 1.6 0 0 1 3.2 0v4.4c0 3.6-2.3 6-5.6 6-2.7 0-4.1-1.2-5.3-3.2L4.4 14a1.6 1.6 0 0 1 2.6-1.8l1 1.2"/></svg>',
+  pick: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 6.8l4 4M14.6 5.4l1.5-1.5a2.3 2.3 0 0 1 3.3 0l.7.7a2.3 2.3 0 0 1 0 3.3l-1.5 1.5zM13.4 8.4L5.6 16.2 4 20l3.8-1.6 7.8-7.8"/></svg>',
+  pin: '<svg class="pn" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5V3.8a3 3 0 0 1 6 0V5h.6v5.4H2.4V5zm1.4 0h3.2V3.8a1.6 1.6 0 0 0-3.2 0z" fill="currentColor"/></svg>',
   hi: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 20V8M7 13l5-5 5 5"/></svg>',
   theme: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
 };
@@ -38,7 +43,7 @@ function openSheet(kind, html, wide) {
   sh.scrollTop = 0;
   UI.sheet = kind; UI.kind = kind; UI.openAt = now();
   ST.keys.clear(); padReset();
-  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.pointerLockElement) { ST.relock = true; document.exitPointerLock(); }
   const inp = sh.querySelector('input[autofocus]');
   if (inp && !coarse()) setTimeout(() => inp.focus(), 50);
   lazyIcons();
@@ -50,6 +55,8 @@ function closeSheet() {
   $('#sheet').hidden = true; $('#veil').hidden = true; $('#sheet').innerHTML = '';
   UI.sheet = null;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  // окно закрыли — мышь снова у взгляда (если следом не появилась панель, в которой надо нажимать)
+  if (ST.relock) { ST.relock = false; setTimeout(() => { if (!UI.sheet && SCREEN === 'game' && !panelKind() && canLock()) requestLock(); }, 30); }
   need();
 }
 const head = (title) => '<div class="sh-h"><h2>' + esc(title) + '</h2><button type="button" class="ib" data-act="close" aria-label="Закрыть">' + ICO.x + '</button></div>';
@@ -141,6 +148,7 @@ async function openWorld(id, cont) {
   startLoop();
   store.set('last', id); store.set('inGame', true);
   await loadHide();
+  if (!info.view) camArrive(); // новый мир: показали целиком — и подъехали ближе
   setTimeout(() => tip('start'), 600);
 }
 // создать мир и сразу открыть — один загрузочный экран на всё
@@ -164,25 +172,39 @@ async function leaveWorld() {
 function uiHotbar() {
   if (SCREEN !== 'game') return;
   const vw = window.innerWidth - 20;
-  // размер ячейки и сколько их помещается рядом с двумя кнопками по краям
-  const side = vw <= 430 ? 50 : 56, slot = vw <= 430 ? 44 : vw < 700 ? 50 : 54;
-  const room = vw - 2 * side - 2 * 8 - 10;
-  HOTBAR_N = clamp(Math.floor((room + 5) / (slot + 5)), 4, 9);
-  if (ST.slot >= HOTBAR_N) ST.slot = HOTBAR_N - 1;
-  const hb = $('#hotbar');
-  hb.style.setProperty('--slot', slot + 'px');
+  // размер ячейки; на узком экране видно часть, остальное — листать вбок (край следующей ячейки выглядывает)
+  const side = vw <= 430 ? 50 : 56, slot = vw <= 430 ? 44 : vw < 700 ? 50 : 54, gap = vw <= 430 ? 3 : 5, step = slot + gap;
+  const room = vw - 2 * side - 2 * 8, all = 9 * step + 10 - gap, hb = $('#hotbar'), sl = hb.scrollLeft;
+  hb.classList.toggle('scr', all > room);
+  hb.style.setProperty('--slot', slot + 'px'); hb.style.gap = gap + 'px';
+  hb.style.maxWidth = all > room ? Math.floor(room) + 'px' : '';
   let h = '';
-  for (let k = 0; k < HOTBAR_N; k++) {
+  for (let k = 0; k < 9; k++) {
     const id = ST.hotbar[k];
-    h += '<button type="button" class="slot' + (k === ST.slot && ST.tool === 'place' ? ' on' : '') + '" role="option" aria-selected="' + (k === ST.slot) + '" data-slot="' + k + '" aria-label="' + esc(BL[id].name) + '" title="' + esc(BL[id].name) + '"><img src="' + blockIcon(id) + '" alt="">' + (coarse() ? '' : '<span class="k">' + (k + 1) + '</span>') + '</button>';
+    h += '<button type="button" class="slot' + (k === ST.slot && ST.tool === 'place' ? ' on' : '') + (ST.pins.has(id) ? ' pin' : '') + '" role="option" aria-selected="' + (k === ST.slot) + '" data-slot="' + k + '" aria-label="' + esc(BL[id].name) + (ST.pins.has(id) ? ', закреплён' : '') + '" title="' + esc(BL[id].name) + (coarse() ? '' : ST.pins.has(id) ? ' — правый клик: открепить' : ' — правый клик: закрепить') + '"><img src="' + blockIcon(id) + '" alt="">' + (ST.pins.has(id) ? ICO.pin : '') + (coarse() ? '' : '<span class="k">' + (k + 1) + '</span>') + '</button>';
   }
   hb.innerHTML = h;
+  hb.scrollLeft = sl;
+  // выбранный блок всегда на виду
+  if (all > room && (ST.slot !== UI.slotSeen || UI.slotId !== ST.hotbar[ST.slot])) {
+    const x = ST.slot * step, w = hb.clientWidth;
+    if (x < hb.scrollLeft + 5 || x + step > hb.scrollLeft + w) hb.scrollTo({ left: clamp(x - (w - step) / 2, 0, all), behavior: 'auto' });
+  }
+  UI.slotSeen = ST.slot; UI.slotId = ST.hotbar[ST.slot];
   const bt = $('#bTool');
   bt.innerHTML = ST.tool === 'place' ? ICO.place : ICO.brk;
   bt.classList.toggle('brk', ST.tool === 'break');
   bt.setAttribute('aria-label', ST.tool === 'place' ? 'Сейчас: ставить. Нажмите, чтобы ломать' : 'Сейчас: ломать. Нажмите, чтобы ставить');
   bt.title = ST.tool === 'place' ? 'Ставить (B — ломать)' : 'Ломать (B — ставить)';
-  uiRot();
+  uiRot(); uiPick(); uiActs();
+}
+function uiPick() { const b = $('#bPick'); if (b) { b.classList.toggle('on', !!ST.pick); b.setAttribute('aria-pressed', !!ST.pick); } }
+// кнопки прогулки: под прицелом дверь или рычаг — вместо кубика рука
+function uiActs() {
+  const p = $('#bPut'); if (!p) return;
+  const hand = ST.crossHand && !ST.pick, k = ST.pick ? 'pick' : hand ? 'hand' : 'place';
+  if (p.dataset.k !== k) { p.dataset.k = k; p.innerHTML = ICO[k]; p.setAttribute('aria-label', k === 'place' ? 'Поставить' : k === 'hand' ? 'Нажать' : 'Взять такой же'); }
+  if (!$('#bBrk').firstChild) $('#bBrk').innerHTML = ICO.brk;
 }
 // ↻ — только у блоков, которые «смотрят» на игрока; цифра — сколько раз повернули
 function uiRot() {
@@ -195,28 +217,37 @@ function uiRot() {
 function uiTop() { const b = $('#bTop'); if (b) { b.hidden = CAM.mode !== 'orbit'; b.classList.toggle('on', CAM.mode === 'orbit' && isTop()); } }
 // кнопки полёта не должны прятаться под панелью заготовки (на телефоне стоя панель во всю ширину)
 function fixWalkpad() {
-  const wp = $('#walkpad'), bp = $('#bppanel');
-  wp.style.bottom = '';
-  if (wp.hidden || bp.hidden) return;
-  const a = wp.getBoundingClientRect(), b = bp.getBoundingClientRect();
-  if (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom) wp.style.bottom = Math.ceil(window.innerHeight - b.top + 10) + 'px';
+  const bp = $('#bppanel');
+  for (const wp of [$('#walkpad'), $('#acts')]) {
+    wp.style.bottom = ''; wp.classList.remove('wrow');
+    if (wp.hidden || bp.hidden) continue;
+    const a = wp.getBoundingClientRect(), b = bp.getBoundingClientRect();
+    if (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom) wp.style.bottom = Math.ceil(window.innerHeight - b.top + 10) + 'px';
+    // на маленьком телефоне над высокой панелью тесно — кнопки в один ряд
+    if (wp.getBoundingClientRect().top < $('.g-side').getBoundingClientRect().bottom + 8) wp.classList.add('wrow');
+  }
 }
 function uiMode() {
   if (SCREEN !== 'game') return;
   for (const b of document.querySelectorAll('.seg button')) b.classList.toggle('on', b.dataset.v === CAM.mode);
   const walk = CAM.mode === 'walk';
   const touch = coarse() || ST.touched;
-  $('#walkpad').hidden = !walk || !touch || !!ST.ride;
   const pads = touch && (walk || ST.joyOrbit !== false);
+  // в прогулке — прыжок и полёт, в макете — поднять и опустить камеру
+  const wp = $('#walkpad'), cross = crossOn();
+  wp.hidden = !pads || !!ST.ride; wp.classList.toggle('orb', !walk);
+  $('#acts').hidden = !cross;
+  $('#bBrk').hidden = !!G.area || !!(G.bp && !G.bp.placed);
   $('#joyL').hidden = !pads || !!(ST.ride && ST.ride.kind !== 'boat'); $('#joyR').hidden = !pads; // сидя и в вагонетке идти некуда
   $('#game').classList.toggle('pads', pads);
   if (!pads && (ST.pad.L || ST.pad.R)) padReset();
-  $('#cross').hidden = !(walk && ST.locked);
+  $('#cross').hidden = !(walk && (ST.locked || cross));
   const fly = walk && CAM.p.fly;
-  $('#bDown').hidden = !fly;
+  $('#bDown').hidden = walk && !fly;
   const fb = document.querySelector('[data-act="fly"]');
-  fb.classList.toggle('on', fly);
-  $('#bUp').setAttribute('aria-label', fly ? 'Вверх' : 'Прыжок');
+  fb.classList.toggle('on', fly); fb.hidden = !walk;
+  $('#bUp').classList.toggle('big', walk);
+  $('#bUp').setAttribute('aria-label', walk ? (fly ? 'Вверх' : 'Прыжок') : 'Камеру выше'); $('#bDown').setAttribute('aria-label', walk ? 'Вниз' : 'Камеру ниже');
   document.querySelector('[data-act="undo"]').disabled = !G.undo.length;
   document.querySelector('[data-act="redo"]').disabled = !G.redo.length;
   uiBp();
@@ -240,7 +271,7 @@ function fixPads() {
 }
 function uiBp0() {
   const el = $('#bppanel'), b = G.bp;
-  el.className = 'bppanel';
+  el.className = 'bppanel'; panelMouse();
   if (SCREEN === 'game' && G.w && !ST.photo) {
     if (G.area) { el.hidden = false; el.classList.add('areap'); areaPanel(el); return; }
     if ((ST.ride || UI.ctx) && ctxPanel(el)) { el.hidden = false; el.classList.add('ctxp'); return; }
@@ -248,19 +279,24 @@ function uiBp0() {
   if (!b || SCREEN !== 'game') { el.hidden = true; return; }
   const def = bpGet(b.id);
   el.hidden = false;
+  const slim = window.innerWidth <= 520 || window.innerHeight <= 500; // телефон: всё в одну строку, остальное — под «Точно» и «⋯»
+  el.classList.toggle('slim', slim); el.classList.toggle('wide', !slim);
+  const B = (act, ico, name, o) => '<button type="button" class="gb' + (o && o.on ? ' on' : '') + (o && o.cls ? ' ' + o.cls : '') + '" data-act="' + act + '"' + (o && o.off ? ' disabled' : '') + (o && o.exp !== undefined ? ' aria-expanded="' + !!o.exp + '"' : '') + ' aria-label="' + name + '" title="' + (o && o.t || name) + '">' + ico + '</button>';
   const matBtn = '<button type="button" class="gb mt" data-act="bpmat" aria-label="Материалы" title="Материалы: какие блоки нужны, свои блоки">' + ICO.mats + '<span>Материалы</span></button>';
-  // стрелки: сдвинуть на клетку — пока не поставлен ни один блок по подсказке. «Вперёд» — от вас
-  const mv = !b.o || !bpMovable() ? '' : '<div class="bpmv"><span>Сдвинуть</span>'
+  const x = B('bpx', ICO.x, 'Убрать заготовку', { cls: 'px' });
+  // «Точно»: стрелки — сдвинуть на клетку, пока не поставлен ни один блок по подсказке. «Вперёд» — от вас
+  const can = !!b.o && bpMovable(), fine = can ? B('bpfine', ICO.move, 'Точно: сдвинуть стрелками', { on: UI.fine, exp: UI.fine }) : '';
+  const mv = !can || !UI.fine ? '' : '<div class="bpmv"><span>Сдвинуть на клетку</span>'
     + [['l', 'Влево', 270], ['f', 'Дальше от вас', 0], ['b', 'Ближе к вам', 180], ['r', 'Вправо', 90]].map(([d, n, a]) => '<button type="button" class="gb" data-act="bpmv" data-d="' + d + '" aria-label="' + n + '" title="' + n + ' (стрелки)" style="--a:' + a + 'deg">' + ICO.ar + '</button>').join('')
     + '<button type="button" class="gb" data-act="bpmv" data-d="u" aria-label="Выше" title="Выше (PgUp)">' + ICO.hi + '</button>'
     + '<button type="button" class="gb dn" data-act="bpmv" data-d="d" aria-label="Ниже" title="Ниже (PgDn)">' + ICO.hi + '</button></div>';
   if (!b.placed) {
-    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? 'Можно повернуть, сдвинуть или коснуться другого места' : def.clip ? 'Коснитесь места, куда поставить' : 'Коснитесь земли, где строить') + '</small></div>'
-      + '<button type="button" class="gb" data-act="bprot" aria-label="Повернуть" title="Повернуть (R)">' + ICO.rot + '</button>'
-      + '<button type="button" class="gb' + (b.mir ? ' on' : '') + '" data-act="bpmir" aria-label="Отразить" title="Отразить слева направо">' + ICO.mir + '</button>'
-      + matBtn
-      + '<button type="button" class="go" data-act="' + (def.clip ? 'clipput' : 'bpgo') + '"' + (b.o ? '' : ' disabled style="opacity:.45"') + '>' + (def.clip ? 'Поставить' : 'Строить здесь') + '</button>'
-      + '<button type="button" class="gb px" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>' + mv;
+    el.innerHTML = (slim ? '' : '<div class="bt"><b>' + esc(def.name) + '</b><small>' + (b.o ? (coarse() ? 'Тащите пальцем на место' : 'Тащите мышью на место') : 'Коснитесь места') + '</small></div>')
+      + B('bprot', ICO.rot, 'Повернуть', { t: 'Повернуть (R)' })
+      + B('bpmir', ICO.mir, 'Отразить', { on: b.mir, t: 'Отразить слева направо' })
+      + matBtn + fine
+      + '<button type="button" class="go" data-act="' + (def.clip ? 'clipput' : 'bpgo') + '"' + (b.o ? '' : ' disabled style="opacity:.45"') + '>' + (def.clip ? 'Поставить' : slim ? 'Строить' : 'Строить здесь') + '</button>'
+      + x + mv;
     return;
   }
   const total = b.cells.length, left = bpLeft(), L = bpLayers();
@@ -269,16 +305,24 @@ function uiBp0() {
       + '<button type="button" class="go" data-act="bpx">Готово</button>';
     return;
   }
-  const ll = bpLeft(b.layer);
-  el.innerHTML = '<div class="bt"><b>' + esc(def.name) + ' · слой ' + (b.layer + 1) + ' из ' + L + '</b><small>' + (b.all ? 'Видны все слои · ' : '') + 'в слое осталось ' + ll + ' · всего ' + left + '</small><div class="bar"><i style="width:' + Math.round((1 - left / total) * 100) + '%"></i></div></div>'
-    + '<button type="button" class="gb" data-act="bpdown" aria-label="Слой ниже" title="Слой ниже"' + (b.layer ? '' : ' disabled') + '>' + ICO.next + '</button>'
-    + '<button type="button" class="gb" data-act="bpup" aria-label="Слой выше" title="Слой выше"' + (b.layer < L - 1 ? '' : ' disabled') + '>' + ICO.prev + '</button>'
-    + '<button type="button" class="gb' + (b.all ? ' on' : '') + '" data-act="bpall" aria-label="Показать все слои" title="Все слои">' + ICO.layers + '</button>'
-    + '<button type="button" class="gb hl hl-' + R.ghostStyle + '" data-act="bphl" aria-label="Подсветка: ' + GHOST_STYLE[R.ghostStyle].name + '" title="Подсветка">' + ICO.glow + '</button>'
-    + matBtn
-    + '<button type="button" class="gb' + (UI.fill ? ' on' : '') + '" data-act="bpfl" aria-expanded="' + !!UI.fill + '" aria-label="Достроить сразу" title="Достроить сразу: слой или всё">' + ICO.wand + '</button>'
-    + '<button type="button" class="gb px" data-act="bpx" aria-label="Убрать заготовку">' + ICO.x + '</button>'
-    + (UI.fill ? '<div class="bpfl"><span>Достроить сразу</span>' + pGo('bpfill', 'Этот слой', 'layer', 'sec') + pGo('bpfill', 'Всё', 'all', 'sec') + (bpWild().length ? pGo('bpfill', 'Расчистить место', 'wild', 'sec') : '') + '</div>' : mv);
+  const ll = bpLeft(b.layer), tools = B('bpdown', ICO.next, 'Слой ниже', { off: !b.layer })
+    + B('bpup', ICO.prev, 'Слой выше', { off: b.layer >= L - 1 })
+    + B('bpall', ICO.layers, 'Показать все слои', { on: b.all, t: 'Все слои' })
+    + B('bphl', ICO.glow, 'Подсветка: ' + GHOST_STYLE[R.ghostStyle].name, { cls: 'hl hl-' + R.ghostStyle, t: 'Подсветка' })
+    + matBtn.replace('gb mt', 'gb mt ic') + fine;
+  const wand = B('bpfl', ICO.wand, 'Достроить сразу', { on: UI.fill, exp: UI.fill, t: 'Достроить сразу: слой или всё' });
+  const fill = UI.fill ? '<div class="bpfl"><span>Достроить сразу</span>' + pGo('bpfill', 'Этот слой', 'layer', 'sec') + pGo('bpfill', 'Всё', 'all', 'sec') + (bpWild().length ? pGo('bpfill', 'Расчистить место', 'wild', 'sec') : '') + '</div>' : '';
+  const bar = '<div class="bar"><i style="width:' + Math.round((1 - left / total) * 100) + '%"></i></div></div>';
+  el.innerHTML = slim
+    ? '<div class="bt"><b>' + esc(def.name) + '</b><small>слой ' + (b.layer + 1) + ' из ' + L + ' · осталось ' + ll + '</small>' + bar + wand + B('bpmore', ICO.more, 'Ещё: слои, подсветка, материалы', { on: UI.more, exp: UI.more }) + x + fill + (!UI.more ? '' : mv || '<div class="bpmo">' + tools + '</div>')
+    : '<div class="bt"><b>' + esc(def.name) + '</b><small>слой ' + (b.layer + 1) + ' из ' + L + ' · осталось ' + ll + '</small>' + bar + tools + wand + x + (fill || mv);
+}
+// повернуть на месте: середина заготовки остаётся там же
+function bpTurn() {
+  const b = G.bp; if (!b) return;
+  const c = b.o && [b.o[0] + b.size[0] / 2, b.o[2] + b.size[2] / 2];
+  bpSetRot(b.rot + 1);
+  if (c) { b.o[0] = clamp(Math.round(c[0] - b.size[0] / 2), 0, Math.max(0, W - b.size[0])); b.o[2] = clamp(Math.round(c[1] - b.size[2] / 2), 0, Math.max(0, D - b.size[2])); bpRefresh(); }
 }
 // сдвинуть заготовку на клетку: стрелки — относительно экрана (↑ — дальше от вас), u/d — выше и ниже
 function bpNudge(d) {
@@ -291,7 +335,7 @@ function bpNudge(d) {
     const a = d === 'f' ? f : d === 'b' ? [-f[0], -f[1]] : d === 'r' ? r : [-r[0], -r[1]];
     v = Math.abs(a[0]) >= Math.abs(a[1]) ? [Math.sign(a[0]), 0, 0] : [0, 0, Math.sign(a[1])];
   }
-  if (bpMove(v[0], v[1], v[2])) { sfx('tick'); saveSoon(true); } else { sfx('deny'); toast(v[1] ? (v[1] > 0 ? 'Выше нельзя — край мира' : 'Ниже нельзя') : 'Дальше край мира', 1200); }
+  if (bpMove(v[0], v[1], v[2])) { G.bp.up = (G.bp.up || 0) + v[1]; sfx('tick'); saveSoon(true); } else { sfx('deny'); toast(v[1] ? (v[1] > 0 ? 'Выше нельзя — край мира' : 'Ниже нельзя') : 'Дальше край мира', 1200); }
 }
 // окно «Материалы»: какие блоки нужны заготовке, сколько осталось; касание — поставить вместо свой блок
 function showMats() {
@@ -384,7 +428,7 @@ function showPalette() {
     h += '<div class="pgrp" data-s="' + c.s + '"><div class="cat">' + esc(c.name) + '</div><div class="pal">' + fams.map(famTile).join('') + list.map((b) => (b.fam ? palBtn(b).replace('class="pb', 'hidden data-solo="1" class="pb') : palBtn(b))).join('') + '</div></div>';
   }
   h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово.</p>';
-  h += '<p style="margin-top:16px">Выбранный блок встаёт первым в нижней панели. Долгое касание блока в мире — взять такой же.</p>';
+  h += '<p style="margin-top:16px">Выбранный блок встаёт в нижнюю панель. Взять такой же, как в мире, — пипетка ' + sides('слева') + ' на экране.</p>';
   openSheet('palette', h, true);
   $('#palQ').addEventListener('input', palFilter); if (ps !== 'all') palFilter();
 }
@@ -426,8 +470,7 @@ function showMenu() {
   h += swRow('night', ICO.moon, 'Ночь', ST.night, 'Ночью светятся лампы, факелы и окна');
   h += '<button type="button" class="row" data-act="photo">' + ICO.cam + '<span>Фоторежим<br><small>Без кнопок, со своим временем суток</small></span></button>';
   h += swRow('sound', ICO.sound, 'Звук', AU.on);
-  h += swRow('autojump', ICO.jump, 'Автопрыжок', ST.autoJump !== false, 'В прогулке сам запрыгивает на ступеньку');
-  if (coarse() || ST.touched) h += swRow('joyorb', ICO.joy, 'Джойстики в макете', ST.joyOrbit !== false, 'Левый — сдвигать мир, правый — вращать и наклонять');
+  h += '<button type="button" class="row" data-act="controls">' + ICO.ctl + '<span>Управление<br><small>' + (isTouch() ? 'Скорость взгляда, джойстики, для левши' : 'Скорость взгляда, трекпад, автопрыжок') + '</small></span></button>';
   h += '<button type="button" class="row" data-act="export">' + ICO.file + '<span>Сохранить мир в файл</span></button>';
   h += '<button type="button" class="row" data-act="rename" data-id="' + esc(SV.id || '') + '">' + ICO.pen + '<span>Переименовать мир</span></button>';
   h += '<button type="button" class="row" data-act="help">' + ICO.help + '<span>Как играть</span></button>';
@@ -436,18 +479,21 @@ function showMenu() {
 }
 function showHelp() {
   const t = coarse();
+  const jo = CTL.lefty ? ['правый', 'левый'] : ['левый', 'правый'];
   let h = head('Как играть');
   h += '<div class="help">';
   h += '<h3>Ставить и ломать</h3><ul>'
-    + '<li>Касание — поставить блок на грань, которой коснулись. Пока палец на экране, видно, что встанет; уведите палец — блок не встанет.</li>'
+    + '<li>Касание — поставить блок на грань, которой коснулись.</li>'
+    + (t ? '<li>Нужно точно в клетку — подержите палец: над ним появится лупа. Ведите палец и отпустите. Передумали — отпустите внизу, на «Отмена», или коснитесь вторым пальцем.</li>' : '')
     + '<li>Красным — сюда нельзя (на экране появится, почему).</li>'
     + '<li>Кнопка слева от блоков — «ставить» или «ломать».</li>'
     + '<li>Касание рычага, кнопки, двери, люка, калитки — нажать или открыть.</li>'
-    + '<li>Долгое касание блока в мире — взять такой же.</li>'
+    + '<li>Пипетка слева — взять такой же блок: нажмите её и коснитесь блока в мире.</li>'
     + '<li>Стрелки справа — отменить и вернуть.</li></ul>';
   h += '<h3>Блоки</h3><ul>'
     + '<li>Квадратики справа внизу — все блоки, с поиском по названию. Вверху палитры — недавние; звёздочка рядом с поиском собирает «Избранное». Шерсть, бетон и ковры — одной плиткой, внутри 16 цветов.</li>'
-    + '<li>Новый блок встаёт первым в нижней панели, самый давний уходит.</li>'
+    + '<li>Внизу девять блоков' + (t ? '; на телефоне панель листается вбок' : '') + '. Новый встаёт первым, самый давний уходит.</li>'
+    + '<li>Любимый блок можно закрепить: ' + (t ? 'подержите его внизу' : 'правый клик по нему внизу') + ' — появится замочек, и он останется на своём месте. Ещё раз — открепить.</li>'
     + '<li>Ступеньки, стулья, сундуки, кровати и тыквы ставятся лицом к вам. Кнопка ↻ слева поворачивает их на 90°.</li>'
     + '<li>Полублок и ступеньки: коснитесь верхней половины стены или низа блока — встанут наверх (перевёрнутыми). Два одинаковых полублока складываются в целый блок.</li>'
     + '<li>Свечи, горшки и фонари ставятся на стол, забор, ограду и колонну; фонарь и люстру можно повесить к потолку.</li></ul>';
@@ -486,46 +532,52 @@ function showHelp() {
     + '<li>Меню → «Мир вокруг»: час, идёт ли время само, погода, животные, жители, звуки природы и экономия батареи.</li>'
     + '<li>Меню → «Фоторежим»: кнопки исчезают, можно выбрать час, включить облёт и сделать снимок.</li></ul>';
   h += '<h3>Макет</h3><ul>'
-    + '<li>Один палец — вращать мир, два пальца — приближать и сдвигать.</li>'
-    + (t ? '<li>Джойстики внизу: левый — сдвигать мир, правый — вращать и наклонять. Выключаются в меню («Джойстики в макете»).</li>' : '')
+    + '<li>Один палец — вращать мир. Два — приближать и сдвигать: место под пальцами остаётся под пальцами.</li>'
+    + (t ? '<li>Джойстики внизу: ' + jo[0] + ' — сдвигать мир, ' + jo[1] + ' — вращать и наклонять, ▲ ▼ — камеру выше и ниже (к верхним этажам). Выключаются в «Меню → Управление».</li>' : '')
     + '<li>Двойное касание — камера плавно подъедет к этому месту.</li>'
     + '<li>Кнопка с клетками слева — вид сверху (ещё раз — обратно).</li></ul>';
   h += '<h3>Прогулка</h3><ul>'
-    + '<li>Левый джойстик — идти, правый — смотреть по сторонам (или ведите пальцем по экрану).</li>'
+    + '<li>Из макета вы встаёте туда, куда смотрела камера: смотрели в комнату — окажетесь в комнате.</li>'
+    + (t ? '<li>Джойстики: ' + jo[0] + ' — идти, ' + jo[1] + ' — смотреть по сторонам (или ведите пальцем по экрану). Увели ' + jo[0] + ' за край круга — бег, в полёте тоже быстрее.</li>'
+    + '<li>Точка в середине экрана — прицел. Зелёная кнопка ставит туда блок, красная ломает. На двери или рычаге зелёная превращается в руку — нажать. Касаться экрана пальцем тоже можно.</li>' : '<li>Первый клик захватывает мышь: взгляд идёт за ней, клик ставит, правый клик ломает, колёсико меняет блок. <kbd>Esc</kbd> — отпустить мышь.</li><li>Дважды <kbd>W</kbd> и держать — бег.</li>')
     + '<li>Кнопка ▲ — прыжок, крылья — полёт (в полёте ▲ и ▼ — вверх и вниз).</li>'
     + '<li>На ступеньки и полублоки заходите шагом, по лестнице на стене — вверх, если идти к ней.</li></ul>';
   h += '<h3>Справочник</h3><ul>'
     + '<li>Коснитесь постройки — её можно покрутить, приблизить и сменить стиль: кирпич, дерево, зима, восток, модерн. Сверху — разделы, размер и подборки.</li>'
     + '<li>«Конструктор» собирает дом по вашим размерам, стилю и крыше, «Случайный дом» — сам. Понравился — сохраните в «Мои».</li>'
     + '<li>Когда постройка готова целиком, в неё заселяются жители и животные.</li></ul>';
-  h += '<h3>Заготовки</h3><ul><li>В справочнике (книга вверху) выберите постройку, «Построить», коснитесь земли, «Строить здесь». Касайтесь подсказки — блоки встанут сами, слой за слоем. Не хочется по одному — волшебная палочка на панели: этот слой или всё сразу.</li>'
-    + '<li>Стрелки на панели заготовки сдвигают её на клетку: ↑ — дальше от вас, ↓ — ближе, ещё выше и ниже. Сдвигать можно, пока по подсказке не поставлен ни один блок.</li>'
+  h += '<h3>Заготовки</h3><ul><li>В справочнике (книга вверху) выберите постройку и «Построить». Тащите её ' + (t ? 'пальцем' : 'мышью') + ' на место (или коснитесь земли), поверните — и «Строить здесь».' + ' Касайтесь подсказки — блоки встанут сами, слой за слоем. Не хочется по одному — волшебная палочка на панели: этот слой или всё сразу.</li>'
+    + '<li>«Точно» (крестик из стрелок на панели) — сдвинуть на одну клетку: ↑ — дальше от вас, ↓ — ближе, ещё выше и ниже. Сдвигать можно, пока по подсказке не поставлен ни один блок.</li>'
+    + (t ? '<li>На телефоне слои, подсветка и материалы — под кнопкой «⋯».</li>' : '')
     + '<li>«Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Коснитесь материала и выберите свой блок — подсказка перекрасится. Ступеньки и полублоки станут того же материала, если такие есть; уже построенное останется.</li>'
     + '<li>Подсветка «По материалам» — каждый материал в подсказке своим цветом, как кружки в окне «Материалы».</li></ul>';
   if (!t) h += '<h3>Клавиатура и мышь</h3><ul>'
-    + '<li>Мышь: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колесо — приблизить. Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
-    + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd><kbd>E</kbd> — поворот, <kbd>Пробел</kbd> — прыжок, дважды — полёт, <kbd>Shift</kbd> — вниз.</li>'
-    + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>G</kbd> — справочник.</li>'
+    + '<li>Макет: тянуть — вращать, правой кнопкой или с <kbd>Shift</kbd> — сдвигать, колёсико — приблизить место под мышью. Трекпад: два пальца — двигать, щипок — приблизить (меняется в «Меню → Управление»). Клик — действие, правый клик — наоборот, двойной клик — подъехать.</li>'
+    + '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — ходить (в макете — сдвигать), <kbd>Q</kbd> и <kbd>E</kbd> (держать) — поворот. <kbd>Пробел</kbd> — прыжок, дважды — полёт; <kbd>Shift</kbd> или <kbd>C</kbd> — вниз. В макете <kbd>Пробел</kbd> и <kbd>C</kbd> — камеру выше и ниже.</li>'
+    + '<li><kbd>R</kbd> — повернуть блок, <kbd>T</kbd> — вид сверху, <kbd>E</kbd> — все блоки, <kbd>I</kbd> или средняя кнопка мыши — взять такой же блок, <kbd>G</kbd> — справочник.</li>'
     + '<li>Заготовка до первого блока: стрелки — сдвинуть, <kbd>PgUp</kbd> <kbd>PgDn</kbd> — выше и ниже.</li>'
-    + '<li><kbd>V</kbd> — макет или прогулка, <kbd>L</kbd> — захватить мышь в прогулке (выход — <kbd>Esc</kbd>), <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>O</kbd> — область, <kbd>P</kbd> — фоторежим, <kbd>⌘Z</kbd> — отменить.</li></ul>';
+    + '<li><kbd>V</kbd> — макет или прогулка, <kbd>1</kbd>–<kbd>9</kbd> — блоки, <kbd>B</kbd> — ставить / ломать, <kbd>N</kbd> — ночь, <kbd>O</kbd> — область, <kbd>P</kbd> — фоторежим, <kbd>⌘Z</kbd> — отменить.</li></ul>';
   h += '</div><div class="btns"><button type="button" class="btn primary" data-act="close">Понятно</button></div>';
-  openSheet('help', h);
+  openSheet('help', sides(h));
 }
 
 // ---------- подсказки: один раз, при первом знакомстве ----------
 function tipText(k) {
   const t = coarse();
   switch (k) {
-    case 'start': return t ? 'Коснитесь — встанет блок. Держите палец — видно, что встанет; уведите палец — передумали. Один палец вращает мир, два — приближают.'
+    case 'start': return t ? 'Коснитесь — встанет блок. Подержите палец — появится лупа: ведите и отпустите точно в клетку. Один палец вращает мир, два — приближают.'
       : 'Клик — поставить блок, правый клик — убрать. Под мышью видно, что встанет. Тяните — вращать, колесо — приблизить.';
     case 'dbl': return CAM.mode !== 'orbit' ? '' : (t ? 'Двойное касание — камера подъедет к этому месту. Кнопка с клетками слева — вид сверху.' : 'Двойной клик — камера подъедет к этому месту. T или кнопка с клетками слева — вид сверху.');
+    case 'aim': return t ? 'Чтобы попасть точно, подержите палец: появится лупа, ведите и отпустите. Взять такой же блок — пипетка слева.' : '';
+    case 'acts': return 'Зелёная кнопка ставит блок туда, куда смотрит точка в середине, красная — ломает. Джойстик за край круга — бег.';
+    case 'lock': return 'Мышь — взгляд, клик ставит, правый клик ломает, колёсико меняет блок. Esc — отпустить мышь. Дважды W — бег.';
     case 'rot': return 'Этот блок встаёт лицом к вам. Кнопка ↻ слева' + (t ? '' : ' (или R)') + ' поворачивает его на 90°.';
     case 'slab': return 'Коснитесь верхней половины стены — встанет наверх. Два одинаковых полублока складываются в целый блок.';
     case 'brk': return 'Режим «ломать»: ' + (t ? 'касание' : 'клик') + ' убирает блок. Ошиблись — стрелка «отменить» справа.';
-    case 'walk': return t ? 'Левый джойстик — идти, правый — смотреть (или ведите пальцем по экрану). ▲ — прыжок, крылья — полёт.' : 'W A S D — ходить, мышь с зажатой кнопкой — смотреть, L — захватить мышь. Пробел дважды — полёт.';
-    case 'pads': return CAM.mode === 'walk' ? '' : 'Левый джойстик сдвигает мир, правый вращает и наклоняет. Выключить их в макете — в меню.';
-    case 'bp': return 'Коснитесь земли, где строить. Можно повернуть и сдвинуть стрелками на панели' + (t ? '' : ' (или стрелками и PgUp / PgDn на клавиатуре)') + ', потом «Строить здесь».';
-    case 'bpmat': return 'Кнопка «Материалы» (цветные квадратики) — какие блоки нужны и сколько осталось. Там же можно строить своими блоками.';
+    case 'walk': return t ? 'Джойстики: ' + (CTL.lefty ? 'правый — идти, левый — смотреть' : 'левый — идти, правый — смотреть') + '. Точка в середине — прицел: зелёная кнопка ставит, красная ломает. ▲ — прыжок, крылья — полёт.' : 'Щёлкните мир — мышь станет взглядом (Esc — отпустить). W A S D — ходить, дважды W — бег, пробел дважды — полёт.';
+    case 'pads': return CAM.mode === 'walk' ? '' : (CTL.lefty ? 'Правый джойстик сдвигает мир, левый вращает и наклоняет' : 'Левый джойстик сдвигает мир, правый вращает и наклоняет') + ', ▲ ▼ — выше и ниже. Настроить — «Меню → Управление».';
+    case 'bp': return 'Тащите постройку ' + (t ? 'пальцем' : 'мышью') + ' на место. На одну клетку — «Точно»' + (t ? '' : ' (или стрелки и PgUp / PgDn на клавиатуре)') + '. Потом «Строить».';
+    case 'bpmat': return '«Материалы» (цветные квадратики' + (t ? ', под «⋯»' : '') + ') — какие блоки нужны и сколько осталось. Там же можно строить своими блоками.';
     case 'bpgo': return 'Касайтесь подсказки — блоки встанут сами. Готов слой — откроется следующий.';
     case 'area': return 'Коснитесь двух углов: «Залить» — пол или куб, «Стены», «Коробка» — из блока, выбранного внизу. «Выделить» — чтобы копировать, заменить или сохранить постройку.';
     case 'clip': return 'Копия в руке: коснитесь места, поверните, отразите, сдвиньте — и «Поставить». Можно ставить много раз.';
@@ -545,7 +597,7 @@ function tip(k) {
   if (SCREEN !== 'game' || window.__noTips) return;
   const seen = store.get('tips', []);
   if (seen.includes(k)) return;
-  const text = tipText(k);
+  const text = sides(tipText(k));
   if (!text) return;
   const el = $('#tipb');
   if (!el.hidden) return; // одна подсказка за раз — следующая покажется в следующий раз
@@ -602,6 +654,7 @@ function showSettings() {
   h += '<div class="cat">Оформление меню</div><div class="opts">'
     + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
+  h += '<button type="button" class="row" data-act="controls">' + ICO.ctl + '<span>Управление<br><small>Скорость взгляда, ' + (isTouch() ? 'джойстики, для левши' : 'трекпад, автопрыжок') + '</small></span></button>';
   h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
   h += '<p>Версия ' + esc(VERSION || '—') + '</p>';
   openSheet('settings', h);
@@ -617,6 +670,7 @@ function showImport(r) {
 
 // ---------- нажатия ----------
 async function onAct(act, el) {
+  if (onAct8(act, el)) return; // управление (56-ctl.js)
   const id = el.dataset.id;
   switch (act) {
     case 'close': closeSheet(); break;
@@ -679,10 +733,11 @@ async function onAct(act, el) {
     case 'fly': toggleFly(); break;
     case 'bp': {
       closeSheet(); if (G.area) areaMode(null); ctxHide(); UI.gen = null;
-      bpStart(id); lastLeft = -1; lastLayer = -1;
+      bpStart(id); lastLeft = -1; lastLayer = -1; UI.fine = UI.more = UI.fill = false;
       // сразу поставить там, куда смотрит камера (середина экрана), — дальше можно коснуться другого места
-      const cv = R.cv, at = (y) => { const h = hitAt(cv.clientWidth / 2, y, true).hit; if (h) bpAt(h.x, h.y, h.z); };
-      at(cv.clientHeight / 2);
+      const cv = R.cv, at = (y) => { const h = hitAt(cv.clientWidth / 2, y, true).hit; if (h) bpOn(h); };
+      if (CAM.mode === 'orbit') at(cv.clientHeight / 2);
+      if (!G.bp.o) bpAhead(); // в прогулке, у горизонта и в небе — на земле перед вами
       setTool('place');
       // в макете — в середине свободного места над панелью, чтобы она не закрывала подсказку
       if (CAM.mode === 'orbit' && G.bp.o) { const top = $('#bppanel').getBoundingClientRect().top; if (top < cv.clientHeight * 0.72) at((60 + top) / 2 + 20); }
@@ -692,9 +747,9 @@ async function onAct(act, el) {
       uiRot();
       break;
     }
-    case 'bprot': bpSetRot(G.bp.rot + 1); sfx('tick'); break;
-    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); tip('bpmat'); uiRot(); } break;
-    case 'bpx': G.bp = null; G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
+    case 'bprot': bpTurn(); sfx('tick'); break;
+    case 'bpgo': if (G.bp && G.bp.o) { G.bp.placed = true; G.bp.layer = 0; UI.fine = UI.more = UI.fill = false; bpRefresh(); lastLeft = bpLeft(); lastLayer = G.bp.layer; saveSoon(true); sfx('tick'); tipHide(); tip('bpgo'); tip('bpmat'); uiRot(); } break;
+    case 'bpx': G.bp = null; R.ghostOff = null; clearTimeout(bpSlide.t); G.ghost.clear(); R.ghostDirty = true; uiBp(); uiRot(); need(); saveSoon(true); break;
     case 'bpup': if (G.bp.layer < bpLayers() - 1) { G.bp.layer++; bpRefreshKeep(); } break;
     case 'bpdown': if (G.bp.layer > 0) { G.bp.layer--; bpRefreshKeep(); } break;
     case 'bpall': G.bp.all = !G.bp.all; bpRefreshKeep(); break;
@@ -724,19 +779,31 @@ function uiInit() {
     const b = e.target.closest('[data-act]');
     if (b && !b.disabled) { e.preventDefault(); onAct(b.dataset.act, b); return; }
     const s = e.target.closest('[data-slot]');
+    if (s && now() - (UI.pinAt || 0) < 600) return; // это было удержание — закрепили
     if (s) {
       const k = +s.dataset.slot;
       if (k === ST.slot && ST.tool === 'place') showPalette();
       else { ST.slot = k; ST.rot = 0; setTool('place'); sfx('tick'); blockTips(ST.hotbar[k]); if (G.area) uiArea(); }
     }
   });
+  // удержание блока внизу (или правый клик) — закрепить на месте
+  const hb = $('#hotbar'); let pinT = 0, px = 0, py = 0;
+  let pinned = false;
+  const pin = (k) => { if (pinned && now() - UI.pinAt < 700) return; pinned = true; UI.pinAt = now(); pinFlip(k); };
+  hb.addEventListener('pointerdown', (e) => { const q = e.target.closest('[data-slot]'); clearTimeout(pinT); pinned = false; if (!q || e.button) return; px = e.clientX; py = e.clientY; const k = +q.dataset.slot; pinT = setTimeout(() => pin(k), 480); });
+  hb.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) > 8) clearTimeout(pinT); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) hb.addEventListener(ev, () => { clearTimeout(pinT); if (pinned) UI.pinAt = now(); });
+  hb.addEventListener('contextmenu', (e) => { e.preventDefault(); const q = e.target.closest('[data-slot]'); clearTimeout(pinT); if (q) pin(+q.dataset.slot); });
+  hb.addEventListener('wheel', (e) => { if (hb.scrollWidth > hb.clientWidth) hb.scrollLeft += e.deltaY + e.deltaX; }, { passive: true });
+  actBind('bPut', 'put'); actBind('bBrk', 'brk');
   $('#veil').addEventListener('click', () => { if (now() - (UI.openAt || 0) > 350) closeSheet(); });
   document.addEventListener('keydown', (e) => {
     if (!UI.sheet) {
       if (SCREEN === 'game' && !e.metaKey && !e.ctrlKey && !(e.target && e.target.matches && e.target.matches('input'))) {
-        if (e.code === 'KeyE') { showPalette(); e.preventDefault(); }
+        // E: в прогулке — все блоки сразу, в макете коротко — все блоки, держать — вращать (onKeyUp)
+        if (e.code === 'KeyE') { if (CAM.mode === 'orbit') { if (!e.repeat) ST.eAt = now(); } else showPalette(); e.preventDefault(); }
         else if (e.code === 'KeyG') { showBook(); e.preventDefault(); }
-        else if (e.code === 'KeyR' && G.bp && !G.bp.placed) bpSetRot(G.bp.rot + 1);
+        else if (e.code === 'KeyR' && G.bp && !G.bp.placed) bpTurn();
         else if (e.code === 'Escape' && G.bp && !G.bp.placed && !ST.locked) onAct('bpx', document.body);
       }
       return;

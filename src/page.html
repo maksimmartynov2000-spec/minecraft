@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
-<meta name="app-version" content="7">
+<meta name="app-version" content="8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -60,6 +60,8 @@
 <section class="screen game" id="game" hidden>
   <canvas id="cv" aria-label="Мир"></canvas>
   <div class="cross" id="cross" hidden></div>
+  <canvas id="loupe" class="loupe" width="264" height="264" aria-hidden="true"></canvas>
+  <div class="aimx" id="aimx" aria-hidden="true">Отпустите здесь — отмена</div>
   <div class="pad" id="joyL" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 9.8 6h4.4zM12 20.5 9.8 18h4.4zM3.5 12 6 9.8v4.4zM20.5 12 18 9.8v4.4z"/></svg><i></i></div>
   <div class="pad" id="joyR" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5.5 9.2a7.2 7.2 0 0 1 13 0M18.5 14.8a7.2 7.2 0 0 1-13 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M19.6 6.4l-.6 3.6-3.4-1.2zM4.4 17.6l.6-3.6 3.4 1.2z"/></svg><i></i></div>
   <header class="g-top">
@@ -77,14 +79,19 @@
   </div>
   <div class="g-left">
     <button type="button" class="gb" data-act="top" id="bTop" aria-label="Вид сверху" title="Вид сверху (T)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></button>
-    <button type="button" class="gb" data-act="rot" id="bRot" aria-label="Повернуть блок" title="Повернуть блок (R)" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg><i class="rv" id="rotV"></i></button>
+    <button type="button" class="gb" data-act="pickm" id="bPick" aria-pressed="false" aria-label="Пипетка: взять такой же блок" title="Взять такой же блок (I или средняя кнопка мыши)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 6.8l4 4M14.6 5.4l1.5-1.5a2.3 2.3 0 0 1 3.3 0l.7.7a2.3 2.3 0 0 1 0 3.3l-1.5 1.5zM13.4 8.4L5.6 16.2 4 20l3.8-1.6 7.8-7.8"/></svg></button>
     <button type="button" class="gb" data-act="area" id="bArea" aria-label="Область: залить, скопировать, стереть" title="Область: залить, скопировать, стереть (O)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg></button>
+    <button type="button" class="gb" data-act="rot" id="bRot" aria-label="Повернуть блок" title="Повернуть блок (R)" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg><i class="rv" id="rotV"></i></button>
   </div>
   <div class="tipb" id="tipb" role="status" hidden><span id="tipt"></span><button type="button" class="ib" data-act="tipx" aria-label="Закрыть подсказку"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="walkpad" id="walkpad" hidden>
     <button type="button" class="gb wb" data-act="fly" aria-label="Полёт" title="Полёт (F)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-1 5.5-4 6.5-8 1.5 3 1.5 6.5 0 9.5M21 13c-3-1-5.5-4-6.5-8-1.5 3-1.5 6.5 0 9.5M9.5 14.5 12 20l2.5-5.5"/></svg></button>
     <button type="button" class="gb wb" data-hold="down" id="bDown" aria-label="Вниз" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     <button type="button" class="gb wb big" data-hold="up" id="bUp" aria-label="Прыжок"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  </div>
+  <div class="wacts" id="acts" hidden>
+    <button type="button" class="gb brk" id="bBrk" aria-label="Сломать"></button>
+    <button type="button" class="gb" id="bPut" aria-label="Поставить"></button>
   </div>
   <div class="bppanel" id="bppanel" hidden></div>
   <div class="phbar" id="phbar" hidden>
