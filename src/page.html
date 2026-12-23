@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
-<meta name="app-version" content="9">
+<meta name="app-version" content="10">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -20,9 +20,15 @@
 <!--
   Шахта — строим из блоков в 3D.
   Этот файл собран из исходников в src/ командой python3 tools/build.py — руками его не править.
-  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
-  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py — ту же, что в sw.js.
+  sw.js хранит копию приложения на устройстве и скачивает новую версию в фоне (95-boot.js, «обновление в фоне»).
 -->
+<script>
+  // true — страница открылась после обновления в фоне: заставку не показывать, человек возвращается туда, где был.
+  // Стоит в <head>, чтобы признак был готов до первого экрана. (?v=2026-… — так переходили на новую сборку версии до 10-й.)
+  window.appUpdated = /[?&](app-v=|v=\d{4}-)/.test(location.search);
+  if (window.appUpdated) document.documentElement.dataset.updated = '';
+</script>
 <script>try{var t=JSON.parse(localStorage.getItem('sht:theme')||'"auto"');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 /*@CSS@*/

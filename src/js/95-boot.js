@@ -4,91 +4,102 @@ function applyTheme(t) {
   else delete document.documentElement.dataset.theme;
 }
 
-// ---------- самообновление ----------
-// В начале index.html лежит метка сборки <meta name="app-build">, её ставит tools/stamp.py.
-// При открытии, при возврате в приложение и раз в 10 минут скачиваем начало свежего index.html и сравниваем метки.
-// Новая сборка: в списке миров — перезагрузка сразу; в мире или в открытом окне — плашка «Обновить» (мир перед этим сохраняется).
+// ---------- обновление в фоне (общее для всех приложений, образец — pages-template) ----------
+// Новую версию скачивает sw.js, пока играют: на экране ничего не меняется и не перезагружается.
+// Скачалась — включается, когда приложение свернули; не успела — при возврате в список миров, пока его не тронули,
+// или сама, при следующем запуске. Человек возвращается туда же: в тот же мир или на то же место списка, без заставки.
 const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
-// Номер версии для людей — целое число, сразу за меткой сборки; каждый PR поднимает его на 1.
+// Номер версии для людей — целое число, сразу за меткой сборки; метку BUILD людям не показываем.
 const VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || '';
-let updVer = '';
-const UPD_ON = !!BUILD && BUILD !== 'dev' && /^https?:$/.test(location.protocol);
-const UPD_KEY = APP.key + 'upd';
-let updNew = null, updAt = 0, updBusy = false, updGoing = false;
+const UPD_ON = !!BUILD && BUILD !== 'dev' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol);
+const UPD_BASE = 'app:' + new URL('./', location.href).pathname + ':'; // адрес github.io общий — ключи по адресу приложения
+const updSess = {
+  get(k) { try { return JSON.parse(sessionStorage.getItem(UPD_BASE + k) || 'null'); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(UPD_BASE + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { sessionStorage.removeItem(UPD_BASE + k); } catch (e) { /* нет хранилища */ } },
+};
+let updNew = '';    // метка скачанной версии, которая ждёт включения
+let updReg = null, updGoing = false;
 
-window.appBusy = () => SCREEN === 'game' || !!UI.sheet;
+// обновляться нельзя: заставка, загрузка мира, открытое окно и то, что не лежит в сохранении мира
+window.appBusy = () => {
+  if (!splashGone || LOAD.on || UI.sheet) return true;
+  if (SCREEN !== 'game') return false;
+  return !SV.id || !!ST.ride || !!ST.photo || !!ST.press || !!G.area || !!(G.bp && bpGet(G.bp.id).clip) || MUS.play.size > 0 || !$('#sleep').hidden;
+};
+// свой экран: открытый мир (камера, заготовка, блоки в руке — в сохранении мира) или место в списке миров
+window.appScreen = {
+  save: () => ({ world: SCREEN === 'game' ? SV.id : null }),
+  restore: (s) => { if (s && typeof s.world === 'string' && worldInfo(s.world)) return openWorld(s.world, null, true); },
+};
 function isBusy() {
   const a = document.activeElement;
   if (a && (a.matches('input, textarea, select') || a.isContentEditable)) return true;
-  try { return !!window.appBusy(); } catch (e) { return false; }
+  try { return !!window.appBusy(); } catch (e) { return true; } // не поняли, занято ли, — не мешаем
 }
-const updGet = () => { try { return JSON.parse(sessionStorage.getItem(UPD_KEY) || 'null'); } catch (e) { return null; } };
-const updPut = (v) => { try { if (v) sessionStorage.setItem(UPD_KEY, JSON.stringify(v)); else sessionStorage.removeItem(UPD_KEY); } catch (e) { /* нет хранилища */ } };
-
-async function updCheck(force) {
-  if (!UPD_ON || updBusy || updGoing || (!force && Date.now() - updAt < 60000) || navigator.onLine === false) return null;
-  updBusy = true; updAt = Date.now();
-  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const tm = setTimeout(() => ctl && ctl.abort(), 9000);
-  let found = null;
+// какая версия лежит на устройстве — отвечает sw.js
+function updAsk() {
+  const c = navigator.serviceWorker.controller;
+  if (!c) return;
+  const ch = new MessageChannel();
+  ch.port1.onmessage = (e) => {
+    updNew = typeof e.data === 'string' && e.data !== BUILD ? e.data : '';
+    if (document.visibilityState !== 'visible') updGo();
+  };
+  c.postMessage('build', [ch.port2]);
+}
+// Есть ли на сайте версия новее: браузер сверяет короткий sw.js, остальное скачивается, только если она есть.
+async function updCheck() {
+  if (!UPD_ON || navigator.onLine === false) return null;
   try {
-    const r = await fetch(location.pathname + '?upd=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-4095' }, signal: ctl ? ctl.signal : undefined });
-    let txt = '';
-    if (r.body && r.body.getReader && typeof TextDecoder === 'function') {
-      const rd = r.body.getReader(), dec = new TextDecoder();
-      while (txt.length < 16384) {
-        const x = await rd.read();
-        if (x.done) break;
-        txt += dec.decode(x.value, { stream: true });
-        if (/name="app-version" content="[^"]*"/.test(txt)) break;
-      }
-      try { rd.cancel(); } catch (e) { /* уже закрыт */ }
-    } else txt = (await r.text()).slice(0, 16384);
-    const m = (r.ok || r.status === 206) && txt.match(/name="app-build" content="([^"]+)"/);
-    const mv = txt.match(/name="app-version" content="(\d+)"/);
-    if (m && m[1] !== BUILD && m[1] !== 'dev') { found = updNew = m[1]; updVer = mv ? mv[1] : ''; updTick(); }
-  } catch (e) { /* нет связи — проверим в следующий раз */ }
-  clearTimeout(tm); updBusy = false;
-  return found;
+    if (updReg) await updReg.update();
+    else { updReg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); updAsk(); }
+    return !!(updNew || (updReg.active && (updReg.installing || updReg.waiting)));
+  } catch (e) { return null; }
 }
-function updTick() {
-  if (!updNew || updGoing) return;
-  const tried = updGet();
-  const looping = tried && tried.to === updNew && tried.n >= 2 && Date.now() - tried.at < 600000;
-  if (isBusy() || looping) updBar(true); else updGo();
-}
-async function updGo() {
-  if (!updNew || updGoing) return;
+// адрес без служебной метки; остальные параметры остаются (?v=2026-… ставили версии до 10-й)
+const updQuery = () => location.search.slice(1).split('&').filter((q) => q && !/^(app-v=|v=\d{4}-\d\d-\d\d(·|%C2%B7))/i.test(q));
+// включить скачанную версию; true — включаем
+function updGo() {
+  if (updGoing) return true;
+  // пока играют, обновление ждёт: из мира — только когда приложение свёрнуто
+  const can = () => !!updNew && !isBusy() && (SCREEN !== 'game' || document.visibilityState !== 'visible');
+  if (!can()) return false;
+  const was = updSess.get('upd');
+  if (was && was.to === updNew && Date.now() - was.at < 600000) return false; // только что пробовали, а версия прежняя: по кругу не ходим
+  const go = () => {
+    let screen;
+    try { screen = window.appScreen.save(); } catch (e) { return false; } // экран не запомнить — включится при следующем запуске
+    if (!updSess.set('back', { screen, y: Math.round(window.scrollY), at: Date.now() }) || !updSess.set('upd', { to: updNew, at: Date.now() })) return false;
+    location.replace(location.pathname + '?' + updQuery().concat('app-v=' + encodeURIComponent(updNew)).join('&') + location.hash);
+    return true;
+  };
+  if (!SV.id) return go();
+  // мир сначала записать до конца; пока писали, вернулись в игру или запись не удалась — ждём следующего раза
   updGoing = true;
-  const tried = updGet();
-  updPut({ to: updNew, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1 });
-  toast('Обновляю приложение…', 2000);
-  try { if (SV.id) await saveNow(true); } catch (e) { /* мир сохранён раньше */ }
-  setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash), 500);
+  const end = () => { updGoing = false; };
+  saveNow().then(() => { if (!SV.err && can()) go(); }).then(end, end);
+  return true;
 }
-function updBar(on) {
-  let el = document.getElementById('updbar');
-  if (!on) { if (el) el.remove(); return; }
-  if (el) return;
-  el = document.createElement('div');
-  el.id = 'updbar';
-  el.setAttribute('role', 'status');
-  el.innerHTML = '<span><b>' + (updVer ? 'Вышла версия ' + esc(updVer) : 'Вышла новая версия') + '</b><small>Мир сохранится</small></span>'
-    + '<button type="button" class="btn primary" data-upd="go">Обновить</button>'
-    + '<button type="button" class="x" data-upd="x" aria-label="Позже">✕</button>';
-  el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-upd]');
-    if (!b) return;
-    e.stopPropagation();
-    if (b.dataset.upd === 'go') updGo(); else { el.remove(); updNew = null; }
-  });
-  document.body.appendChild(el);
+// открылись после обновления — вернуть экран и прокрутку
+async function updBack() {
+  const back = updSess.get('back'), old = /[?&]v=\d{4}-/.test(location.search), q = updQuery().join('&');
+  updSess.del('back');
+  try { sessionStorage.removeItem(APP.key + 'upd'); } catch (e) { /* осталось от версий до 10-й */ }
+  if (location.search.slice(1) !== q) { try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) { /* не страшно */ } }
+  if (!window.appUpdated) return;
+  try {
+    // обновились с версии до 10-й: она запоминала открытый мир в хранилище
+    if (old && !back) { if (store.get('inGame', false)) await window.appScreen.restore({ world: store.get('last', null) }); return; }
+    if (!back || Date.now() - back.at > 86400000) return;
+    await window.appScreen.restore(back.screen);
+  } catch (e) { /* не вышло — откроется список миров */ }
+  if (SCREEN === 'home') window.scrollTo({ top: back.y || 0, behavior: 'instant' });
 }
 
 // ---------- запуск ----------
 function boot() {
-  const noSplash = window.__noSplash || /[?&]splash=0/.test(location.search) || /[?&]v=/.test(location.search);
-  if (!noSplash) splashStart();
+  if (!window.__noSplash && !window.appUpdated && !/[?&]splash=0/.test(location.search)) splashStart();
   splashHide();
   applyTheme(store.get('theme', 'auto'));
   setSound(store.get('sound', true));
@@ -102,27 +113,21 @@ function boot() {
   uiInit();
   showHome();
   askPersist();
-  // вернуться в мир, где были перед обновлением приложения
-  const back = /[?&]v=/.test(location.search) && store.get('last', null);
-  if (back && worldInfo(back) && store.get('inGame', false)) openWorld(back);
+  updBack();
   if (UPD_ON) {
-    const was = updGet();
-    if (was && was.to === BUILD) { updPut(null); afterSplash(() => setTimeout(() => toast(VERSION ? 'Обновлено до версии ' + VERSION : 'Приложение обновлено'), 300)); }
-    if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
-    setTimeout(() => updCheck(true), 1500);
+    navigator.serviceWorker.addEventListener('controllerchange', updAsk);
+    if (document.readyState === 'complete') updCheck(); else window.addEventListener('load', () => updCheck());
+    // со значка приложение часто не открывается заново, а продолжается с прошлого раза — само за новой версией не сходит
+    document.addEventListener('visibilitychange', () => { if (!updGo() && document.visibilityState === 'visible') updCheck(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted && !updGo()) updCheck(); });
+    window.addEventListener('online', () => updCheck());
     setInterval(() => { if (document.visibilityState === 'visible') updCheck(); }, 600000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(true); });
-    window.addEventListener('pageshow', (e) => { if (e.persisted) updCheck(true); });
-    window.addEventListener('online', () => updCheck(true));
-  }
-  if ('serviceWorker' in navigator && /^https:$/.test(location.protocol)) {
-    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* без офлайна */ }); });
   }
 }
 // для проверок (tools/check.js)
 window.__app = {
   blockIcon,
-  get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
+  get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy,
   splashGone: () => splashGone, G, ST, CAM, CTL, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
   get screen() { return SCREEN; },
   loaded: () => !LOAD.on, leaveWorld, WX, LIFE, BP, setTod, photoOn, photoOff, areaMode, idx, getId, getMeta, editCells, bpStart, bpAt, bpBuild, standAt, groundY, screenRay, planAt, topOf, camArrive, pinFlip, pickBlock, petNew, cartNew, cartPos, entEdit, trainOf, trainCars, trainJoin, trainCut, boatNew, folkNew, folkSays, MUS, TUNES, boxText, boxSong, songs, setSign, planItem, AU, redraw: () => { glResize(); glFrame(camNow(), { ...skyOpt(), sel: null, under: false }); },

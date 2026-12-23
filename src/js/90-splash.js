@@ -1,12 +1,10 @@
 // ===================== Заставка =====================
-// При каждом запуске: маленький остров из блоков, на него сверху падают блоки и складываются в постройку.
+// При каждом запуске (кроме возврата после обновления в фоне — appUpdated): маленький остров из блоков, на него сверху падают блоки и складываются в постройку.
 // Держится 10 секунд и до конца загрузки; после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать».
 // Три постройки по очереди, случайно, но не та же, что в прошлый раз (sht:splash). ?scene=1…3 — нужная (для проверок).
 // При «уменьшении движения» — сразу готовая сцена.
 const SPLASH_MS = 10000, SPLASH_TAP_MS = 5000;
 let splashGone = false;
-const splashWaiters = [];
-const afterSplash = (fn) => { if (splashGone) fn(); else splashWaiters.push(fn); };
 function splashCells(n) {
   const out = [], put = (x, y, z, k, m) => out.push([x, y, z, BID[k], m || 0]);
   // остров: трава 7×7 со срезанными углами, под ней земля и камень сужаются
@@ -107,9 +105,8 @@ function splashHide() {
       const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), reduce ? 0 : 500); }, reduce ? 0 : 200);
     }
-    splashWaiters.splice(0).forEach((fn) => fn());
   };
-  if (window.__noSplash || /[?&]splash=0/.test(location.search) || /[?&]v=/.test(location.search)) { if (el) el.remove(); splashGone = true; return; }
+  if (window.__noSplash || window.appUpdated || /[?&]splash=0/.test(location.search)) { if (el) el.remove(); splashGone = true; return; }
   Promise.all([loaded, icon, minTime]).then(finish, finish);
   const tapTime = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())));
   Promise.all([loaded, icon, tapTime]).then(() => {

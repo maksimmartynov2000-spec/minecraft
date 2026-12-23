@@ -3,7 +3,7 @@
 // Для каждой прежней версии: её настоящая сборка (index.html из истории git) создаёт мир, ставит по одному блоку каждого вида
 // во всех поворотах, табличку, кошку, свою заготовку и избранное, сохраняет мир и файл; потом страница обновляется до текущей
 // сборки — и всё сверяется: мир из списка на том же устройстве и мир из файла на «чистом» устройстве.
-// Запуск:  node tests/old-saves.js        все версии сразу, около 30 секунд (нужен Playwright)
+// Запуск:  node tests/old-saves.js        все версии сразу, около минуты (нужен Playwright)
 //          node tests/old-saves.js 6      только версия 6
 // Код выхода 0 — «Всё прошло», 1 — есть расхождения. Снимки и файлы миров — в .work/old-saves/.
 // Проверяется собранный index.html: после правок в src/ сначала python3 tools/build.py.
@@ -15,6 +15,9 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const OLD = [
   { v: 5, commit: '12ea2f0a5ad5fe8ae18ae5f774f4a839de9702ff' },
   { v: 6, commit: '3f57db4ff492e089cb781b3d38109625e7f64b70' },
+  { v: 7, commit: '3c23669e08263b6d96c989a1ee8df4c11673e283' },
+  { v: 8, commit: '8e70ed06aeb2e2df327af0d243ca4a802cfc32ac' },
+  { v: 9, commit: '7d5a4c0dac0afe453a2ac51d50e83f155d12da4e' },
 ];
 const ROOT = path.resolve(__dirname, '..'), WORK = path.join(ROOT, '.work', 'old-saves');
 const LOADED = () => __app.screen === 'game' && __app.G.w && __app.loaded();

@@ -105,12 +105,14 @@ function showHome() {
 // Пока открывается — загрузочный экран (72-load.js) с шагами. cont — продолжаем экран создания мира (шаги уже идут).
 let glTried = false;
 const OPEN_STEPS = ['Достаю блоки', 'Включаю свет', 'Собираю мир'];
-async function openWorld(id, cont) {
+// quiet — возврат после обновления в фоне: экран загрузки не держим ни секунды лишней.
+async function openWorld(id, cont, quiet) {
   const info = worldInfo(id);
   if (!info) return;
   if (SV.id && SV.id !== id) await saveNow();
   const base = cont ? cont.base : 0;
   if (!cont) loadShow(info.name, OPEN_STEPS);
+  if (quiet) LOAD.quiet = true;
   SCREEN = 'game'; bpWarm();
   closeSheet();
   $('#home').hidden = true; $('#game').hidden = false;
