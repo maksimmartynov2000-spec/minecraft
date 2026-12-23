@@ -360,21 +360,25 @@ function setAreaBox(p) { R.area = p; need(); }
 function glFrame(cam, opt) {
   if (!R.ok || R.lost) return;
   const gl = R.gl, w = R.cv.width, h = R.cv.height, sk = opt.sky;
-  gl.viewport(0, 0, w, h);
+  const ln = opt.lens; // лупа: кадр крупнее вокруг точки (nx, ny), в левом нижнем углу холста
+  if (ln) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ln.n, ln.n); gl.viewport(0, 0, ln.n, ln.n); } else gl.viewport(0, 0, w, h);
   const day = sk.day, top = sk.top, hor = sk.hor, snow = opt.snow || 0;
   let fog = hor, fogR = [cam.fogNear, cam.fogFar];
   if (opt.under) { fog = [0.06 * (0.3 + day), 0.16 * (0.3 + day), 0.38 * (0.3 + day)]; fogR = [1, 18]; }
   const asp = w / h, bas = camBasis(cam.yaw, cam.pitch);
-  const P = M4.persp(cam.fov, asp, 0.05, cam.far || 1200), V = M4.view(cam.pos, bas.r, bas.u, bas.f), MVP = M4.mul(P, V);
+  let P = M4.persp(cam.fov, asp, 0.05, cam.far || 1200);
+  if (ln) P = M4.mul(new Float32Array([ln.zx, 0, 0, 0, 0, ln.zy, 0, 0, 0, 0, 1, 0, -ln.nx * ln.zx, -ln.ny * ln.zy, 0, 1]), P);
+  const V = M4.view(cam.pos, bas.r, bas.u, bas.f), MVP = M4.mul(P, V);
   R.mvp = MVP; R.bas = bas; R.asp = asp;
   // небо
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
   gl.clearColor(fog[0], fog[1], fog[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!opt.under) {
     const ps = R.ps; gl.useProgram(ps.p);
-    gl.uniform3fv(ps.u.uR, bas.r); gl.uniform3fv(ps.u.uU, bas.u); gl.uniform3fv(ps.u.uF, bas.f);
-    const ty = Math.tan(cam.fov / 2);
-    gl.uniform2f(ps.u.uT, ty * asp, ty); gl.uniform1f(ps.u.uDay, day); gl.uniform1f(ps.u.uDusk, sk.dusk);
+    gl.uniform3fv(ps.u.uR, bas.r); gl.uniform3fv(ps.u.uU, bas.u);
+    const ty = Math.tan(cam.fov / 2), tx = ty * asp;
+    gl.uniform3fv(ps.u.uF, ln ? bas.f.map((f, i) => f + ln.nx * tx * bas.r[i] + ln.ny * ty * bas.u[i]) : bas.f);
+    gl.uniform2f(ps.u.uT, ln ? tx / ln.zx : tx, ln ? ty / ln.zy : ty); gl.uniform1f(ps.u.uDay, day); gl.uniform1f(ps.u.uDusk, sk.dusk);
     gl.uniform3fv(ps.u.uSun, sk.sun); gl.uniform3fv(ps.u.uMoon, sk.moon); gl.uniform3fv(ps.u.uTop, top); gl.uniform3fv(ps.u.uHor, hor);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.cloudTex); gl.uniform1i(ps.u.uCl, 0);
     gl.uniform3f(ps.u.uCO, cam.pos[0] + (opt.wind || 0), cam.pos[2] + (opt.wind || 0) * 0.35, Math.max(70, 118 - cam.pos[1])); gl.uniform3fv(ps.u.uCC, sk.cloud); gl.uniform1f(ps.u.uCov, opt.cov || 0);
@@ -443,7 +447,7 @@ function glFrame(cam, opt) {
   gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uSnow, 0); gl.uniform1f(pb.u.uWet, 0); gl.uniform3f(pb.u.uSky, Math.max(0.55, lt[0]), Math.max(0.6, lt[1]), Math.max(0.7, lt[2]));
   unbindBlock();
   // дым, капли, снег, искры
-  if (typeof lifeDots === 'function' && !opt.under) { lifeDots(cam, opt, MVP, bas); gl.useProgram(pb.p); }
+  if (typeof lifeDots === 'function' && !opt.under && !ln) { lifeDots(cam, opt, MVP, bas); gl.useProgram(pb.p); }
   // призрак заготовки
   if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN || R.ghostMatN) {
     if (R.ghostDirty) ghostMesh();
@@ -451,6 +455,9 @@ function glFrame(cam, opt) {
     const pulse = 0.5 + 0.5 * Math.sin(opt.time * 3.2);
     gl.uniform2f(pb.u.uFogR, 1e5, 2e5);
     const gs = GHOST_STYLE[R.ghostStyle] || GHOST_STYLE.mat;
+    // большую заготовку тащат пальцем: до пересчёта она просто сдвинута
+    const go = R.ghostOff, GM = go ? M4.mul(MVP, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, go[0], go[1], go[2], 1])) : MVP;
+    if (go) gl.uniformMatrix4fv(pb.u.uMVP, false, GM);
     if (R.ghostDimN) { gl.uniform1f(pb.u.uAlpha, gs.dim[0]); gl.uniform4fv(pb.u.uTint, gs.dim[1]); bindBlockAttribs(R.ghostDim); gl.drawArrays(gl.TRIANGLES, 0, R.ghostDimN); }
     if (R.ghostN) { gl.uniform1f(pb.u.uAlpha, gs.cur[0] + gs.cur[1] * pulse); gl.uniform4fv(pb.u.uTint, gs.cur[2]); bindBlockAttribs(R.ghostBuf); gl.drawArrays(gl.TRIANGLES, 0, R.ghostN); }
     if (R.ghostMatN) for (const g of R.ghostMat) {
@@ -464,14 +471,16 @@ function glFrame(cam, opt) {
     // «Контур»: яркие рёбра ячеек, которые можно ставить сейчас; сквозь стены — бледнее
     if (R.ghostStyle === 'outline' && R.ghostEdgeN && R.ghostN) {
       gl.useProgram(pp.p);
-      gl.uniformMatrix4fv(pp.u.uMVP, false, MVP); gl.uniform1f(pp.u.uWave, 0); gl.uniform2f(pp.u.uFogR, 1e5, 2e5);
+      gl.uniformMatrix4fv(pp.u.uMVP, false, GM); gl.uniform1f(pp.u.uWave, 0); gl.uniform2f(pp.u.uFogR, 1e5, 2e5);
       gl.bindBuffer(gl.ARRAY_BUFFER, R.ghostEdgeBuf); gl.enableVertexAttribArray(pp.a.aPos); gl.vertexAttribPointer(pp.a.aPos, 3, gl.FLOAT, false, 0, 0);
       gl.disable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.85, 0.1, 0.3 + 0.2 * pulse); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
       gl.enable(gl.DEPTH_TEST); gl.uniform4f(pp.u.uCol, 1, 0.9, 0.15, 1); gl.drawArrays(gl.TRIANGLES, 0, R.ghostEdgeN);
       gl.disableVertexAttribArray(pp.a.aPos);
+      if (go) gl.uniformMatrix4fv(pp.u.uMVP, false, MVP);
       gl.useProgram(pb.p);
       gl.uniform2fv(pb.u.uFogR, fogR);
     }
+    if (go) gl.uniformMatrix4fv(pb.u.uMVP, false, MVP);
   }
   // предпросмотр под пальцем
   if (R.prev || R.prevN) {
@@ -514,7 +523,7 @@ function glFrame(cam, opt) {
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 3);
     gl.disableVertexAttribArray(pp.a.aPos);
   }
-  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.depthMask(true); gl.disable(gl.BLEND); if (ln) gl.disable(gl.SCISSOR_TEST);
 }
 // луч из точки экрана (CSS-пиксели) по последнему кадру
 function screenRay(cam, sx, sy) {

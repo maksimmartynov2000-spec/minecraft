@@ -95,7 +95,7 @@ function boot() {
   ST.autoJump = store.get('autojump', true);
   ST.joyOrbit = store.get('joyorb', true);
   ST.eco = store.get('eco', false) === true; ST.nature = store.get('nature', true) !== false;
-  mineLoad();
+  mineLoad(); ctlLoad();
   padBind('L'); padBind('R');
   try { $('#hLogo').src = blockIcon(BID.grass); } catch (e) { /* без значка */ }
   inputInit($('#cv'));
@@ -123,9 +123,9 @@ function boot() {
 window.__app = {
   blockIcon,
   get build() { return BUILD; }, get version() { return VERSION; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy,
-  splashGone: () => splashGone, G, ST, CAM, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
+  splashGone: () => splashGone, G, ST, CAM, CTL, R, SV, UI, BID, BL, worlds, openWorld, saveNow, setMode, actAt, camNow, hitAt, need, bpLeft,
   get screen() { return SCREEN; },
-  loaded: () => !LOAD.on, leaveWorld, WX, LIFE, BP, setTod, photoOn, photoOff, areaMode, idx, getId, getMeta, editCells, bpStart, bpBuild, petNew, cartNew, cartPos, entEdit, trainOf, trainCars, trainJoin, trainCut, boatNew, folkNew, folkSays, MUS, TUNES, boxText, boxSong, songs, setSign, planItem, AU, redraw: () => { glResize(); glFrame(camNow(), { ...skyOpt(), sel: null, under: false }); },
+  loaded: () => !LOAD.on, leaveWorld, WX, LIFE, BP, setTod, photoOn, photoOff, areaMode, idx, getId, getMeta, editCells, bpStart, bpAt, bpBuild, standAt, groundY, screenRay, planAt, topOf, camArrive, pinFlip, pickBlock, petNew, cartNew, cartPos, entEdit, trainOf, trainCars, trainJoin, trainCut, boatNew, folkNew, folkSays, MUS, TUNES, boxText, boxSong, songs, setSign, planItem, AU, redraw: () => { glResize(); glFrame(camNow(), { ...skyOpt(), sel: null, under: false }); },
 };
 window.__upd = window.__app;
 boot();

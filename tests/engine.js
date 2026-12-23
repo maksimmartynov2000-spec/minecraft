@@ -852,6 +852,30 @@ if (sec('Версия 7 (v7): жители построек, земля вров
   const t = performance.now(); place7('citadel'); const ms = performance.now() - t; ok(ms < 3000, 'десять тысяч блоков — за ' + Math.round(ms) + ' мс');
 }
 
+if (sec('Версия 8 (v8): бег, где встать в прогулке, закреплённые блоки')) {
+  const Q = load(45, ['56-ctl.js'], 'const ST = { hotbar: [], pins: new Set(), slot: 0 }, CAM = { mode: "orbit" };'), B = Q.BID;
+  const w = Q.genWorld('flat', 1); Q.G.w = w; const T = Q.FLAT_TOP + 1, put = (x, y, z, k) => { w.id[Q.idx(x, y, z)] = B[k]; };
+  // бег: пешком и в полёте; в воде не бегают
+  const go = (fly, run, water) => { const p = { x: 48.5, y: T, z: 80.5, vx: 0, vy: 0, vz: 0, fly, onGround: !fly }; for (let i = 0; i < 120; i++) { if (water) p.y = T; Q.stepPlayer(w, p, { mx: 0, mz: -1, up: false, down: false, jump: false, moving: true, run }, 1 / 60); } return 80.5 - p.z; };
+  const a = go(false, false), b = go(false, true), c = go(true, false), d = go(true, true);
+  ok(a > 7 && b > a * 1.4 && b < a * 2, `пешком ${a.toFixed(1)}, бегом ${b.toFixed(1)} блока за 2 с`); ok(d > c * 1.6, `в полёте ${c.toFixed(1)} и ${d.toFixed(1)}`);
+  // дом 7 × 7 в два этажа с крышей: куда смотрели — на том этаже и стоим
+  for (let x = 40; x < 47; x++) for (let z = 40; z < 47; z++) { put(x, T + 4, z, 'planks_oak'); put(x, T + 9, z, 'planks_oak'); if (x === 40 || x === 46 || z === 40 || z === 46) for (let y = T; y < T + 9; y++) if (y !== T + 4) put(x, y, z, 'bricks'); }
+  const at = (y) => Q.standNear([43.5, y, 43.5]);
+  ok(at(T + 1)[1] === T && at(T + 2.5)[1] === T, 'смотрели на первый этаж — стоим на первом'); ok(at(T + 6)[1] === T + 5, 'на второй — на втором'); ok(at(T + 12)[1] === T + 10, 'на крышу — на крыше');
+  const s = Q.standNear([40.5, T + 1, 43.5]); ok(Q.getId(w, Math.floor(s[0]), s[1], Math.floor(s[2])) === 0 && Q.getId(w, Math.floor(s[0]), s[1] + 1, Math.floor(s[2])) === 0, 'смотрели в стену — стоим рядом, не в ней (' + s + ')');
+  // дерево: не на кроне; вода: не в воде
+  for (let y = 0; y < 5; y++) put(60, T + y, 60, 'log_oak'); for (let x = 58; x < 63; x++) for (let z = 58; z < 63; z++) put(x, T + 5, z, 'leaves_oak');
+  ok(Q.groundY(60, 60) === T - 1 && Q.groundY(43, 43) === T + 9, 'земля под деревом — земля, крыша дома — крыша');
+  ok(Q.standNear([60.5, T + 8, 60.5])[1] === T, 'смотрели на дерево — стоим на земле рядом');
+  for (let x = 20; x < 26; x++) for (let z = 20; z < 26; z++) put(x, T - 1, z, 'water'); { const q = Q.standNear([22.5, T, 22.5]); ok(Q.getId(w, Math.floor(q[0]), q[1] - 1, Math.floor(q[2])) !== B.water, 'смотрели на пруд — стоим на берегу'); }
+  { const q = Q.standNear([-8, T, 300]); ok(q[0] > 0 && q[2] < 96, 'смотрели мимо мира — стоим в мире'); }
+  // нижняя панель: закреплённые стоят на месте, новый блок — на первом свободном, повторов нет
+  const K9 = ['planks_oak', 'cobble', 'bricks', 'glass', 'log_oak', 'dirt', 'grass', 'stone', 'sand'].map((k) => B[k]); Q.ST.hotbar.push(...K9); Q.ST.pins.add(K9[0]); Q.ST.pins.add(K9[4]);
+  const k1 = Q.slotPut(B.gold); ok(k1 === 1 && Q.ST.hotbar[0] === K9[0] && Q.ST.hotbar[4] === K9[4] && Q.ST.hotbar[1] === B.gold && Q.ST.hotbar[2] === K9[1], 'новый блок — первым после закреплённых, остальные сдвинулись');
+  for (let i = 0; i < 20; i++) Q.slotPut(Q.BLOCKS.length - 40 + i); ok(Q.ST.hotbar.length === 9 && Q.ST.hotbar[0] === K9[0] && Q.ST.hotbar[4] === K9[4] && new Set(Q.ST.hotbar).size === 9, 'двадцать новых — закреплённые на месте');
+}
+
 (async () => {
   if (sec('Мир по шагам — тот же, что сразу')) {
     for (const [type, seed, size] of [['island', 31, 96], ['flat', 4, 96], ['island', 8, 160]]) {

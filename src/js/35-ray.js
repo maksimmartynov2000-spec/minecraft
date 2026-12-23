@@ -117,12 +117,12 @@ const cellIs = (w, x, y, z, id) => getId(w, Math.floor(x), Math.floor(y), Math.f
 function stepPlayer(w, p, inp, dt) {
   const inWater = cellIs(w, p.x, p.y + 0.4, p.z, BID.water) || cellIs(w, p.x, p.y + 1.2, p.z, BID.water);
   p.inWater = inWater;
-  const sp = p.fly ? 9 : inWater ? 2.6 : 4.4;
+  const run = inp.run && !inWater, sp = p.fly ? (run ? 17 : 9) : inWater ? 2.6 : run ? 7.2 : 4.4;
   const k = Math.min(1, dt * (p.fly ? 8 : 14));
   p.vx += (inp.mx * sp - p.vx) * k;
   p.vz += (inp.mz * sp - p.vz) * k;
   if (p.fly) {
-    p.vy += (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * 7 - p.vy) * Math.min(1, dt * 10);
+    p.vy += (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) * (run ? 11 : 7) - p.vy) * Math.min(1, dt * 10);
   } else if (inWater) {
     p.vy = Math.max(p.vy - 10 * dt, -2.5);
     if (inp.up || inp.jump) p.vy = Math.min(p.vy + 22 * dt, 3.2);

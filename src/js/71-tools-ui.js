@@ -312,7 +312,7 @@ async function onAct5(act, el) {
     case 'minedel': if (el.dataset.sure) { if (G.bp && G.bp.id === id) onAct('bpx', el); mineDel(id); ICON.cache.delete('bp:' + id); UI.bookSec = MINE.length ? 'mine' : 'all'; showBook(); toast('Удалено из справочника'); } else { el.dataset.sure = 1; el.textContent = 'Точно удалить?'; } break;
     // заготовка
     case 'bpmir': bpSetRot(G.bp.rot, !G.bp.mir); sfx('tick'); break;
-    case 'bpfl': UI.fill = !UI.fill; uiBp(); sfx('tick'); break;
+    case 'bpfl': UI.fill = !UI.fill; UI.more = UI.fine = false; uiBp(); sfx('tick'); break;
     case 'bpfill': {
       UI.fill = false;
       if (d === 'wild') { const l = bpWild(); editCells(l); sfx('break', 'wool'); toast('Убрано: ' + cnt5(l.length, 'блок', 'блока', 'блоков') + ' земли, деревьев и травы', 2000); break; }

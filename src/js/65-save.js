@@ -57,15 +57,15 @@ function viewState() {
   return {
     mode: CAM.mode, t: CAM.t.slice(), yaw: CAM.yaw, pitch: CAM.pitch, dist: CAM.dist,
     p: { x: CAM.p.x, y: CAM.p.y, z: CAM.p.z, fly: CAM.p.fly }, wyaw: CAM.wyaw, wpitch: CAM.wpitch,
-    hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool,
+    hotbar: ST.hotbar.map((id) => BL[id].key), slot: ST.slot, tool: ST.tool, pins: ST.hotbar.filter((id) => ST.pins.has(id)).map((id) => BL[id].key),
     tod: Math.round(hourNorm(ST.photo ? ST.photo.tod : ST.todAnim ? ST.todAnim.to : ST.tod) * 100) / 100, go: ST.timeGo ? 1 : 0, wx: ST.wx, pets: ST.pets === false ? 0 : 1, folk: ST.folk === false ? 0 : 1,
     ents: entsSave(G.w), signs: [...G.w.signs].filter(([i, t]) => t && BL[G.w.id[i]].text),
-    bp: G.bp && !bpGet(G.bp.id).clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, lived: G.bp.lived ? 1 : 0, sub: G.bp.sub, alt: G.bp.alt } : null,
+    bp: G.bp && !bpGet(G.bp.id).clip ? { mir: G.bp.mir ? 1 : 0, id: G.bp.id, rot: G.bp.rot, o: G.bp.o, layer: G.bp.layer, all: G.bp.all, placed: G.bp.placed, built: G.bp.built, up: G.bp.up || 0, lived: G.bp.lived ? 1 : 0, sub: G.bp.sub, alt: G.bp.alt } : null,
   };
 }
 function applyView(v) {
   const w = G.w;
-  ST.ride = null; ST.photo = null; ST.todAnim = null; G.area = null;
+  ST.ride = null; ST.photo = null; ST.todAnim = null; G.area = null; ST.pick = false; ST.act = null; ST.walkBack = null; ST.pins.clear(); CAM.fd = 0; CAM.anim = null; R.ghostOff = null;
   // время и погода: в мирах до версии 5 была только «ночь»
   ST.tod = v && Number.isFinite(v.tod) ? hourNorm(v.tod) : v && v.night ? 22.5 : 10;
   ST.timeGo = v && v.go !== undefined ? !!v.go : !window.__calm; ST.wx = v && WX_NAMES[v.wx] ? v.wx : window.__calm ? 'clear' : 'auto'; ST.pets = !(v && v.pets === 0); ST.folk = !(v && v.folk === 0); musicStopAll();
@@ -89,12 +89,13 @@ function applyView(v) {
   CAM.wyaw = +v.wyaw || 0; CAM.wpitch = +v.wpitch || 0;
   ST.hotbar = (v.hotbar || DEFAULT_HOTBAR).map((k) => BID[k] || BID.planks_oak);
   while (ST.hotbar.length < 9) ST.hotbar.push(BID[DEFAULT_HOTBAR[ST.hotbar.length]]);
+  if (Array.isArray(v.pins)) for (const k of v.pins.slice(0, PINS_MAX)) if (ST.hotbar.includes(BID[k])) ST.pins.add(BID[k]);
   ST.slot = clamp(v.slot | 0, 0, 8); ST.tool = v.tool === 'break' ? 'break' : 'place';
   if (!entsLoad(w, v.ents)) w.ents = window.__calm ? [] : petsPopulate(w, W / 2, D / 2);
   G.bp = null; G.ghost.clear();
   if (v.bp && bpGet(v.bp.id)) {
     bpStart(v.bp.id); bpSetRot(v.bp.rot | 0, !!v.bp.mir);
-    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed, lived: !!v.bp.lived });
+    Object.assign(G.bp, { o: v.bp.o, layer: v.bp.layer | 0, all: !!v.bp.all, placed: !!v.bp.placed, built: v.bp.built !== undefined ? !!v.bp.built : !!v.bp.placed, lived: !!v.bp.lived, up: v.bp.up | 0 });
     // своя замена материалов: только на существующие блоки
     const okId = (n) => Number.isInteger(n) && BL[n] && BL[n].id > 0;
     if (v.bp.sub && typeof v.bp.sub === 'object') for (const [k, t] of Object.entries(v.bp.sub)) if (okId(+k) && okId(t)) G.bp.sub[+k] = t;

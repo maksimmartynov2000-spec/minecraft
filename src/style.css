@@ -84,22 +84,56 @@ input,select{font:inherit;font-size:max(16px,1em)}
 .g-bot>.gb:last-child{width:56px;height:56px;border-radius:17px}
 .tool .ico{width:28px;height:28px}
 .tool.brk{background:rgba(192,57,43,.82)}
-.hotbar{display:flex;gap:5px;padding:5px;border-radius:19px;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);pointer-events:auto;box-shadow:var(--glass-edge),0 2px 10px rgba(0,0,0,.18)}
+.hotbar{display:flex;gap:5px;overflow:hidden;padding:5px;border-radius:19px;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);pointer-events:auto;box-shadow:var(--glass-edge),0 2px 10px rgba(0,0,0,.18)}
 .slot{position:relative;width:var(--slot,52px);height:var(--slot,52px);border:0;border-radius:13px;background:rgba(255,255,255,.1);padding:3px;display:grid;place-items:center}
 .slot img{width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
 .slot.on{background:rgba(255,255,255,.3);box-shadow:inset 0 0 0 3px #fff}
 .slot .k{position:absolute;left:5px;top:2px;font-size:12px;font-weight:700;color:rgba(255,255,255,.85);text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.hotbar.scr{overflow-x:auto;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hotbar.scr::-webkit-scrollbar{display:none}
+.slot{flex:none}
+.slot .pn{position:absolute;right:3px;top:3px;width:15px;height:15px;padding:2px;border-radius:5px;background:rgba(18,22,26,.72);color:#FFD35A}
+/* «Поставить» и «Сломать» в прогулке — рядом с правым джойстиком */
+.wacts{position:absolute;right:calc(var(--safe-r) + var(--pad) + 22px);bottom:calc(var(--safe-b) + var(--padb) + max(0px,(var(--pad) - 116px)/2));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.wacts .gb{width:54px;height:54px;border-radius:18px}
+.wacts .gb .ico{width:28px;height:28px}
+.wacts #bPut{background:rgba(62,142,43,.78)}
+.wacts .brk{background:rgba(192,57,43,.72)}
+.wacts .gb.held{transform:scale(.94);box-shadow:inset 0 0 0 3px #fff}
+.walkpad.orb{grid-template-columns:auto;grid-template-areas:"up" "down"}
+/* тесно (маленький телефон, высокая панель) — в один ряд */
+.game .walkpad.wrow{grid-template-columns:auto;grid-template-areas:"down fly up"}
+.game .walkpad.orb.wrow{grid-template-areas:"down up"}
+.game.lefty .walkpad.wrow{grid-template-areas:"up fly down"}.game.lefty .walkpad.orb.wrow{grid-template-areas:"up down"}
+/* прицел: лупа над пальцем и полоса «отмена» внизу */
+.loupe{position:absolute;left:0;top:0;width:132px;height:132px;border-radius:50%;box-shadow:0 0 0 3px #fff,0 6px 22px rgba(0,0,0,.45);background:#7FB2EE;pointer-events:none;visibility:hidden;z-index:6}
+.game.aiming .loupe{visibility:visible}.game.aimoff .loupe{visibility:hidden}
+.aimx{position:absolute;left:calc(var(--safe-l) + 10px);right:calc(var(--safe-r) + 10px);bottom:calc(var(--safe-b) + 8px);height:60px;display:none;place-items:center;border-radius:19px;background:rgba(18,22,26,.78);color:#fff;font-size:17px;font-weight:600;pointer-events:none;z-index:5}
+.game.aiming .aimx{display:grid}.game.aimoff .aimx{background:rgba(192,57,43,.92)}
+.game.aiming .g-bot,.game.aiming .tipb{visibility:hidden}
+.game.aiming .pad,.game.aiming .walkpad,.game.aiming .wacts{opacity:.35}
+/* для левши — зеркально */
+.lefty #joyL{left:auto;right:calc(var(--safe-r) + 12px)}.lefty #joyR{right:auto;left:calc(var(--safe-l) + 12px)}
+.lefty .walkpad{right:auto;left:calc(var(--safe-l) + 12px);grid-template-areas:"up fly" "down ."}
+.lefty .walkpad.orb{grid-template-areas:"up" "down"}
+.lefty .wacts{right:auto;left:calc(var(--safe-l) + var(--pad) + 22px)}
+.lefty .g-bot{flex-direction:row-reverse}
+.lefty .g-side{right:auto;left:calc(var(--safe-l) + 10px)}.lefty .g-left{left:auto;right:calc(var(--safe-r) + 10px)}
 .cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none}
 .cross::before,.cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.8);border-radius:1px}
 .cross::before{left:10px;top:2px;width:2px;height:18px}.cross::after{top:10px;left:2px;height:2px;width:18px}
-.pad{position:absolute;bottom:calc(var(--safe-b) + 84px);width:112px;height:112px;border-radius:50%;background:rgba(18,22,26,.2);border:2px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:rgba(255,255,255,.75);pointer-events:auto;touch-action:none;box-shadow:0 2px 10px rgba(0,0,0,.14)}
+.game{--pad:112px;--padb:84px}
+.game[data-pad="0"]{--pad:96px}.game[data-pad="2"]{--pad:134px}
+.pad{position:absolute;bottom:calc(var(--safe-b) + var(--padb));width:var(--pad);height:var(--pad);border-radius:50%;background:rgba(18,22,26,.2);border:2px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:rgba(255,255,255,.75);pointer-events:auto;touch-action:none;box-shadow:0 2px 10px rgba(0,0,0,.14)}
 #joyL{left:calc(var(--safe-l) + 12px)}
 #joyR{right:calc(var(--safe-r) + 12px)}
 .pad svg{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);fill:currentColor;pointer-events:none}
-.pad i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s ease-out;pointer-events:none}
+.pad i{position:absolute;left:50%;top:50%;width:41%;height:41%;margin:-20.5% 0 0 -20.5%;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.25);transition:transform .15s ease-out;pointer-events:none}
 .pad.on{border-color:#fff;background:rgba(18,22,26,.3)}
 .pad.on i{transition:none;background:#fff}
-.game.pads .walkpad{bottom:calc(var(--safe-b) + 208px)}
+.pad.run{border-color:#8BE06B;box-shadow:0 0 0 4px rgba(125,211,95,.4)}
+.pad.run i{background:#8BE06B}
+.game.pads .walkpad{bottom:calc(var(--safe-b) + var(--padb) + var(--pad) + 12px)}
 .walkpad{position:absolute;right:calc(var(--safe-r) + 12px);bottom:calc(var(--safe-b) + 86px);display:grid;grid-template-columns:auto auto;grid-template-areas:"fly up" ". down";gap:10px;align-items:end;pointer-events:none}
 .walkpad [data-act="fly"]{grid-area:fly}
 .walkpad #bUp{grid-area:up}
@@ -156,8 +190,16 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
   .g-side,.g-left,.tipb{top:calc(var(--safe-t) + 62px)}
   .walkpad{bottom:calc(var(--safe-b) + 78px)}
   .bppanel{bottom:calc(var(--safe-b) + 76px)}
-  .pad{bottom:calc(var(--safe-b) + 76px);width:104px;height:104px}
-  .game.pads .walkpad{bottom:calc(var(--safe-b) + 78px);right:calc(var(--safe-r) + 130px)}
+  .game{--pad:104px;--padb:76px}.game[data-pad="0"]{--pad:90px}.game[data-pad="2"]{--pad:120px}
+  .game.pads .walkpad{bottom:calc(var(--safe-b) + var(--padb));right:calc(var(--safe-r) + var(--pad) + 88px)}
+  .game.pads .walkpad.orb{right:calc(var(--safe-r) + var(--pad) + 24px)}
+  .game.pads.lefty .walkpad{right:auto;left:calc(var(--safe-l) + var(--pad) + 88px)}.game.pads.lefty .walkpad.orb{left:calc(var(--safe-l) + var(--pad) + 24px)}
+  /* телефон боком: прыжок и полёт — в один ряд, иначе не хватает высоты */
+  .walkpad,.walkpad.orb{grid-template-columns:auto;grid-template-areas:"down fly up"}
+  .walkpad.orb{grid-template-areas:"down up"}
+  .lefty .walkpad{grid-template-areas:"up fly down"}.lefty .walkpad.orb{grid-template-areas:"up down"}
+}
+@media (max-height:380px){ .game[data-pad="2"]{--pad:106px}
 }
 
 /* ---------- окна (снизу на телефоне, по центру на планшете) ---------- */
@@ -319,7 +361,7 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;accent-color:var(--acc);background:transparent;touch-action:none}
 .gb.shut{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.28)}
 .gb.shut i{width:50px;height:50px;border-radius:50%;background:#fff}
-.game.photo .g-top,.game.photo .g-side,.game.photo .g-left,.game.photo .g-bot,.game.photo .walkpad,.game.photo .pad,.game.photo .bppanel,.game.photo .tipb,.game.photo .cross{display:none}
+.game.photo .g-top,.game.photo .g-side,.game.photo .g-left,.game.photo .g-bot,.game.photo .walkpad,.game.photo .wacts,.game.photo .pad,.game.photo .bppanel,.game.photo .tipb,.game.photo .cross{display:none}
 .shot{display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:14px;background:var(--card2)}
 .sleep{position:absolute;inset:0;background:#05070f;opacity:0;transition:opacity .9s;pointer-events:none}
 .sleep.on{opacity:1;pointer-events:auto}
@@ -361,7 +403,7 @@ input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;a
 .trow .gb.sure{background:#C8402F;color:#fff}
 @media (max-width:520px){ .bppanel .bpfl span{display:block} .aseg button{font-size:14px;padding:0 4px} .bppanel .bt{flex:1 1 calc(100% - 56px)} .bppanel .bt+*{margin-left:0} .bppanel .px{order:1;background:transparent} .bppanel>*{order:2} .bppanel>.bt{order:0} .bppanel>.px+*{margin-left:0} .bppanel>.gb:not(.px),.bppanel>.go{flex:1 1 auto} .bppanel.areap>.gb{flex:none} .bppanel .ah{gap:4px} .bppanel .arow small{font-size:14px} }
 @media (max-width:400px){ .bppanel .gb.act span{font-size:11.5px} .bppanel .acts{gap:4px} }
-@media (max-height:500px){ .g-left{flex-direction:row} .tipb{width:min(420px,calc(100% - 400px - var(--safe-l) - var(--safe-r)))} .game.pads .bppanel{width:min(660px,calc(100% - 256px - var(--safe-l) - var(--safe-r)))} .bppanel{row-gap:4px;padding:8px 10px} .bppanel .bpmv,.bppanel .bpfl{padding-top:4px} .bppanel .gb.mt span{display:none} .bppanel .gb.mt{width:44px;padding:0;justify-content:center} .bppanel .gb.act{height:46px} }
+@media (max-height:500px){ .g-left{flex-direction:row} .tipb{width:min(420px,calc(100% - 460px - var(--safe-l) - var(--safe-r)))} .game.pads .bppanel{width:min(660px,calc(100% - 2*var(--pad) - 48px - var(--safe-l) - var(--safe-r)))} .bppanel{row-gap:4px;padding:8px 10px} .bppanel .bpmv,.bppanel .bpfl{padding-top:4px} .bppanel .gb.mt span{display:none} .bppanel .gb.mt{width:44px;padding:0;justify-content:center} .bppanel .gb.act{height:46px} }
 /* ---------- версия 7: цвета и каналы, кодовый замок, альбом ---------- */
 .swz{display:flex;flex:1 1 100%;gap:8px;justify-content:space-between}
 .swz button{flex:1 1 0;min-width:0;max-width:64px;height:44px;border-radius:13px;border:0;background:var(--c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
@@ -420,3 +462,20 @@ input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;a
 @media (max-width:420px){ .stp{grid-template-columns:36px 1fr 36px} .stp .ib{width:36px} }
 @media (min-width:760px){ .v3w{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start} .v3d{height:min(58vh,520px)} }
 @media (max-height:500px) and (min-width:600px){ .v3w{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start} .v3d{height:62vh} }
+
+/* ---------- версия 8: панель заготовки на телефоне — в одну строку ---------- */
+.bppanel.slim{flex-wrap:wrap;gap:8px 5px;padding:9px;justify-content:space-between}
+.bppanel.slim>.bt{flex:1 1 0;min-width:0;order:0;padding-left:4px}
+.bppanel.slim>*{order:0}
+.bppanel.slim>.gb,.bppanel.slim>.gb:not(.px){flex:none;width:44px}
+.bppanel.slim>.px{order:0;background:transparent}
+.bppanel.slim>.go{flex:1 1 auto;padding:0 8px}
+.bppanel.slim .bt+*{margin-left:0}
+.bppanel .bpmo{flex:1 1 100%;display:flex;justify-content:space-between;gap:5px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
+.bppanel .bpmo .gb{width:44px;padding:0;justify-content:center}
+.bppanel .gb.mt.ic{width:44px;padding:0;justify-content:center}.bppanel .gb.mt.ic span{display:none}
+.bppanel.wide{width:min(700px,calc(100% - 20px - var(--safe-l) - var(--safe-r)))}
+.bppanel.wide>.bt{min-width:172px}
+.opts.o3,.opts.o4{flex-wrap:nowrap;gap:6px}
+.opts.o3 button,.opts.o4 button{flex:1 1 0;min-width:0;padding:0 2px;font-size:15px}
+@media (max-width:370px){ .opts.o4 button{font-size:14px} .bppanel.slim>.gb,.bppanel.slim>.gb:not(.px){width:41px} }

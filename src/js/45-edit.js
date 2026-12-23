@@ -447,6 +447,7 @@ function bpSetRot(n, mir) {
 // поставить угол так, чтобы заготовка стояла серединой на ячейке над (x, y, z)
 function bpAt(x, y, z) {
   const b = G.bp; if (!b) return;
+  b.up = 0;
   b.o = [clamp(x - Math.floor(b.size[0] / 2), 0, Math.max(0, W - b.size[0])), clamp(y + 1 - (bpGet(b.id).sink || 0), 1, Math.max(1, H - b.size[1])), clamp(z - Math.floor(b.size[2] / 2), 0, Math.max(0, D - b.size[2]))];
   bpRefresh();
 }
