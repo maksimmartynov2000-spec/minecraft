@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-23·821d28e6">
-<meta name="app-version" content="8">
+<meta name="app-build" content="2026-12-23·8addaec7">
+<meta name="app-version" content="9">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -14569,10 +14569,10 @@ async function onAct5(act, el) {
     case 'cartcut': trainCut(G.w, cart); sfx('couple'); uiCtx(); saveSoon(true); break;
     case 'boatride': ctxHide(); rideBoat(c.e); tip('boat'); break;
     case 'boatpaint': c.e.v = ((c.e.v | 0) + 1) % 4; sfx('tick'); need(); saveSoon(true); uiCtx(); break;
-    case 'folktame': c.e.tame = !c.e.tame; if (c.e.tame) { folkUp(G.w, c.e); c.e.goal = c.e.path = c.e.ask = null; if (!c.e.n) c.e.st = ''; c.e.wait = 0; c.say = CAM.mode === 'walk' ? 'Иду за вами!' : 'Пойду за вами — в «Прогулке»'; } else { c.e.home = c.e.c.slice(); c.say = 'Тогда я здесь погуляю'; } sfx('hello', c.e.k); uiCtx(); saveSoon(true); break;
+    case 'folktame': c.e.tame = !c.e.tame; if (c.e.tame) { folkUp(G.w, c.e); c.e.goal = c.e.path = c.e.ask = null; if (!c.e.n) c.e.st = ''; c.e.wait = 0; c.say = CAM.mode === 'walk' ? 'Иду за вами!' : 'Пойду за вами — в «Прогулке»'; } else { c.e.home = c.e.c.slice(); c.say = 'Тогда я здесь погуляю'; } sfx('hello', c.e.k); uiCtx(); saveNow(); break; // сразу: закроют игру через секунду — не забудет
     case 'folkwear': c.e.v = ((c.e.v | 0) + 1) % FOLK_LOOKS; sfx('place', 'wool'); need(); saveSoon(true); uiCtx(); break;
     case 'folk': ST.folk = ST.folk === false; flip(el, ST.folk); need(); saveSoon(true); break;
-    case 'pettame': c.e.tame = !c.e.tame; if (!c.e.tame) c.e.home = [c.e.c[0], c.e.c[2]]; sfx(c.e.k); uiCtx(); saveSoon(true); break;
+    case 'pettame': c.e.tame = !c.e.tame; if (!c.e.tame) c.e.home = [c.e.c[0], c.e.c[2]]; sfx(c.e.k); uiCtx(); saveNow(); break; // сразу: закроют игру через секунду — не забудет
     case 'settimer': case 'setlogic': setKind(c.x, c.y, c.z, +d); sfx('switch'); uiCtx(); break;
     case 'noted': setNote(c.x, c.y, c.z, noteOf(getMeta(G.w, c.x, c.y, c.z)) + +d); G.onFx('note', c.x, c.y, c.z, getMeta(G.w, c.x, c.y, c.z)); uiCtx(); break;
     case 'signok': { const s = UI.signAt; setSign(s[0], s[1], s[2], $('#sgT').value.replace(/\s+/g, ' ').trim()); closeSheet(); sfx('tick'); break; }
