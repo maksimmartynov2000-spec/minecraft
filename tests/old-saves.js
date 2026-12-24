@@ -18,6 +18,7 @@ const OLD = [
   { v: 7, commit: '3c23669e08263b6d96c989a1ee8df4c11673e283' },
   { v: 8, commit: '8e70ed06aeb2e2df327af0d243ca4a802cfc32ac' },
   { v: 9, commit: '7d5a4c0dac0afe453a2ac51d50e83f155d12da4e' },
+  { v: 10, commit: 'd0fc756b8d1a2012c0b2ab1dff9f3909b51af2bd' },
 ];
 const ROOT = path.resolve(__dirname, '..'), WORK = path.join(ROOT, '.work', 'old-saves');
 const LOADED = () => __app.screen === 'game' && __app.G.w && __app.loaded();

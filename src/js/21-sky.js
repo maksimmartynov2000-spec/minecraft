@@ -18,6 +18,8 @@ function skyAt(tod, cover) {
   top = mix3v(top, [gr * 0.9, gr * 0.95, gr * 1.04], cover * 0.85); hor = mix3v(hor, [g2 * 0.95, g2 * 0.98, g2 * 1.03], cover * 0.85);
   let light = mix3v([0.29, 0.34, 0.53], [1, 1, 0.98], day);
   light = mix3v(light, [light[0] * 1.04, light[1] * 0.86, light[2] * 0.74], dusk * 0.8);
+  // луна: ночью землю и постройки видно (синеватый свет); днём и на рассвете всё как было
+  const moon = Math.pow(1 - day, 3); light = [light[0] + 0.13 * moon, light[1] + 0.17 * moon, light[2] + 0.24 * moon];
   light = light.map((v) => v * (1 - 0.24 * cover));
   let cloud = mix3v([0.1, 0.12, 0.2], [1, 1, 1], day);
   cloud = mix3v(cloud, [1, 0.72, 0.6], dusk * 0.6); cloud = mix3v(cloud, [gr * 0.85, gr * 0.88, gr * 0.95], cover * 0.8);

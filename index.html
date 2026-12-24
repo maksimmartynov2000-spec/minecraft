@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·eabd3e58">
-<meta name="app-version" content="10">
+<meta name="app-build" content="2026-12-24·10380ce3">
+<meta name="app-version" content="11">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -266,6 +266,9 @@ html.locked .g-bot,html.locked .g-side{opacity:.6}
 .sw.on::after{transform:translateX(20px)}
 .btns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .btns .btn{flex:1;min-width:140px}
+/* главная кнопка длинного окна всегда на виду: прижата к низу, список уходит под неё */
+.btns.stick{position:sticky;bottom:calc(-1*var(--safe-b) - 18px);z-index:2;margin:10px calc(-1*var(--safe-r) - 18px) calc(-1*var(--safe-b) - 18px) calc(-1*var(--safe-l) - 18px);padding:12px calc(var(--safe-r) + 18px) calc(var(--safe-b) + 18px) calc(var(--safe-l) + 18px);background:var(--card);box-shadow:0 -10px 14px -10px rgba(0,0,0,.22)}
+@media (min-width:700px) and (min-height:560px){ .btns.stick{bottom:-22px;margin:10px -22px -22px;padding:12px 22px 22px} }
 .fld{display:block;margin:6px 0 14px}
 .fld span{display:block;font-size:15px;color:var(--muted);margin-bottom:6px}
 .fld input{width:100%;min-height:50px;padding:10px 14px;border-radius:13px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:18px;outline:none}
@@ -323,7 +326,7 @@ html[data-updated] #splash{display:none}
 #splash.done{opacity:0;visibility:hidden;pointer-events:none}
 @keyframes spIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes spBar{to{width:100%}}
-@media (max-height:500px){ .sp-in{bottom:calc(var(--safe-b) + 8vh)} .sp-title{font-size:clamp(38px,12vmin,64px)} }
+@media (max-height:500px){ .sp-in{bottom:calc(var(--safe-b) + 46px)} .sp-tap{bottom:calc(var(--safe-b) + 12px)} .sp-bar{margin-top:10px} .sp-title{font-size:clamp(38px,12vmin,64px)} }
 @media (prefers-reduced-motion: reduce){
   #splash,#splash *{animation:none!important;transition:none!important}
   .sp-title,.sp-sub{opacity:1}
@@ -497,6 +500,8 @@ input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;a
 .bppanel.slim>.bt{flex:1 1 0;min-width:0;order:0;padding-left:4px}
 .bppanel.slim>*{order:0}
 .bppanel.slim>.gb,.bppanel.slim>.gb:not(.px){flex:none;width:44px}
+.bppanel.slim>.fin~.go{flex:0 1 auto;min-width:88px}
+.bppanel.slim>.fin b,.bppanel.slim>.fin small{white-space:normal;line-height:1.15}
 .bppanel.slim>.px{order:0;background:transparent}
 .bppanel.slim>.go{flex:1 1 auto;padding:0 8px}
 .bppanel.slim .bt+*{margin-left:0}
@@ -511,7 +516,7 @@ input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;a
 </style>
 </head>
 <body>
-<!-- Заставка: видна сразу, ещё до скрипта. Сцену рисует splashStart() (90-splash.js), убирает splashHide() — через 10 секунд и после загрузки; после загрузки и 5 секунд — касанием. -->
+<!-- Заставка: видна сразу, ещё до скрипта. Сцену рисует splashStart() (90-splash.js), убирает splashHide() — через 10 секунд и после загрузки; как только всё загружено — касанием. -->
 <div id="splash" role="img" aria-label="Шахта — загрузка">
   <canvas id="spCv" aria-hidden="true"></canvas>
   <div class="sp-in">
@@ -3502,6 +3507,8 @@ function skyAt(tod, cover) {
   top = mix3v(top, [gr * 0.9, gr * 0.95, gr * 1.04], cover * 0.85); hor = mix3v(hor, [g2 * 0.95, g2 * 0.98, g2 * 1.03], cover * 0.85);
   let light = mix3v([0.29, 0.34, 0.53], [1, 1, 0.98], day);
   light = mix3v(light, [light[0] * 1.04, light[1] * 0.86, light[2] * 0.74], dusk * 0.8);
+  // луна: ночью землю и постройки видно (синеватый свет); днём и на рассвете всё как было
+  const moon = Math.pow(1 - day, 3); light = [light[0] + 0.13 * moon, light[1] + 0.17 * moon, light[2] + 0.24 * moon];
   light = light.map((v) => v * (1 - 0.24 * cover));
   let cloud = mix3v([0.1, 0.12, 0.2], [1, 1, 1], day);
   cloud = mix3v(cloud, [1, 0.72, 0.6], dusk * 0.6); cloud = mix3v(cloud, [gr * 0.85, gr * 0.88, gr * 0.95], cover * 0.8);
@@ -10150,25 +10157,36 @@ precision mediump float;
 `;
 const SH_BLOCK_V = `
 attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
-uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS;
-varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
-void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); gl_Position = uMVP * vec4(p, 1.0); }`;
+uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS; uniform float uPx;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
+// vF — сколько точек плитки приходится на точку экрана (землю под острым углом видно сжатой)
+void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0); }`;
 // vL: свет неба, свет ламп, затенение (со знаком минус — верхняя грань: на неё ложится снег и дождь)
 const SH_BLOCK_F = HP + `
 uniform sampler2D uTex; uniform float uDay; uniform vec3 uSky; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
-uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet;
-varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
+uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet; uniform sampler2D uT4; uniform sampler2D uT1;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
 float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
-  vec4 t;
+  vec4 t; float far = 0.0;
   if (uWater > 0.5) {
     // вода течёт: плитка едет по миру двумя слоями
     vec2 g = vW.xz + vec2(vW.y * 0.7);
     vec2 a = (floor(fract(g + uTime * vec2(0.11, 0.07)) * 16.0) + 0.5) / 16.0, b = (floor(fract(g.yx * 0.5 - uTime * vec2(0.06, 0.09)) * 16.0) + 0.5) / 16.0;
     t = mix(texture2D(uTex, uWT.xy + a * uWT.zw), texture2D(uTex, uWT.xy + b * uWT.zw), 0.45);
     t.rgb = mix(t.rgb, uWM, smoothstep(25.0, 90.0, vDist)); // вдали рисунок воды мельче точки экрана — ровный цвет, без ряби
-  } else t = texture2D(uTex, vUV);
+  } else {
+    t = texture2D(uTex, vUV);
+    // вдали точки плитки мельче точек экрана: вместо случайных — средний цвет четверти плитки, потом всей. Каждая плитка усредняется
+    // сама по себе, соседние не смешиваются — швов нет. Дырки в листве вдали заполняются, стекло и цветы остаются с дырками.
+    far = smoothstep(0.8, 1.9, vF);
+    if (far > 0.0) {
+      vec4 m = texture2D(uT1, vUV); float full = step(0.6, m.a);
+      m = mix(texture2D(uT4, vUV), m, smoothstep(2.6, 6.0, vF));
+      if (t.a > 0.5) t.rgb = mix(t.rgb, m.rgb, far); else if (full > 0.5 && m.a > 0.4 && far > 0.5) t = vec4(m.rgb, 1.0);
+    }
+  }
   vec3 c;
   if (t.a < 0.5) {
     // стекло ночью: если рядом свет (лампа, факел за окном) — окно светится тёплым
@@ -10178,7 +10196,7 @@ void main(){
   } else {
     float sky = cv(clamp(vL.x, 0.0, 1.0));
     float up = vL.z < 0.0 ? smoothstep(0.8, 0.97, vL.x) : 0.0;
-    if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * h2(floor(vW.xz * 16.0))), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
+    if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * mix(h2(floor(vW.xz * 16.0)), 0.5, far)), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
     vec3 skyCol = uSky * sky * (1.0 - 0.16 * uWet * up);
     vec3 blkCol = vec3(1.0, 0.84, 0.62) * cv(clamp(vL.y, 0.0, 1.0)) * 1.05;
     vec3 light = max(max(skyCol, blkCol), vec3(0.045, 0.05, 0.07));
@@ -10294,6 +10312,7 @@ function glSetup() {
     const A = getAtlas().data, m = [0, 0, 0], X = (n % ATLAS_COLS) * TS, Y = Math.floor(n / ATLAS_COLS) * TS;
     for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) for (let k = 0; k < 3; k++) m[k] += A[((Y + y) * ATLAS_W + X + x) * 4 + k] / 255 / TS / TS;
     R[wm] = m; }
+  farTex(gl, atlas.data);
   // облака: шум 128 × 128, повторяется
   {
     const N = 128, r = rng(77), L = [32, 16, 8].map((p) => { const m = N / p, g = new Float32Array(m * m); for (let i = 0; i < g.length; i++) g[i] = r(); return (x, y) => { const fx = x / p, fy = y / p, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0), q = (a, b) => g[(a % m) + m * (b % m)]; return lerp(lerp(q(x0, y0), q(x0 + 1, y0), tx), lerp(q(x0, y0 + 1), q(x0 + 1, y0 + 1), tx), ty); }; });
@@ -10314,6 +10333,24 @@ function glSetup() {
   R.planeFor = null;
   R.ok = true;
 }
+// уменьшенный атлас для дали: 4 × 4 и 1 × 1 точка на плитку, прозрачные точки в цвет не идут, прозрачность — доля закрашенного
+function farAtlas(A, n) {
+  const q = TS / n, w = ATLAS_W / q, h = ATLAS_H / q, out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, k = 0;
+    for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const s = ((y * q + j) * ATLAS_W + x * q + i) * 4; if (A[s + 3] > 127) { r += A[s]; g += A[s + 1]; b += A[s + 2]; k++; } }
+    const o = (y * w + x) * 4; if (k) { out[o] = r / k; out[o + 1] = g / k; out[o + 2] = b / k; } out[o + 3] = k / q / q * 255;
+  }
+  return { data: out, w, h };
+}
+function farTex(gl, A) {
+  [[1, 4], [2, 1]].forEach(([unit, n]) => {
+    const f = farAtlas(A, n); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, f.w, f.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, f.data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  });
+  gl.activeTexture(gl.TEXTURE0); gl.useProgram(R.pb.p); gl.uniform1i(R.pb.u.uT4, 1); gl.uniform1i(R.pb.u.uT1, 2);
+}
 // число кусков зависит от размера мира: при смене размера — новые буферы
 function glWorldSize() {
   const n = NCX * NCY * NCZ, gl = R.gl;
@@ -10325,7 +10362,7 @@ function glWorldSize() {
 }
 function glResize() {
   if (!R.cv) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const full = Math.min(window.devicePixelRatio || 1, 2), dpr = Math.max(full * qualK(), Math.min(full, 0.75)); // 53-fx11: устройство не успевает — чуть мягче
   const w = Math.max(1, Math.round(R.cv.clientWidth * dpr)), h = Math.max(1, Math.round(R.cv.clientHeight * dpr));
   if (R.cv.width !== w || R.cv.height !== h) { R.cv.width = w; R.cv.height = h; }
   R.dpr = dpr;
@@ -10519,6 +10556,7 @@ function glFrame(cam, opt) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tex); gl.uniform1i(pb.u.uTex, 0);
   gl.uniformMatrix4fv(pb.u.uMVP, false, MVP); gl.uniform3fv(pb.u.uCam, cam.pos); gl.uniform3f(pb.u.uOff, 0, 0, 0);
   gl.uniform1f(pb.u.uDay, day); gl.uniform3fv(pb.u.uSky, sk.light); gl.uniform4fv(pb.u.uWT, R.wt); gl.uniform3fv(pb.u.uWM, R.wm); gl.uniform1f(pb.u.uSnow, snow); gl.uniform1f(pb.u.uWet, opt.wet || 0); gl.uniform3fv(pb.u.uFog, fog); gl.uniform2fv(pb.u.uFogR, fogR);
+  gl.uniform1f(pb.u.uPx, 2 * Math.tan(cam.fov / 2) * TS / (ln ? ln.zy * ln.n : h));
   gl.uniform1f(pb.u.uAlpha, 1); gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uTime, opt.time); gl.uniform4f(pb.u.uTint, 0, 0, 0, 0);
   const pl = frustum(MVP), vis = [], far2 = (fogR[1] + 16) * (fogR[1] + 16);
   for (let k = 0; k < R.chunks.length; k++) {
@@ -10531,6 +10569,7 @@ function glFrame(cam, opt) {
     bindBlockAttribs(c.op, true);
     gl.drawArrays(gl.TRIANGLES, 0, c.opN);
   }
+  if (FX.pops.length) popsDraw(MVP);
   // животные, вагонетки, таблички, рыбки (52-life.js)
   if (typeof lifeSolid === 'function') lifeSolid(cam, opt);
   unbindBlock();
@@ -10844,12 +10883,20 @@ function partAt(T, q, rx, py, pz) {
   if (T.rx) { const c = Math.cos(T.rx), s = Math.sin(T.rx), dy = y - T.py; const ny = T.py + dy * c - z * s; z = dy * s + z * c; y = ny; }
   return [T.x + x * T.c + z * T.s, T.y + y, T.z - x * T.s + z * T.c];
 }
-// tile — ключ плитки или {f: перёд, t: верх, a: остальное}
+// tile — ключ плитки или {f: перёд, t: верх, a: остальное}. Считается каждый кадр для всех жителей — поэтому без временных списков.
+const QC = QF.map((f) => f([0, 1, 2, 3, 4, 5])), PVX = new Float64Array(12); // какие из шести чисел коробочки — углы грани
 function part(out, T, b, tile, rx, py, pz) {
+  const cr = rx ? Math.cos(rx) : 1, sr = rx ? Math.sin(rx) : 0, ct = T.rx ? Math.cos(T.rx) : 1, st = T.rx ? Math.sin(T.rx) : 0;
   for (let f = 0; f < 6; f++) {
-    const k = typeof tile === 'string' ? tile : (f === 5 && tile.f) || (f === 2 && tile.t) || tile.a;
-    const n = TILE[k], p = QF[f](b).map((q) => partAt(T, q, rx, py, pz));
-    for (const i of QI) { const [u, v] = tileUV(n, QUV[i][0], QUV[i][1]); out.v(p[i][0], p[i][1], p[i][2], u, v, T.sky, T.blk, FACE_SHADE[f]); }
+    const n = TILE[typeof tile === 'string' ? tile : (f === 5 && tile.f) || (f === 2 && tile.t) || tile.a], q = QC[f];
+    for (let i = 0; i < 4; i++) {
+      const x = b[q[i][0]]; let y = b[q[i][1]], z = b[q[i][2]];
+      if (rx) { const dy = y - py, dz = z - pz; y = py + dy * cr - dz * sr; z = pz + dy * sr + dz * cr; }
+      if (T.rx) { const dy = y - T.py; y = T.py + dy * ct - z * st; z = dy * st + z * ct; }
+      PVX[i * 3] = T.x + x * T.c + z * T.s; PVX[i * 3 + 1] = T.y + y; PVX[i * 3 + 2] = T.z - x * T.s + z * T.c;
+    }
+    const u0 = ((n % ATLAS_COLS) + 0.0005) * TU, v0 = (Math.floor(n / ATLAS_COLS) + 0.0005) * TV, sh = FACE_SHADE[f];
+    for (let k = 0; k < 6; k++) { const i = QI[k]; out.v(PVX[i * 3], PVX[i * 3 + 1], PVX[i * 3 + 2], u0 + QUV[i][0] * 0.999 * TU, v0 + QUV[i][1] * 0.999 * TV, T.sky, T.blk, sh); }
   }
 }
 function flat4(out, T, pts, tile, rx, py, pz) { const n = TILE[tile], p = pts.map((q) => partAt(T, q, rx, py, pz)); for (const i of QI) { const [u, v] = tileUV(n, QUV[i][0], QUV[i][1]); out.v(p[i][0], p[i][1], p[i][2], u, v, T.sky, T.blk, 0.95); } }
@@ -11069,21 +11116,39 @@ function quadDot(x, y, z, rx, ry, rz, ux, uy, uz, c, a) {
   for (const k of QI) { const p = k === 0 || k === 3 ? -1 : 1, q = k < 2 ? 1 : -1; o[n++] = x + rx * p + ux * q; o[n++] = y + ry * p + uy * q; o[n++] = z + rz * p + uz * q; o[n++] = c[0]; o[n++] = c[1]; o[n++] = c[2]; o[n++] = a; }
   LIFE.n = n;
 }
-const PHS = Array.from({ length: 900 }, (_, i) => [hash3(i, 1, 5, 9), hash3(i, 2, 5, 9), hash3(i, 3, 5, 9)]);
+const PHS = Array.from({ length: 1500 }, (_, i) => [hash3(i, 1, 5, 9), hash3(i, 2, 5, 9), hash3(i, 3, 5, 9)]);
+// Дождь и снег вокруг. Капель много, поэтому пишем их сразу в буфер, без промежуточных списков, а те, что за спиной и сбоку
+// от экрана, пропускаем. В прогулке капли — рядом с вами.
 function precip(cam, opt, b) {
-  const w = G.w, orbit = CAM.mode === 'orbit', c = focusPt(), Rb = orbit ? clamp(CAM.dist * 0.6, 16, 90) : 13, k = orbit ? clamp(CAM.dist / 34, 1, 4.5) : 1;
-  const Hs = orbit ? Math.max(26, Rb * 0.9) : 17, y1 = c[1] + (orbit ? Hs * 0.72 : 10), mod = (v, m) => v - Math.floor(v / m) * m, t = opt.time;
-  for (const [amt, snow] of [[opt.rain, 0], [opt.snowf, 1]]) {
-    if (amt < 0.02) continue;
-    const N = Math.round(amt * (eco() ? 260 : 760)), sp = snow ? 2.1 * Math.sqrt(k) : 19 * Math.sqrt(k), L = opt.sky.light, col = snow ? [0.95 * Math.max(0.5, L[0]), 0.97 * Math.max(0.52, L[1]), Math.max(0.6, L[2])] : [0.62 * Math.max(0.5, L[0]), 0.72 * Math.max(0.5, L[1]), 0.92 * Math.max(0.55, L[2])];
+  const w = G.w, orbit = CAM.mode === 'orbit', c = focusPt(), k = orbit ? clamp(CAM.dist / 34, 1, 4.5) : 1, kq = Math.sqrt(k), t = opt.time, L = opt.sky.light;
+  for (let snow = 0; snow < 2; snow++) {
+    const amt = snow ? opt.snowf : opt.rain; if (amt < 0.02) continue;
+    const Rb = orbit ? clamp(CAM.dist * 0.6, 16, 90) : snow ? 13 : 8.5, Hs = orbit ? Math.max(26, Rb * 0.9) : snow ? 17 : 12, y1 = c[1] + (orbit ? Hs * 0.72 : snow ? 10 : 9), X0 = c[0] - Rb, Z0 = c[2] - Rb, S = 2 * Rb;
+    const N = Math.round(amt * (eco() ? 260 : snow ? 760 : orbit ? 950 : 1500)), sp = (snow ? 2.1 : 19) * kq;
+    const cr = snow ? 0.95 * Math.max(0.5, L[0]) : 0.84 * Math.max(0.5, L[0]), cg = snow ? 0.97 * Math.max(0.52, L[1]) : 0.92 * Math.max(0.5, L[1]), cb = snow ? Math.max(0.6, L[2]) : 1.08 * Math.max(0.55, L[2]);
+    while (LIFE.n + N * 42 > LIFE.arr.length) { const q = new Float32Array(LIFE.arr.length * 2); q.set(LIFE.arr); LIFE.arr = q; }
+    const o = LIFE.arr; let n = LIFE.n;
     for (let i = 0; i < N; i++) {
-      const h = PHS[i], tt = t * sp * (0.85 + h[0] * 0.3) + h[1] * Hs, cyc = Math.floor(tt / Hs), y = y1 - mod(tt, Hs);
-      let x = c[0] - Rb + mod((h[0] + cyc * 0.381) * 2 * Rb - c[0] + Rb, 2 * Rb), z = c[2] - Rb + mod((h[2] + cyc * 0.618) * 2 * Rb - c[2] + Rb, 2 * Rb);
+      const h = PHS[i], tt = t * sp * (0.85 + h[0] * 0.3) + h[1] * Hs, cyc = Math.floor(tt / Hs), y = y1 - (tt - cyc * Hs);
+      let x = (h[0] + cyc * 0.381) * S - X0, z = (h[2] + cyc * 0.618) * S - Z0;
+      x = X0 + x - Math.floor(x / S) * S; z = Z0 + z - Math.floor(z / S) * S;
+      const ex = x - cam.pos[0], ey = y - cam.pos[1], ez = z - cam.pos[2], fw = ex * b.f[0] + ey * b.f[1] + ez * b.f[2];
+      if (fw < 0 || fw * fw < 0.16 * (ex * ex + ey * ey + ez * ez)) continue;
       const top = topOf(w, Math.floor(x), Math.floor(z));
-      if (y < top) { if (!snow && y > top - 0.9 * Math.sqrt(k)) quadDot(x, top + 0.03, z, 0.05 * k, 0, 0, 0, 0, 0.05 * k, col, 0.4); continue; }
-      if (snow) { x += Math.sin(t * 1.3 + i) * 0.35; z += Math.cos(t * 1.1 + i * 2) * 0.35; const s = (0.035 + 0.03 * h[1]) * k; quadDot(x, y, z, b.r[0] * s, b.r[1] * s, b.r[2] * s, b.u[0] * s, b.u[1] * s, b.u[2] * s, col, 0.92); }
-      else { const s = 0.011 * k; quadDot(x, y, z, b.r[0] * s, b.r[1] * s, b.r[2] * s, 0.02 * k, 0.34 * Math.sqrt(k), 0, col, 0.5); }
+      let rx, ry = 0, rz, ux, uy, uz, a, Y = y; // половина ширины и половина высоты капли
+      if (y < top) {
+        if (snow || y <= top - 0.9 * kq) continue;
+        rx = 0.05 * k; rz = ux = uy = 0; uz = 0.05 * k; a = 0.45; Y = top + 0.03; // брызги на земле
+      } else if (snow) {
+        x += Math.sin(t * 1.3 + i) * 0.35; z += Math.cos(t * 1.1 + i * 2) * 0.35; const s = (0.035 + 0.03 * h[1]) * k;
+        rx = b.r[0] * s; ry = b.r[1] * s; rz = b.r[2] * s; ux = b.u[0] * s; uy = b.u[1] * s; uz = b.u[2] * s; a = 0.92;
+      } else { const s = (orbit ? 0.011 : 0.009) * k; rx = b.r[0] * s; ry = b.r[1] * s; rz = b.r[2] * s; ux = 0.02 * k; uy = (orbit ? 0.34 : 0.42) * kq; uz = 0; a = 0.55; }
+      for (let v = 0; v < 6; v++) {
+        const p = v === 0 || v === 3 || v === 5 ? -1 : 1, q = v < 2 || v === 3 ? 1 : -1;
+        o[n] = x + rx * p + ux * q; o[n + 1] = Y + ry * p + uy * q; o[n + 2] = z + rz * p + uz * q; o[n + 3] = cr; o[n + 4] = cg; o[n + 5] = cb; o[n + 6] = a; n += 7;
+      }
     }
+    LIFE.n = n;
   }
 }
 // мягкое сияние: веер из восьми треугольников, к краю прозрачный
@@ -11093,7 +11158,7 @@ function glowDot(x, y, z, b, r, c, a) {
   for (let k = 0; k < 8; k++) { put(-1, a); put(k, 0); put(k + 1, 0); }
 }
 function lifeDots(cam, opt, MVP, b) {
-  LIFE.n = 0;
+  LIFE.n = 0; shadesPut(cam);
   const t = opt.time, L = opt.sky.light, lo = [Math.max(0.35, L[0]), Math.max(0.38, L[1]), Math.max(0.46, L[2])];
   for (const p of LIFE.dots) {
     const k = p.life / p.max, s = lerp(p.s0, p.s1, k);
@@ -11116,12 +11181,12 @@ function lifeDots(cam, opt, MVP, b) {
   if (opt.rain > 0.02 || opt.snowf > 0.02) precip(cam, opt, b);
   if (!LIFE.n) return;
   const gl = R.gl, p = R.pd;
-  gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uMVP, false, MVP); gl.disable(gl.CULL_FACE);
+  gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uMVP, false, MVP);
   gl.bindBuffer(gl.ARRAY_BUFFER, LIFE.dotBuf); gl.bufferData(gl.ARRAY_BUFFER, LIFE.arr.subarray(0, LIFE.n), gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(p.a.aPos); gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
   gl.enableVertexAttribArray(p.a.aCol); gl.vertexAttribPointer(p.a.aCol, 4, gl.FLOAT, false, 28, 12);
   gl.drawArrays(gl.TRIANGLES, 0, LIFE.n / 7);
-  gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aCol); gl.enable(gl.CULL_FACE);
+  gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aCol);
 }
 // ---------- события механизмов: ноты, салют, лифт ----------
 G.onFx = (k, x, y, z, m) => {
@@ -11301,6 +11366,160 @@ function boardTexture(text) {
   return r;
 }
 
+/* ===== js/53-fx11.js ===== */
+// ===================== Версия 11: живая стройка, тени под жителями, чёткость под силу устройства, обложка мира =====================
+// Эффекты живут только на экране, в мир не сохраняются. При «Уменьшении движения» и в экономии батареи блок не прыгает и крошек нет.
+const FX = { pops: [], crumbT: 0 };
+const fxOff = () => eco() || reduced();
+const POP_MS = 190;
+// поставили блок: поверх него та же форма, чуть крупнее, садится на место
+function popCells(changes) {
+  if (fxOff() || !R.ok || changes.length > 8) return;
+  const out = new MeshBuf(), b = [1e9, 1e9, 1e9, -1e9, -1e9];
+  for (const [x, y, z, id, meta] of changes) {
+    if (!id || BL[id].shape === 'liquid' || getId(G.w, x, y, z) !== id) continue;
+    let sky = 0, blk = 0; // свет — самый яркий вокруг: внутри целого блока света нет
+    for (const d of [[0, 0, 0], ...DIRS]) { const X = x + d[0], Y = y + d[1], Z = z + d[2]; if (!inb(X, Y, Z)) { sky = 15; continue; } const l = G.w.light[idx(X, Y, Z)]; sky = Math.max(sky, l >> 4); blk = Math.max(blk, l & 15); }
+    ghostCell(out, x, y, z, id, getMeta(G.w, x, y, z), (sky << 4) | blk, 0);
+    b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], x + 1); b[4] = Math.max(b[4], z + 1);
+  }
+  if (!out.n) return;
+  const buf = R.gl.createBuffer(); upload(buf, out.done());
+  FX.pops.push({ buf, n: out.n / VSTRIDE, c: [(b[0] + b[3]) / 2, b[1], (b[2] + b[4]) / 2], t0: now(), gl: R.gl });
+  if (FX.pops.length > 6) R.gl.deleteBuffer(FX.pops.shift().buf);
+  need();
+}
+// из glFrame: программа блоков включена
+function popsDraw(MVP) {
+  const gl = R.gl, t = now(); let k = 0;
+  for (const p of FX.pops) {
+    const a = (t - p.t0) / POP_MS;
+    if (a >= 1) { gl.deleteBuffer(p.buf); continue; }
+    FX.pops[k++] = p;
+    const s = 1.003 + 0.2 * (1 - a) * (1 - a), [x, y, z] = p.c, o = 1 - s;
+    gl.uniformMatrix4fv(R.pb.u.uMVP, false, M4.mul(MVP, new Float32Array([s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, x * o, y * o, z * o, 1])));
+    bindBlockAttribs(p.buf); gl.drawArrays(gl.TRIANGLES, 0, p.n);
+  }
+  if (FX.pops.length) gl.uniformMatrix4fv(R.pb.u.uMVP, false, MVP);
+  FX.pops.length = k;
+}
+// сломали: крошки цвета блока летят с его граней. rec — запись editCells: [ячейка, что было, …, что стало]
+function crumbs(rec) {
+  if (!rec || fxOff()) return;
+  const A = getAtlas().data, L = skyAt(ST.tod, WX.cover).light; let cells = 0;
+  for (const [i, id, meta, to] of rec) {
+    if (!id || to === id || BL[id].shape === 'liquid' || ++cells > 4) continue;
+    const [x, y, z] = cellXYZ(i), m = new MeshBuf(); ghostCell(m, x, y, z, id, meta, 0xF0, 0);
+    const tri = m.n / VSTRIDE / 3; if (!tri) continue;
+    const l = G.w.light[i], sky = (l >> 4) / 15, blk = (l & 15) / 15;
+    let fl = y; while (fl > y - 4 && fl > 0 && !T_SOLID[getId(G.w, x, fl - 1, z)]) fl--;
+    for (let k = 0; k < 14; k++) {
+      const a = Math.floor(Math.random() * tri) * 3 * VSTRIDE; let r = Math.random(), s = Math.random(); if (r + s > 1) { r = 1 - r; s = 1 - s; }
+      const q = (c) => m.a[a + c] * (1 - r - s) + m.a[a + VSTRIDE + c] * r + m.a[a + 2 * VSTRIDE + c] * s;
+      const px = (Math.floor(q(4) * ATLAS_H) * ATLAS_W + Math.floor(q(3) * ATLAS_W)) * 4; if (A[px + 3] < 60) continue;
+      const X = q(0), Y = q(1), Z = q(2), c = [0, 1, 2].map((n) => A[px + n] / 255 * Math.max(0.07, L[n] * sky, [1, 0.84, 0.62][n] * blk));
+      dot({ x: X, y: Y, z: Z, vx: (X - x - 0.5) * rnd(1.2, 3.2), vy: rnd(0.8, 3), vz: (Z - z - 0.5) * rnd(1.2, 3.2), g: 12, life: 0, max: rnd(0.45, 0.8), s0: rnd(0.045, 0.08), s1: 0.03, c, a: 1, glow: true, floor: fl + 0.03 });
+    }
+    FX.crumbT = now() + 800;
+  }
+}
+const fxBusy = () => FX.pops.length > 0 || now() < FX.crumbT; // пока летит — рисуем каждый кадр
+
+// ---------- мягкие тени под жителями, животными и вагонетками ----------
+const SHADE_R = { cat: [0.26, 0.5], hen: [0.3, 0.36], sheep: [0.52, 0.72], man: [0.46, 0.4], woman: [0.46, 0.4], kid: [0.36, 0.32], cart: [0.66, 0.74] };
+const OCT = Array.from({ length: 9 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+function shadesPut(cam) {
+  if (eco()) return;
+  const w = G.w;
+  for (const e of w.ents) {
+    const r = SHADE_R[e.k === 'cart' ? 'cart' : e.k]; if (!r) continue;
+    let x = e.x, y = e.y, z = e.z, yaw = e.yaw;
+    if (e.k === 'cart') { const p = cartPos(w, e); if (p.slope) continue; x = p.x; y = p.y; z = p.z; yaw = p.yaw; } else if (isFolk(e) ? w.folkOff || e.st === 'sleep' || e.st === 'sit' || e.st === 'ride' : w.petsOff) continue;
+    const d = Math.hypot(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2]); if (d > 120) continue;
+    const X = Math.floor(x), Y = Math.floor(y + 0.3), Z = Math.floor(z), l = inb(X, Y, Z) ? w.light[idx(X, Y, Z)] : 0xF0, a = 0.3 + 0.35 * Math.max(l >> 4, l & 15) / 15;
+    const c = Math.cos(yaw), s = Math.sin(yaw), h = y + 0.02 + d * 0.0006;
+    while (LIFE.n + 168 > LIFE.arr.length) { const b = new Float32Array(LIFE.arr.length * 2); b.set(LIFE.arr); LIFE.arr = b; }
+    const A = LIFE.arr; let n = LIFE.n;
+    for (let k = 0; k < 8; k++) for (let j = 0; j < 3; j++) {
+      const o = j ? OCT[k + j - 1] : null, u = o ? o[0] * r[0] : 0, v = o ? o[1] * r[1] : 0;
+      A[n] = x + u * c + v * s; A[n + 1] = h; A[n + 2] = z - u * s + v * c; A[n + 3] = A[n + 4] = 0; A[n + 5] = 0.02; A[n + 6] = o ? 0 : a; n += 7;
+    }
+    LIFE.n = n;
+  }
+}
+
+// ---------- чёткость под силу устройства ----------
+// Видеокарта долго не успевает — картинка чуть мягче (на ступень), снова успевает — ступень назад. Не помогло — вернуть и не трогать.
+const Q_STEPS = [1, 0.85, 0.72, 0.6];
+const qualNew = () => ({ i: 0, a: [], js: 0, t: 0, T: 0, slow: 0, good: 0, wait: 15000, upAt: -1e9, base: 0, off: 0 });
+// gap — сколько прошло между кадрами, js — сколько из них считала сама игра (мс); true — ступень сменилась
+function qualStep(q, gap, js) {
+  if (!(gap > 0) || gap > 400) { q.a.length = 0; q.t = q.js = 0; return false; } // приложение сворачивали или открывали окно
+  q.T += gap; q.t += gap; q.js += js; q.a.push(gap);
+  if (q.t < 1500 || q.a.length < 6) return false;
+  const l = q.a.sort((x, y) => x - y), n = Math.max(1, Math.floor(l.length * 0.85)); let m = 0; for (let k = 0; k < n; k++) m += l[k] / n; // без редких заминок
+  const own = q.js / l.length, t = q.t; q.a = []; q.t = q.js = 0;
+  if (q.T < q.off) return false;
+  const bad = m > 38 && own < m * 0.6; // реже 26 кадров в секунду, и дело не в расчётах (энергосбережение iPhone — ровно 30 кадров, это не «плохо»)
+  q.slow = bad ? q.slow + 1 : 0;
+  if (bad) q.good = 0; else if (m <= 35.5) q.good += t;
+  if (q.slow >= 2) {
+    q.slow = 0;
+    if (q.i === 0) q.base = m;
+    if (q.i === Q_STEPS.length - 1) { if (m > q.base * 0.9) { q.i = 0; q.off = q.T + 300000; return true; } return false; }
+    if (q.T - q.upAt < 20000) q.wait = Math.min(q.wait * 4, 600000); // только что вернули чёткость, и снова не успевает — следующий раз нескоро
+    q.i++; return true;
+  }
+  if (q.i && q.good >= q.wait) { q.i--; q.good = 0; q.upAt = q.T; return true; }
+  return false;
+}
+const QUAL = { q: qualNew(), last: 0, js: 0 };
+function qualFrame(t) {
+  const gap = t - QUAL.last; QUAL.last = t;
+  if (window.__calm && !window.__qual) return;
+  if (document.visibilityState !== 'visible' || UI.sheet || LOAD.on || ST.photo) { qualStep(QUAL.q, 0, 0); return; }
+  if (qualStep(QUAL.q, gap, QUAL.js)) need();
+}
+// снимок в фоторежиме — всегда в полную чёткость
+const qualK = () => (ST.photo ? 1 : Q_STEPS[QUAL.q.i]);
+
+// ---------- обложка мира в списке: постройка целиком, а пока её нет — весь мир ----------
+const WILD = new Set(['bedrock', 'stone', 'sandstone', 'sandstone_red', 'granite', 'mossy_cobble', 'carpet_pink']);
+const isBuilt = (id) => id > 0 && BL[id].cat !== 'nat' && !WILD.has(BL[id].key);
+// главная постройка: клетки 8 × 8, где больше всего поставлено, и соседние с ними; [x0, y0, z0, x1, y1, z1] или null
+function builtBox(w) {
+  const n = Math.ceil(W / 8), m = Math.ceil(D / 8), c = new Int32Array(n * m), T = BL.map((b) => (isBuilt(b.id) ? 1 : 0));
+  for (let i = 0; i < w.id.length; i++) if (T[w.id[i]]) { const x = i % W, z = Math.floor(i / W) % D; c[(x >> 3) + n * (z >> 3)]++; }
+  let best = 0; for (let k = 1; k < c.length; k++) if (c[k] > c[best]) best = k;
+  if (c[best] < 12) return null;
+  const got = new Set([best]), q = [best], min = Math.max(3, c[best] * 0.04);
+  while (q.length) { const k = q.pop(), X = k % n, Z = Math.floor(k / n); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = X + dx, z = Z + dz, j = x + n * z; if (x >= 0 && z >= 0 && x < n && z < m && !got.has(j) && c[j] >= min) { got.add(j); q.push(j); } } }
+  const b = [1e9, 1e9, 1e9, -1, -1, -1];
+  for (let i = 0; i < w.id.length; i++) if (T[w.id[i]]) { const x = i % W, z = Math.floor(i / W) % D; if (!got.has((x >> 3) + n * (z >> 3))) continue; const y = Math.floor(i / (W * D)); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], x + 1); b[4] = Math.max(b[4], y + 1); b[5] = Math.max(b[5], z + 1); }
+  return b;
+}
+// камера обложки (отношение сторон — 8 : 5); null — снять то, что на экране (пещеры: сверху их не видно)
+function coverCam(w, asp) {
+  const b = builtBox(w), fov = 50 * DEG;
+  if (!b && wType(w).hall) return null;
+  const c = b ? [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2] : [W / 2, w.type === 'flat' ? FLAT_TOP : SEA + 5, D / 2];
+  const h = b ? b.map((v, i) => Math.max(i % 3 === 1 ? 1 : 2.5, Math.abs(v - c[i % 3]))).slice(3) : [W * 0.4, 5, D * 0.4], pitch = b ? 0.45 : 0.62;
+  const ty = Math.min(Math.tan(fov / 2), Math.tan(fov / 2) * asp / 1.6), tx = ty * 1.6;
+  let best = null;
+  for (const yaw of [0.75, 0.75 + Math.PI, 0.75 + Math.PI / 2, 0.75 - Math.PI / 2]) {
+    const bas = camBasis(yaw, -pitch), dot = (q, v) => q[0] * v[0] + q[1] * v[1] + q[2] * v[2]; let dist = 6;
+    for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) { const v = [i * h[0], j * h[1], k * h[2]], f = dot(bas.f, v); dist = Math.max(dist, Math.abs(dot(bas.u, v)) / ty - f, Math.abs(dot(bas.r, v)) / tx - f); }
+    dist *= b ? 1.12 : 0.92;
+    const pos = c.map((v, i) => v - bas.f[i] * dist), cam = { pos, yaw, pitch: -pitch, fov, fogNear: dist + 40, fogFar: dist + 260 };
+    if (!b) return cam;
+    // чтобы постройку не закрыла гора или дерево: лучи к её середине и верху
+    let see = 0; for (const p of [c, [c[0], b[4] - 0.5, c[2]], [b[0] + 0.5, c[1], b[2] + 0.5], [b[3] - 0.5, c[1], b[5] - 0.5]]) { const v = p.map((q, i) => q - pos[i]), L = Math.hypot(...v), r = raycast(w, pos, v.map((q) => q / L), L, false); if (!r || (r.x >= b[0] && r.x < b[3] && r.y >= b[1] && r.z >= b[2] && r.z < b[5])) see++; }
+    if (!best || see > best[0]) best = [see, cam];
+    if (see === 4) break;
+  }
+  return best[0] || !wType(w).hall ? best[1] : null;
+}
+
 /* ===== js/55-game.js ===== */
 // ===================== Игра: камера, касания, мышь, клавиатура, кадр =====================
 // Два вида: «Макет» — мир целиком перед вами (вращать, приближать, сдвигать), «Прогулка» — от первого лица.
@@ -11383,8 +11602,8 @@ function setMode(m) {
       p.x = B.p[0]; p.y = freeY(B.p[0], B.p[2], B.p[1]); p.z = B.p[2]; p.fly = B.fly; CAM.wyaw = B.yaw; CAM.wpitch = B.pitch;
       if (p.y < B.p[1]) p.y = B.p[1];
     } else {
-      [p.x, p.y, p.z] = standNear(CAM.t); p.fly = false;
-      CAM.wyaw = CAM.yaw; CAM.wpitch = -0.18;
+      const s = openSpot(standNear(CAM.t), CAM.yaw); [p.x, p.y, p.z] = s.at; p.fly = false;
+      CAM.wyaw = s.yaw; CAM.wpitch = -0.18;
     }
     p.vx = p.vy = p.vz = 0;
   } else {
@@ -11511,14 +11730,14 @@ function doPlan(a) {
   }
   if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
   if (a.kind === 'place' && a.hit.ghost && G.bp) G.bp.built = true; // первый блок по подсказке — дальше заготовку не двигаем
-  editCells(a.r.changes);
-  if (a.kind === 'break') { sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
-  sfx('place', BL[a.id].mat);
+  const rec = editCells(a.r.changes);
+  if (a.kind === 'break') { crumbs(rec); sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
+  sfx('place', BL[a.id].mat); popCells(a.r.changes);
   const c = a.r.cell;
   flashSel(selBoxOf({ ghost: true, x: c[0], y: c[1], z: c[2] }));
   if (!a.hit.ghost) rememberBlock(a.id);
   if (a.id === BID.sign && !a.hit.ghost && !(a.hit.text)) setTimeout(() => showSign(c[0], c[1], c[2]), 60); // новая табличка — сразу написать
-  if (typeof tip === 'function') { if (BL[a.id].vert) tip('slab'); else if (BL[a.id].mech === 'logic' || a.id === BID.timer) tip('logic'); else if (isTouch() && G.undo.length > 2) { tip('aim'); tip('dbl'); } else if (!isTouch()) tip('dbl'); }
+  if (typeof tip === 'function') { if ($('#tipb').dataset.k === 'start') tipHide(); if (firstSteps()) tip('spin'); if (BL[a.id].vert) tip('slab'); else if (BL[a.id].mech === 'logic' || a.id === BID.timer) tip('logic'); else if (isTouch() && G.undo.length > 2) { tip('aim'); tip('dbl'); } else if (!isTouch()) tip('dbl'); }
   return 'edit';
 }
 // ---------- область (43-tools.js) ----------
@@ -12101,6 +12320,10 @@ let walkInputRun = false;
 function frame(t) {
   if (!ST.running) return;
   requestAnimationFrame(frame);
+  qualFrame(t);
+  const t0 = now(); frameRun(t); QUAL.js = now() - t0;
+}
+function frameRun(t) {
   const dt = Math.min(0.05, ST.last ? (t - ST.last) / 1000 : 0.016);
   ST.last = t; ST.time = t / 1000;
   if (!G.w || !R.ok) return;
@@ -12165,7 +12388,7 @@ function frame(t) {
   if (typeof ambTick === 'function') ambTick(t);
   const cam = camNow();
   if (glRemesh(cam.pos, 7)) draw = true;
-  if (G.ghost.size) draw = true;
+  if (G.ghost.size || fxBusy()) draw = true;
   if (G.dirty.size) draw = true;
   // рамка: наведение мышью, центр экрана в прогулке с мышью, после касания — ненадолго
   let sel = null;
@@ -12299,6 +12522,33 @@ function standNear(t) {
   }
   const s = spawnNear(t[0], t[2]);
   return [s[0], freeY(s[0], s[1], surfaceY(G.w, s[0], s[1]) + 1), s[1]];
+}
+
+// Смотреть — туда, где просторно. Сколько блоков свободно впереди на уровне глаз (листва и вода — тоже стена), не больше 24.
+function freeAhead(x, y, z, yaw) {
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw), Y = Math.floor(y + EYE);
+  for (let d = 0.25; d < 24; d += 0.25) { const X = Math.floor(x + dx * d), Z = Math.floor(z + dz * d); if (!inb(X, Y, Z)) return 24; const id = getId(G.w, X, Y, Z); if (id === BID.water || T_SOLID[id] || BL[id].solid) return d; }
+  return 24;
+}
+const openAt = (s, yaw) => Math.min(freeAhead(s[0], s[1], s[2], yaw), 1.7 * freeAhead(s[0], s[1], s[2], yaw - 0.3), 1.7 * freeAhead(s[0], s[1], s[2], yaw + 0.3));
+// ближайший к yaw поворот, где впереди не меньше OPEN блоков; нет такого — самый просторный: [поворот, сколько свободно]
+const OPEN = 8;
+function openYaw(s, yaw) {
+  let best = [yaw, -1];
+  for (let k = 0; k < 16; k++) { const a = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, d = openAt(s, a); if (d >= OPEN) return [a, d]; if (d > best[1] + 0.5) best = [a, d]; }
+  return best;
+}
+// под открытым небом (кроны не считаются)
+function underSky(s) { const x = Math.floor(s[0]), z = Math.floor(s[2]); for (let y = Math.floor(s[1]) + 1; y < H; y++) { const id = getId(G.w, x, y, z); if (id && (id === BID.water || (BL[id].solid && !isTree(id)))) return false; } return true; }
+// тесно со всех сторон (яма, чаща) — на улице встать в нескольких шагах, на той же высоте; в доме — остаёмся в комнате
+function openSpot(s, yaw) {
+  let [a, d] = openYaw(s, yaw), at = s;
+  if (d < 6 && underSky(s)) for (let r = 1; r <= 7 && d < OPEN; r++) for (let dz = -r; dz <= r && d < OPEN; dz++) for (let dx = -r; dx <= r && d < OPEN; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+    const q = standAt(s[0] + dx, s[1], s[2] + dz); if (!q || Math.abs(q[1] - s[1]) > 1 || !underSky(q)) continue;
+    const [b, e] = openYaw(q, yaw); if (e > d) { a = b; d = e; at = q; }
+  }
+  return { at, yaw: a, free: d };
 }
 
 // ---------- прицел: удержание пальца ----------
@@ -12845,7 +13095,7 @@ function fitDist(d) {
 function saveNow(thumb) {
   if (!G.w || !SV.id) return Promise.resolve();
   clearTimeout(SV.timer); SV.timer = 0;
-  if (SV.busy) { SV.again = true; return SV.busy; }
+  if (SV.busy) { SV.again = thumb || SV.again === 'thumb' ? 'thumb' : true; return SV.busy; }
   const id = SV.id, bytes = packWorld(G.w), view = viewState();
   const patch = { updated: Date.now(), view, size: bytes.length };
   if (thumb) { const t = makeThumb(); if (t) patch.thumb = t; }
@@ -12857,7 +13107,7 @@ function saveNow(thumb) {
     if (!SV.err) { SV.err = true; toast('Не получилось сохранить мир: ' + (e && e.message ? e.message : 'ошибка') + '. Сохраните его в файл (меню)', 6000); }
   }).then(() => {
     SV.busy = null;
-    if (SV.again) { SV.again = false; return saveNow(); }
+    if (SV.again) { const th = SV.again === 'thumb'; SV.again = false; return saveNow(th); } // вышли из мира во время записи — обложка тоже нужна
   });
   return SV.busy;
 }
@@ -12872,13 +13122,15 @@ function saveSoon(viewOnly) {
 function makeThumb() {
   try {
     if (!R.ok) return null;
-    const cam = camNow();
-    glResize(); const area = R.area; R.area = null;
-    glFrame(cam, { ...skyOpt(), sel: null, under: false }); R.area = area;
+    glResize();
+    // обложка — днём и в ясную погоду, постройка или мир целиком; на экране при этом ничего не мелькает: следом рисуем прежний кадр
+    const cam = coverCam(G.w, R.cv.width / R.cv.height), area = R.area, was = { t: LIFE.dots, p: R.prev, s: FX.pops }; R.area = null; R.prev = null; LIFE.dots = []; FX.pops = [];
+    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     const cv = R.cv, c = document.createElement('canvas'), tw = 240, th = 150;
     c.width = tw; c.height = th;
     const k = Math.max(tw / cv.width, th / cv.height), sw = tw / k, sh = th / k;
     c.getContext('2d').drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, tw, th);
+    R.area = area; R.prev = was.p; LIFE.dots = was.t; FX.pops = was.s; if (cam) glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     ST.need = true;
     return c.toDataURL('image/jpeg', 0.72);
   } catch (e) { return null; }
@@ -13701,7 +13953,7 @@ function uiBp0() {
   }
   const total = b.cells.length, left = bpLeft(), L = bpLayers();
   if (!left) {
-    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + ': построено!</b><small>Все ' + total + ' блоков на месте</small><div class="bar"><i style="width:100%"></i></div></div>'
+    el.innerHTML = '<div class="bt fin"><b>' + esc(def.name) + (slim ? '' : ': построено!') + '</b><small>' + (slim ? 'Построено · ' + total + ' ' + plural(total, 'блок', 'блока', 'блоков') : 'Все ' + total + ' блоков на месте') + '</small><div class="bar"><i style="width:100%"></i></div></div>'
       + '<button type="button" class="go" data-act="bpx">Готово</button>';
     return;
   }
@@ -13813,7 +14065,7 @@ function palBtn(b) {
 function showPalette() {
   const n = BL.filter((b) => b.cat && !b.hidden).length;
   let h = head('Все блоки · ' + n);
-  h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
+  h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
     + '<button type="button" class="ib favb" data-act="favedit" aria-pressed="false" aria-label="Собрать «Избранное»" title="Собрать «Избранное»">' + ICO.star + '</button></div>'
     + '<p class="note" id="favNote" hidden>Касайтесь блоков — они попадут в «Избранное» вверху палитры; ещё касание — уберёт. Готово — снова нажмите звёздочку.</p>';
   const ps = UI.palSec = PAL_CHIPS.some((c) => c[0] === UI.palSec) ? UI.palSec : 'all', chip = (id, name) => '<button type="button" data-act="psec" data-s="' + id + '" class="' + (id === ps ? 'on' : '') + '">' + esc(name) + '</button>';
@@ -13853,11 +14105,19 @@ function lazyIcons() {
   imgs.forEach((im) => io.observe(im));
 }
 // картинки заготовок рисуются, когда карточка показалась на экране (все сразу — заметная пауза на телефоне)
+// Картинки рисуются после того, как окно показалось, — по очереди, не дольше 10 мс подряд: окно не ждёт их и листается без заминок.
+let bookQ = [], bookQT = 0;
 function bookIcons() {
-  const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src])')];
-  const draw = (im) => { if (!im.getAttribute('src')) im.src = bpIcon(im.dataset.bp); };
-  if (!window.IntersectionObserver) { imgs.forEach(draw); return; }
-  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
+  const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src]):not([data-q])')];
+  for (const im of imgs) im.dataset.q = '1';
+  const run = () => {
+    bookQT = 0; const t = now();
+    while (bookQ.length && now() - t < 10) { const im = bookQ.shift(); if (im.isConnected && !im.getAttribute('src')) im.src = bpIcon(im.dataset.bp); }
+    if (bookQ.length) bookQT = setTimeout(run, 8);
+  };
+  const add = (im) => { bookQ.push(im); if (!bookQT) bookQT = setTimeout(run, 60); };
+  if (!window.IntersectionObserver) { imgs.forEach(add); return; }
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); add(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
   imgs.forEach((im) => io.observe(im));
 }
 function swRow(act, ico, label, on, note) {
@@ -13965,8 +14225,8 @@ function showHelp() {
 function tipText(k) {
   const t = coarse();
   switch (k) {
-    case 'start': return t ? 'Коснитесь — встанет блок. Подержите палец — появится лупа: ведите и отпустите точно в клетку. Один палец вращает мир, два — приближают.'
-      : 'Клик — поставить блок, правый клик — убрать. Под мышью видно, что встанет. Тяните — вращать, колесо — приблизить.';
+    case 'start': return t ? 'Коснитесь мира — встанет блок' : 'Клик — поставить блок, правый клик — убрать';
+    case 'spin': return CAM.mode !== 'orbit' ? '' : t ? 'Палец вращает мир, два — приближают' : 'Тяните мышью — вращать мир, колесо — приблизить';
     case 'dbl': return CAM.mode !== 'orbit' ? '' : (t ? 'Двойное касание — камера подъедет к этому месту. Кнопка с клетками слева — вид сверху.' : 'Двойной клик — камера подъедет к этому месту. T или кнопка с клетками слева — вид сверху.');
     case 'aim': return t ? 'Чтобы попасть точно, подержите палец: появится лупа, ведите и отпустите. Взять такой же блок — пипетка слева.' : '';
     case 'acts': return 'Зелёная кнопка ставит блок туда, куда смотрит точка в середине, красная — ломает. Джойстик за край круга — бег.';
@@ -13992,6 +14252,8 @@ function tipText(k) {
     default: return T7[k] || '';
   }
 }
+// подсказки первых шагов — только тем, кто играет впервые
+const firstSteps = () => { const s = store.get('tips', []); return s.includes('start') && !s.includes('dbl') && !s.includes('aim'); };
 let tipT = 0;
 function tip(k) {
   if (SCREEN !== 'game' || window.__noTips) return;
@@ -14007,7 +14269,7 @@ function tip(k) {
   clearTimeout(tipT);
   tipT = setTimeout(tipHide, 9000);
 }
-function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) el.hidden = true; }
+function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) { el.hidden = true; el.dataset.k = ''; } }
 
 // ---------- окна списка миров ----------
 function showNew() {
@@ -14022,7 +14284,7 @@ function showNew() {
     + '<button type="button" class="on" data-act="nsize" data-n="96">Обычный · 96 × 96</button>'
     + '<button type="button" data-act="nsize" data-n="160">Большой · 160 × 160</button></div>';
   h += '<p class="note">Большой мир почти втрое больше: места хватит на целый город, но он дольше открывается и тяжелее для старых телефонов.</p>';
-  h += '<div class="btns"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
+  h += '<div class="btns stick"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
   openSheet('new', h);
 }
 function showWorldMenu(id) {
@@ -15014,24 +15276,34 @@ function showBook(back) {
   h += '<div class="opts bsec">' + [{ id: 'all', name: 'Все' }].concat(mine.length ? [BP_MINE] : [], BP_SECS).map((c) => '<button type="button" data-act="bsec" data-s="' + c.id + '" class="' + (c.id === sec ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div>';
   h += '<div class="bkf"><div class="opts bsec bsz">' + BOOK_SIZES.map(([k, n]) => '<button type="button" data-act="bsize" data-s="' + k + '" class="' + (k === F.size ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div class="cat">Подборки</div><div class="opts bsec bcl">' + BP_COLL.map((c) => '<button type="button" data-act="bcoll" data-s="' + c.id + '" class="' + (c.id === F.coll ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div></div>';
-  h += '<div class="bps">' + all.map((d) => {
+  const card = (d) => {
     const sn = d.mine ? 'мои' : (BP_SECS.find((c) => c.id === d.sec) || {}).name || '', n = d.cells.length;
     return (d.mine ? '<div class="bpw">' : '') + '<button type="button" class="bpc" data-act="bpv" data-id="' + d.id + '" data-sec="' + d.sec + '" data-z="' + bookSize(n) + '" data-n="' + esc(norm(d.name + ' ' + d.note + ' ' + sn)) + '"><div class="bi"><img alt="" data-bp="' + d.id + '"' + (ICON.cache.has('bp:' + d.id) ? ' src="' + bpIcon(d.id) + '"' : '') + '></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + bpFacts(d) + '</small>' + bpTags(d) + '</div></button>' + (d.mine ? '<button type="button" class="ib more" data-act="minemenu" data-id="' + d.id + '" aria-label="Переименовать или удалить «' + esc(d.name) + '»">' + ICO.dots + '</button></div>' : '');
-  }).join('') + '</div>';
+  };
+  // сразу — карточки двух-трёх экранов, остальные добавляются следом, пока их не видно: окно открывается без паузы
+  const first = !back && sec === 'all' && !F.size && !F.coll ? 18 : all.length; bookRest = all.slice(first); bookCard = card;
+  h += '<div class="bps">' + all.slice(0, first).map(card).join('') + '</div>';
   h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово, размер или раздел «Все».</p>';
   h += '<div style="margin-top:18px">' + ghostPicker() + '</div>';
   openSheet('book', h, true);
   $('#bpQ').addEventListener('input', bookFilter);
-  bookFilter(); $('#sheet').style.minHeight = '';
+  bookShow(); $('#sheet').style.minHeight = '';
   if (back) $('#sheet').scrollTop = y;
   bookIcons();
+  if (bookRest.length) setTimeout(bookMore, 80);
 }
-const nf = (n) => n.toLocaleString('ru');
+let bookRest = [], bookCard = null;
+// n карточек; ms — сколько можно считать подряд
+function bookAdd(n, ms) { const g = document.querySelector('#sheet .bps'); if (g && bookRest.length) { const t = now(); let h = ''; while (n-- > 0 && bookRest.length && !(ms && now() - t > ms)) h += bookCard(bookRest.shift()); g.insertAdjacentHTML('beforeend', h); bookIcons(); } }
+function bookMore() { if (UI.sheet !== 'book' || !bookRest.length) return; bookAdd(28, 20); if (bookRest.length) setTimeout(bookMore, 10); }
+const nfRu = new Intl.NumberFormat('ru'), nf = (n) => nfRu.format(n);
 const bpFacts = (d) => nf(d.cells.length) + ' ' + plural(d.cells.length, 'блок', 'блока', 'блоков') + ' · ' + cnt5(d.size[1], 'слой', 'слоя', 'слоёв');
 const bpFolk = (d) => (d.items || []).filter((c) => FOLK[BL[c[3]].key]).length;
 const bpTags = (d) => (d.mech || bpFolk(d) ? '<span class="tag">' + [d.mech ? 'Механизм' : '', bpFolk(d) ? cnt5(bpFolk(d), 'житель', 'жителя', 'жителей') : ''].filter(Boolean).join(' · ') + '</span>' : '');
 // раздел, размер, подборка и слово — вместе
-function bookFilter() {
+// поиск, раздел, размер — по всем карточкам
+function bookFilter() { bookAdd(1e9); bookShow(); }
+function bookShow() {
   const q = $('#bpQ'); if (!q) return;
   keepHeight();
   const F = UI.bookF, t = norm(q.value.trim()), sec = UI.bookSec || 'all', coll = F.coll && BP_COLL.find((c) => c.id === F.coll); F.q = q.value;
@@ -15118,10 +15390,10 @@ function onBook7(act, el) {
 /* ===== js/90-splash.js ===== */
 // ===================== Заставка =====================
 // При каждом запуске (кроме возврата после обновления в фоне — appUpdated): маленький остров из блоков, на него сверху падают блоки и складываются в постройку.
-// Держится 10 секунд и до конца загрузки; после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать».
+// Держится 10 секунд и до конца загрузки; как только всё загружено — «Коснитесь, чтобы начать», касание её пропускает.
 // Три постройки по очереди, случайно, но не та же, что в прошлый раз (sht:splash). ?scene=1…3 — нужная (для проверок).
 // При «уменьшении движения» — сразу готовая сцена.
-const SPLASH_MS = 10000, SPLASH_TAP_MS = 5000;
+const SPLASH_MS = 10000;
 let splashGone = false;
 function splashCells(n) {
   const out = [], put = (x, y, z, k, m) => out.push([x, y, z, BID[k], m || 0]);
@@ -15163,6 +15435,18 @@ function splashCells(n) {
   out.sort((a, b) => a[1] - b[1] || (a[0] + a[2]) - (b[0] + b[2]));
   return { base, top: out };
 }
+// границы сцены на экране, если блок — 1 px: [левый, верхний, правый, нижний]
+function splashBox(cells) {
+  const b = [1e9, 1e9, -1e9, -1e9];
+  for (const [x, y, z] of cells) for (const q of [[0, 1, 0], [1, 1, 0], [0, 1, 1], [1, 0, 1]]) { const [X, Y] = isoP(x + q[0], y + q[1], z + q[2], 1, 0, 0); b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); }
+  return b;
+}
+// размер блока и высота середины, чтобы сцена поместилась над названием (title — его верх): [k, oy]
+function splashFit(b, w, h, title) {
+  const top = Math.min(24, h * 0.03) + 4, low = Math.max(top + 60, (title || h * 0.7) - 8);
+  const k = Math.min(w / 13, h / 15, 64, (low - top) / (b[3] - b[1]), (w - 16) / 2 / Math.max(-b[0], b[2]));
+  return [k, clamp(h * (h > w ? 0.42 : 0.38), top - b[1] * k, low - b[3] * k)];
+}
 function splashStart() {
   const el = document.getElementById('splash'), cv = document.getElementById('spCv');
   if (!el || !cv) return;
@@ -15171,7 +15455,7 @@ function splashStart() {
   if (q) n = clamp(+q[1] - 1, 0, 2);
   else { const last = store.get('splash', -1); n = Math.floor(Math.random() * 2); if (n >= last && last >= 0) n++; n %= 3; store.set('splash', n); }
   el.dataset.scene = n + 1;
-  const { base, top } = splashCells(n);
+  const { base, top } = splashCells(n), box = splashBox(base.concat(top));
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const T0 = performance.now();
   // остров «вырастает» 0,2–1,2 с, блоки постройки падают 1,4–7,2 с
@@ -15184,9 +15468,9 @@ function splashStart() {
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.imageSmoothingEnabled = false;
-    // размер блока — по экрану; центр острова чуть выше середины, чтобы под ним поместились название и полоса
-    const k = Math.min(w / 13, h / 15, 64) * dpr;
-    const ox = (w / 2) * dpr, oy = h * dpr * (h > w ? 0.42 : 0.38) + Math.sin(t * 1.3) * 3 * dpr;
+    // размер блока — по экрану: вся сцена — между верхним краем и названием; центр острова чуть выше середины
+    const [k0, cy] = splashFit(box, w, h, (el.querySelector('.sp-in') || el).getBoundingClientRect().top);
+    const k = k0 * dpr, ox = (w / 2) * dpr, oy = cy * dpr + Math.sin(t * 1.3) * 3 * dpr;
     const cells = [];
     base.forEach((c, i) => {
       const d = 0.2 + (i / base.length) * 1.0, a = clamp((t - d) / 0.45, 0, 1);
@@ -15226,8 +15510,7 @@ function splashHide() {
   };
   if (window.__noSplash || window.appUpdated || /[?&]splash=0/.test(location.search)) { if (el) el.remove(); splashGone = true; return; }
   Promise.all([loaded, icon, minTime]).then(finish, finish);
-  const tapTime = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())));
-  Promise.all([loaded, icon, tapTime]).then(() => {
+  Promise.all([loaded, icon]).then(() => {
     if (splashGone || !el) return;
     el.classList.add('tap');
     el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(); });

@@ -116,7 +116,7 @@ function fitDist(d) {
 function saveNow(thumb) {
   if (!G.w || !SV.id) return Promise.resolve();
   clearTimeout(SV.timer); SV.timer = 0;
-  if (SV.busy) { SV.again = true; return SV.busy; }
+  if (SV.busy) { SV.again = thumb || SV.again === 'thumb' ? 'thumb' : true; return SV.busy; }
   const id = SV.id, bytes = packWorld(G.w), view = viewState();
   const patch = { updated: Date.now(), view, size: bytes.length };
   if (thumb) { const t = makeThumb(); if (t) patch.thumb = t; }
@@ -128,7 +128,7 @@ function saveNow(thumb) {
     if (!SV.err) { SV.err = true; toast('Не получилось сохранить мир: ' + (e && e.message ? e.message : 'ошибка') + '. Сохраните его в файл (меню)', 6000); }
   }).then(() => {
     SV.busy = null;
-    if (SV.again) { SV.again = false; return saveNow(); }
+    if (SV.again) { const th = SV.again === 'thumb'; SV.again = false; return saveNow(th); } // вышли из мира во время записи — обложка тоже нужна
   });
   return SV.busy;
 }
@@ -143,13 +143,15 @@ function saveSoon(viewOnly) {
 function makeThumb() {
   try {
     if (!R.ok) return null;
-    const cam = camNow();
-    glResize(); const area = R.area; R.area = null;
-    glFrame(cam, { ...skyOpt(), sel: null, under: false }); R.area = area;
+    glResize();
+    // обложка — днём и в ясную погоду, постройка или мир целиком; на экране при этом ничего не мелькает: следом рисуем прежний кадр
+    const cam = coverCam(G.w, R.cv.width / R.cv.height), area = R.area, was = { t: LIFE.dots, p: R.prev, s: FX.pops }; R.area = null; R.prev = null; LIFE.dots = []; FX.pops = [];
+    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     const cv = R.cv, c = document.createElement('canvas'), tw = 240, th = 150;
     c.width = tw; c.height = th;
     const k = Math.max(tw / cv.width, th / cv.height), sw = tw / k, sh = th / k;
     c.getContext('2d').drawImage(cv, (cv.width - sw) / 2, (cv.height - sh) / 2, sw, sh, 0, 0, tw, th);
+    R.area = area; R.prev = was.p; LIFE.dots = was.t; FX.pops = was.s; if (cam) glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     ST.need = true;
     return c.toDataURL('image/jpeg', 0.72);
   } catch (e) { return null; }

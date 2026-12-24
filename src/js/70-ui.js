@@ -303,7 +303,7 @@ function uiBp0() {
   }
   const total = b.cells.length, left = bpLeft(), L = bpLayers();
   if (!left) {
-    el.innerHTML = '<div class="bt"><b>' + esc(def.name) + ': построено!</b><small>Все ' + total + ' блоков на месте</small><div class="bar"><i style="width:100%"></i></div></div>'
+    el.innerHTML = '<div class="bt fin"><b>' + esc(def.name) + (slim ? '' : ': построено!') + '</b><small>' + (slim ? 'Построено · ' + total + ' ' + plural(total, 'блок', 'блока', 'блоков') : 'Все ' + total + ' блоков на месте') + '</small><div class="bar"><i style="width:100%"></i></div></div>'
       + '<button type="button" class="go" data-act="bpx">Готово</button>';
     return;
   }
@@ -415,7 +415,7 @@ function palBtn(b) {
 function showPalette() {
   const n = BL.filter((b) => b.cat && !b.hidden).length;
   let h = head('Все блоки · ' + n);
-  h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ступеньки, ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
+  h += '<div class="srch srow"><label class="fld"><input id="palQ" type="search" placeholder="Найти: ковёр, фонарь…" autocomplete="off" enterkeyhint="search"' + (coarse() ? '' : ' autofocus') + '></label>'
     + '<button type="button" class="ib favb" data-act="favedit" aria-pressed="false" aria-label="Собрать «Избранное»" title="Собрать «Избранное»">' + ICO.star + '</button></div>'
     + '<p class="note" id="favNote" hidden>Касайтесь блоков — они попадут в «Избранное» вверху палитры; ещё касание — уберёт. Готово — снова нажмите звёздочку.</p>';
   const ps = UI.palSec = PAL_CHIPS.some((c) => c[0] === UI.palSec) ? UI.palSec : 'all', chip = (id, name) => '<button type="button" data-act="psec" data-s="' + id + '" class="' + (id === ps ? 'on' : '') + '">' + esc(name) + '</button>';
@@ -455,11 +455,19 @@ function lazyIcons() {
   imgs.forEach((im) => io.observe(im));
 }
 // картинки заготовок рисуются, когда карточка показалась на экране (все сразу — заметная пауза на телефоне)
+// Картинки рисуются после того, как окно показалось, — по очереди, не дольше 10 мс подряд: окно не ждёт их и листается без заминок.
+let bookQ = [], bookQT = 0;
 function bookIcons() {
-  const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src])')];
-  const draw = (im) => { if (!im.getAttribute('src')) im.src = bpIcon(im.dataset.bp); };
-  if (!window.IntersectionObserver) { imgs.forEach(draw); return; }
-  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
+  const imgs = [...document.querySelectorAll('#sheet img[data-bp]:not([src]):not([data-q])')];
+  for (const im of imgs) im.dataset.q = '1';
+  const run = () => {
+    bookQT = 0; const t = now();
+    while (bookQ.length && now() - t < 10) { const im = bookQ.shift(); if (im.isConnected && !im.getAttribute('src')) im.src = bpIcon(im.dataset.bp); }
+    if (bookQ.length) bookQT = setTimeout(run, 8);
+  };
+  const add = (im) => { bookQ.push(im); if (!bookQT) bookQT = setTimeout(run, 60); };
+  if (!window.IntersectionObserver) { imgs.forEach(add); return; }
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); add(e.target); } }, { root: $('#sheet'), rootMargin: '400px 0px' });
   imgs.forEach((im) => io.observe(im));
 }
 function swRow(act, ico, label, on, note) {
@@ -567,8 +575,8 @@ function showHelp() {
 function tipText(k) {
   const t = coarse();
   switch (k) {
-    case 'start': return t ? 'Коснитесь — встанет блок. Подержите палец — появится лупа: ведите и отпустите точно в клетку. Один палец вращает мир, два — приближают.'
-      : 'Клик — поставить блок, правый клик — убрать. Под мышью видно, что встанет. Тяните — вращать, колесо — приблизить.';
+    case 'start': return t ? 'Коснитесь мира — встанет блок' : 'Клик — поставить блок, правый клик — убрать';
+    case 'spin': return CAM.mode !== 'orbit' ? '' : t ? 'Палец вращает мир, два — приближают' : 'Тяните мышью — вращать мир, колесо — приблизить';
     case 'dbl': return CAM.mode !== 'orbit' ? '' : (t ? 'Двойное касание — камера подъедет к этому месту. Кнопка с клетками слева — вид сверху.' : 'Двойной клик — камера подъедет к этому месту. T или кнопка с клетками слева — вид сверху.');
     case 'aim': return t ? 'Чтобы попасть точно, подержите палец: появится лупа, ведите и отпустите. Взять такой же блок — пипетка слева.' : '';
     case 'acts': return 'Зелёная кнопка ставит блок туда, куда смотрит точка в середине, красная — ломает. Джойстик за край круга — бег.';
@@ -594,6 +602,8 @@ function tipText(k) {
     default: return T7[k] || '';
   }
 }
+// подсказки первых шагов — только тем, кто играет впервые
+const firstSteps = () => { const s = store.get('tips', []); return s.includes('start') && !s.includes('dbl') && !s.includes('aim'); };
 let tipT = 0;
 function tip(k) {
   if (SCREEN !== 'game' || window.__noTips) return;
@@ -609,7 +619,7 @@ function tip(k) {
   clearTimeout(tipT);
   tipT = setTimeout(tipHide, 9000);
 }
-function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) el.hidden = true; }
+function tipHide() { clearTimeout(tipT); const el = $('#tipb'); if (el) { el.hidden = true; el.dataset.k = ''; } }
 
 // ---------- окна списка миров ----------
 function showNew() {
@@ -624,7 +634,7 @@ function showNew() {
     + '<button type="button" class="on" data-act="nsize" data-n="96">Обычный · 96 × 96</button>'
     + '<button type="button" data-act="nsize" data-n="160">Большой · 160 × 160</button></div>';
   h += '<p class="note">Большой мир почти втрое больше: места хватит на целый город, но он дольше открывается и тяжелее для старых телефонов.</p>';
-  h += '<div class="btns"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
+  h += '<div class="btns stick"><button type="button" class="btn primary big" data-act="create">Создать</button></div>';
   openSheet('new', h);
 }
 function showWorldMenu(id) {

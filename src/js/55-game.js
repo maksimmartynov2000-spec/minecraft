@@ -79,8 +79,8 @@ function setMode(m) {
       p.x = B.p[0]; p.y = freeY(B.p[0], B.p[2], B.p[1]); p.z = B.p[2]; p.fly = B.fly; CAM.wyaw = B.yaw; CAM.wpitch = B.pitch;
       if (p.y < B.p[1]) p.y = B.p[1];
     } else {
-      [p.x, p.y, p.z] = standNear(CAM.t); p.fly = false;
-      CAM.wyaw = CAM.yaw; CAM.wpitch = -0.18;
+      const s = openSpot(standNear(CAM.t), CAM.yaw); [p.x, p.y, p.z] = s.at; p.fly = false;
+      CAM.wyaw = s.yaw; CAM.wpitch = -0.18;
     }
     p.vx = p.vy = p.vz = 0;
   } else {
@@ -207,14 +207,14 @@ function doPlan(a) {
   }
   if (a.r.why) { toast(a.r.why); sfx('deny'); return ''; }
   if (a.kind === 'place' && a.hit.ghost && G.bp) G.bp.built = true; // первый блок по подсказке — дальше заготовку не двигаем
-  editCells(a.r.changes);
-  if (a.kind === 'break') { sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
-  sfx('place', BL[a.id].mat);
+  const rec = editCells(a.r.changes);
+  if (a.kind === 'break') { crumbs(rec); sfx('break', BL[a.hit.id].mat); flashSel(selBoxOf(a.hit)); if (typeof tip === 'function') tip('dbl'); return 'edit'; }
+  sfx('place', BL[a.id].mat); popCells(a.r.changes);
   const c = a.r.cell;
   flashSel(selBoxOf({ ghost: true, x: c[0], y: c[1], z: c[2] }));
   if (!a.hit.ghost) rememberBlock(a.id);
   if (a.id === BID.sign && !a.hit.ghost && !(a.hit.text)) setTimeout(() => showSign(c[0], c[1], c[2]), 60); // новая табличка — сразу написать
-  if (typeof tip === 'function') { if (BL[a.id].vert) tip('slab'); else if (BL[a.id].mech === 'logic' || a.id === BID.timer) tip('logic'); else if (isTouch() && G.undo.length > 2) { tip('aim'); tip('dbl'); } else if (!isTouch()) tip('dbl'); }
+  if (typeof tip === 'function') { if ($('#tipb').dataset.k === 'start') tipHide(); if (firstSteps()) tip('spin'); if (BL[a.id].vert) tip('slab'); else if (BL[a.id].mech === 'logic' || a.id === BID.timer) tip('logic'); else if (isTouch() && G.undo.length > 2) { tip('aim'); tip('dbl'); } else if (!isTouch()) tip('dbl'); }
   return 'edit';
 }
 // ---------- область (43-tools.js) ----------
@@ -797,6 +797,10 @@ let walkInputRun = false;
 function frame(t) {
   if (!ST.running) return;
   requestAnimationFrame(frame);
+  qualFrame(t);
+  const t0 = now(); frameRun(t); QUAL.js = now() - t0;
+}
+function frameRun(t) {
   const dt = Math.min(0.05, ST.last ? (t - ST.last) / 1000 : 0.016);
   ST.last = t; ST.time = t / 1000;
   if (!G.w || !R.ok) return;
@@ -861,7 +865,7 @@ function frame(t) {
   if (typeof ambTick === 'function') ambTick(t);
   const cam = camNow();
   if (glRemesh(cam.pos, 7)) draw = true;
-  if (G.ghost.size) draw = true;
+  if (G.ghost.size || fxBusy()) draw = true;
   if (G.dirty.size) draw = true;
   // рамка: наведение мышью, центр экрана в прогулке с мышью, после касания — ненадолго
   let sel = null;
