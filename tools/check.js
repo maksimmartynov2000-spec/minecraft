@@ -314,11 +314,10 @@ const SIZES = [
     await page.waitForTimeout(150);
     const pv = await page.evaluate(() => ({ n: __app.R.prevN, kind: __app.R.prev && __app.R.prev.kind }));
     ok(pv.n > 0 && pv.kind === 'ok', 'палец на экране — видно, что встанет (' + pv.kind + ')');
-    await shot(page, 'press-preview');
     ok(await count(page, 'planks_oak') === n0, 'пока палец на экране — ничего не поставлено');
     await touch('pointermove', sx + 40, sy);
     await page.waitForTimeout(80);
-    ok(await page.evaluate(() => !__app.R.prev), 'увели палец — превью пропало');
+    ok(await page.evaluate(() => !__app.R.prev), 'увели палец — превью пропало'); // снимка экрана до этого места нет: он дольше 0,34 с, и касание стало бы прицелом
     await touch('pointerup', sx + 40, sy);
     await page.waitForTimeout(400);
     ok(await count(page, 'planks_oak') === n0, 'увели палец — ничего не поставлено');
@@ -1573,7 +1572,7 @@ const SIZES = [
     await cam5(page, [43, Y + 1.5, 31], 8, 0.3, 0); await page.waitForTimeout(250); await tap5(page, 42.5, Y + 1.5, 31.1); ok(await page.isVisible('#sheet [data-act="frshot"]') && !(await fits(page)), 'окно рамки ' + await fits(page)); await page.click('#sheet [data-act="frshot"]'); await page.waitForTimeout(400); await page.click('[data-act="phshot"]'); await page.waitForSelector('#sheet [data-act="shotframe"]'); await page.click('#sheet [data-act="shotframe"]'); await page.waitForTimeout(900);
     const id = await page.evaluate((Y) => { const t = [[42, 1], [43, 1], [42, 2], [43, 2]].map(([x, y]) => G.w.signs.get(idx(x, Y + y, 31))); return new Set(t).size === 1 && /^p:/.test(t[0] || '') ? t[0].slice(2) : ''; }, Y); ok(id, 'снимок — во всех четырёх рамках сразу'); await cam5(page, [43, Y + 1.5, 31], 6, 0.1, 0); await page.waitForTimeout(500); await shot(page, 'v7-frame');
     await page.waitForTimeout(1900); const file = await page.evaluate(async () => { await saveNow(); const i = worldInfo(SV.id); return worldFile(i, packWorld(G.w), await photosOf(i.view)); }).catch((e) => String(e)); ok(file.includes('"photos"') && file.length > 20000, 'в файле мира — и снимок (' + Math.round(file.length / 1024) + ' КБ)');
-    await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }); await page.waitForTimeout(500); ok(await page.evaluate((id) => photoTexture(id) !== null, id), 'после перезагрузки снимок на месте'); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+    await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }); const back = await page.waitForFunction((id) => photoTexture(id) !== null, id, { timeout: 8000, polling: 200 }).then(() => true, () => false); ok(back, 'после перезагрузки снимок на месте'); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
     // на другом устройстве: открыть файл — снимок в рамке
     const o = await open(834, 1194), q = o.page; await q.evaluate(async (t) => { const id = await importWorld(await readWorldFile(new File([t], 'm.json'))); if (!photos().length) throw new Error('нет снимка ' + id); }, file).catch((e) => ok(false, 'файл открывается: ' + String(e).slice(0, 160))); ok(await q.evaluate(() => photos().length === 1), 'снимок приехал вместе с миром'); await o.ctx.close();
   }
