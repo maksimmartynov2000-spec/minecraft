@@ -887,10 +887,14 @@ const SIZES = [
     put(V(5)); await page.evaluate(() => __app.check()); await page.click('#updbar [data-upd="go"]');
     ok(await till(page, 'build', V(5)) && await inWorld(page), 'с версии 9 — обновилось и вернулось в мир');
     ok(await page.evaluate(() => __app.getId(__app.G.w, 30, 20, 30) === __app.BID.gold && window.__early === false), 'блок на месте, заставки нет');
-    await page.waitForFunction(async () => (await caches.keys()).join().startsWith('app:'), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
-    { const n = await names(page); ok(n === 'app:/:' + V(5) && page.url() === url, `копия версии 9 заменена новой, адрес чистый (${n}, ${page.url()})`); }
+    await page.waitForFunction(async () => (await caches.keys()).some((k) => k.startsWith('app:')), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
+    // sw.js версии 9 дописывает свою копию в фоне и может создать её заново уже после уборки: игре она не мешает, уберёт следующее обновление
+    { const n = await page.evaluate(async () => { const k = await caches.keys(), own = k.filter((x) => x.startsWith('app:')); return { k, own, files: own.length ? (await (await caches.open(own[0])).keys()).length : 0 }; });
+      ok(n.own.join() === 'app:/:' + V(5) && n.files === 6 && n.k.every((x) => x === n.own[0] || x === 'sht-v1') && page.url() === url, `своя новая копия на месте целиком, адрес чистый (${n.k}, файлов ${n.files}, ${page.url()})`); }
+    await page.evaluate(async () => { await (await caches.open('sht-v1')).put('./', new Response('остаток версии 9')); }); // остаток есть всегда — чтобы проверка не зависела от случая
     await mark(page); ok(await fresh(page, 6), 'дальше — уже в фоне: скачалась'); await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
     ok(await till(page, 'build', V(6)) && await inWorld(page), 'и включилась, когда свернули, в том же мире');
+    await page.waitForFunction(async () => (await caches.keys()).length === 1, null, { timeout: 9000 }).catch(() => {}); { const n = await names(page); ok(n === 'app:/:' + V(6), `после следующего обновления копии версии 9 нет (${n})`); }
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
   }
   put('2026-01-01·aaaaaaaa');
