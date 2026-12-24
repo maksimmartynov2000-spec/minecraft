@@ -109,7 +109,13 @@ function qualFrame(t) {
   const gap = t - QUAL.last; QUAL.last = t;
   if (window.__calm && !window.__qual) return;
   if (document.visibilityState !== 'visible' || UI.sheet || LOAD.on || ST.photo) { qualStep(QUAL.q, 0, 0); return; }
-  if (qualStep(QUAL.q, gap, QUAL.js)) need();
+  if (qualTick(QUAL.q, gap, QUAL.js, shadeDrop)) need();
+}
+// понадобилась ступень вниз, а тени включены на «Авто» — убираем их, чёткость остаётся
+function qualTick(q, gap, js, drop) {
+  const i = q.i; if (!qualStep(q, gap, js)) return false;
+  if (q.i > i && drop()) { q.i = i; q.slow = 0; q.good = 0; }
+  return true;
 }
 // снимок в фоторежиме — всегда в полную чёткость
 const qualK = () => (ST.photo ? 1 : Q_STEPS[QUAL.q.i]);

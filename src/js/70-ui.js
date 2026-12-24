@@ -666,6 +666,7 @@ function showSettings() {
   h += '<div class="cat">Оформление меню</div><div class="opts">'
     + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
+  h += shadeRow();
   h += '<button type="button" class="row" data-act="controls">' + ICO.ctl + '<span>Управление<br><small>Скорость взгляда, ' + (isTouch() ? 'джойстики, для левши' : 'трекпад, автопрыжок') + '</small></span></button>';
   h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
   h += '<p>Версия ' + esc(VERSION || '—') + '</p>';

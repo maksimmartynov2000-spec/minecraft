@@ -31,4 +31,4 @@
 
 ## Для разработки
 
-Исходники — в `src/`, `index.html` собирается: `python3 tools/build.py`, потом `python3 tools/stamp.py`. Проверки: `node tests/engine.js` (ядро без браузера), `node tools/check.js` (в браузере, скриншоты — в `.work/check/`) и `node tests/old-saves.js` (миры версий 5–10 открываются в текущей сборке). Подробно — в `CLAUDE.md`.
+Исходники — в `src/`, `index.html` собирается: `python3 tools/build.py`, потом `python3 tools/stamp.py`. Проверки: `node tests/engine.js` (ядро без браузера), `node tools/check.js` (в браузере, скриншоты — в `.work/check/`) и `node tests/old-saves.js` (миры версий 5–11 открываются в текущей сборке). Подробно — в `CLAUDE.md`.

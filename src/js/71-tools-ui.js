@@ -204,6 +204,7 @@ function showAround() {
   h += opts('tod', TOD_QUICK, -1);
   h += swRow('timego', ICO.moon, 'Время идёт само', ST.timeGo, 'Сутки — примерно ' + DAY_MIN + ' минуты. Выключите, чтобы час не менялся');
   h += '<div class="cat">Погода</div>' + opts('wx', Object.entries(WX_NAMES), ST.wx);
+  h += shadeRow();
   h += '<div style="height:8px"></div>' + swRow('pets', ICO.paw, 'Животные', ST.pets !== false, 'Гуляют сами; коснитесь — погладить. Новых — из палитры, раздел «Жители и животные»');
   h += swRow('folk', ICO.folk, 'Жители', ST.folk !== false, 'Гуляют по дорожкам, сидят на скамейках, ночью спят. Чтобы спали дома — поставьте там кровати');
   h += swRow('nature', ICO.bird, 'Звуки природы', ST.nature !== false, 'Море, птицы, сверчки, дождь');
@@ -346,6 +347,7 @@ async function onAct5(act, el) {
     case 'around': showAround(); break;
     case 'tod': setTod(+d, 1300); $('#todR').value = d; $('#todT').textContent = fmtHour(+d); saveSoon(true); break;
     case 'timego': ST.timeGo = !ST.timeGo; flip(el, ST.timeGo); saveSoon(true); break;
+    case 'shade': shadeSet(d); for (const b of el.parentNode.children) b.classList.toggle('on', b === el); el.parentNode.nextElementSibling.textContent = shadeNote(); break;
     case 'wx': ST.wx = d; if (d === 'auto') WX.t = 0; for (const b of el.parentNode.children) b.classList.toggle('on', b === el); need(); saveSoon(true); break;
     case 'pets': ST.pets = ST.pets === false; flip(el, ST.pets); need(); saveSoon(true); break;
     case 'nature': ST.nature = ST.nature === false; store.set('nature', ST.nature); flip(el, ST.nature); break;
