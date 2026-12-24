@@ -45,6 +45,18 @@ function splashCells(n) {
   out.sort((a, b) => a[1] - b[1] || (a[0] + a[2]) - (b[0] + b[2]));
   return { base, top: out };
 }
+// границы сцены на экране, если блок — 1 px: [левый, верхний, правый, нижний]
+function splashBox(cells) {
+  const b = [1e9, 1e9, -1e9, -1e9];
+  for (const [x, y, z] of cells) for (const q of [[0, 1, 0], [1, 1, 0], [0, 1, 1], [1, 0, 1]]) { const [X, Y] = isoP(x + q[0], y + q[1], z + q[2], 1, 0, 0); b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); }
+  return b;
+}
+// размер блока и высота середины, чтобы сцена поместилась над названием (title — его верх): [k, oy]
+function splashFit(b, w, h, title) {
+  const top = Math.min(24, h * 0.03) + 4, low = Math.max(top + 60, (title || h * 0.7) - 8);
+  const k = Math.min(w / 13, h / 15, 64, (low - top) / (b[3] - b[1]), (w - 16) / 2 / Math.max(-b[0], b[2]));
+  return [k, clamp(h * (h > w ? 0.42 : 0.38), top - b[1] * k, low - b[3] * k)];
+}
 function splashStart() {
   const el = document.getElementById('splash'), cv = document.getElementById('spCv');
   if (!el || !cv) return;
@@ -53,7 +65,7 @@ function splashStart() {
   if (q) n = clamp(+q[1] - 1, 0, 2);
   else { const last = store.get('splash', -1); n = Math.floor(Math.random() * 2); if (n >= last && last >= 0) n++; n %= 3; store.set('splash', n); }
   el.dataset.scene = n + 1;
-  const { base, top } = splashCells(n);
+  const { base, top } = splashCells(n), box = splashBox(base.concat(top));
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const T0 = performance.now();
   // остров «вырастает» 0,2–1,2 с, блоки постройки падают 1,4–7,2 с
@@ -66,9 +78,9 @@ function splashStart() {
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.imageSmoothingEnabled = false;
-    // размер блока — по экрану; центр острова чуть выше середины, чтобы под ним поместились название и полоса
-    const k = Math.min(w / 13, h / 15, 64) * dpr;
-    const ox = (w / 2) * dpr, oy = h * dpr * (h > w ? 0.42 : 0.38) + Math.sin(t * 1.3) * 3 * dpr;
+    // размер блока — по экрану: вся сцена — между верхним краем и названием; центр острова чуть выше середины
+    const [k0, cy] = splashFit(box, w, h, (el.querySelector('.sp-in') || el).getBoundingClientRect().top);
+    const k = k0 * dpr, ox = (w / 2) * dpr, oy = cy * dpr + Math.sin(t * 1.3) * 3 * dpr;
     const cells = [];
     base.forEach((c, i) => {
       const d = 0.2 + (i / base.length) * 1.0, a = clamp((t - d) / 0.45, 0, 1);

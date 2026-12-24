@@ -7,6 +7,7 @@
 // версия 6: семь видов мира, поезд, лодка, жители (день, ночь, наряд, прогулка вместе), запись на пианино и шкатулка, разделы палитры, мир версии 5.
 // Запуск: node tools/check.js   (нужен Playwright)      node tools/check.js quick — меньше экранов
 //         идёт тремя частями сразу; --part=2/3 — одна часть; --only=Область — только разделы с этим словом (вместе с --part=1/4 — часть экранов)
+//         --site=папка — проверить другую сборку (например, прежнюю: новые проверки на ней должны падать)
 // Скриншоты — в .work/check/ (посмотреть глазами).
 const { chromium } = require('playwright');
 const http = require('http');
@@ -17,6 +18,7 @@ const ROOT = path.resolve(__dirname, '..');
 const WORK = path.join(ROOT, '.work', 'check');
 const QUICK = process.argv.includes('quick');
 const opt1 = (k) => (process.argv.find((a) => a.startsWith('--' + k + '=')) || '').slice(k.length + 3);
+const FROM = opt1('site') ? path.resolve(opt1('site')) : ROOT; // откуда брать страницу и sw.js
 const PART = opt1('part').split('/').map(Number), ONLY = opt1('only');
 if (PART.length < 2 && !ONLY) {
   fs.rmSync(WORK, { recursive: true, force: true }); fs.mkdirSync(WORK, { recursive: true });
@@ -42,8 +44,8 @@ const each = (list) => list.filter(() => (ONLY && PART.length < 2) || mine(eachN
 
 const SITE = path.join(ROOT, '.work', 'site-' + PK);
 fs.mkdirSync(SITE, { recursive: true });
-const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const SW = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(FROM, 'index.html'), 'utf8');
+const SW = fs.readFileSync(path.join(FROM, 'sw.js'), 'utf8');
 const SW_FILES = [...((SW.match(/^const FILES = \[([\s\S]*?)\];$/m) || [])[1] || '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const SITE_FILES = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const SRC_VER = (SRC.match(/name="app-version" content="(\d+)"/) || [])[1];
@@ -108,7 +110,9 @@ const SIZES = [
     await page.waitForTimeout(300);
   };
   // справочник: карточка → окно постройки → «Построить»
-  const pickBp = async (page, id) => { await page.click(`#sheet .bpc[data-id="${id}"]`); await page.waitForTimeout(250); await page.click('#sheet [data-act="bp"]'); };
+  // карточки добавляются понемногу, картинки рисуются следом
+  const bookFull = (page) => page.waitForFunction(() => typeof bookRest === 'undefined' || (!bookRest.length && !bookQ.length), null, { timeout: 9000, polling: 100 });
+  const pickBp = async (page, id) => { await page.waitForSelector(`#sheet .bpc[data-id="${id}"]`, { state: 'attached' }); await page.click(`#sheet .bpc[data-id="${id}"]`); await page.waitForTimeout(250); await page.click('#sheet [data-act="bp"]'); };
   // экранная точка середины верхней грани ячейки (по последнему кадру)
   const proj = (page, x, y, z) => page.evaluate(([x, y, z]) => {
     const m = __app.R.mvp, cv = __app.R.cv;
@@ -400,6 +404,7 @@ const SIZES = [
     await page.waitForTimeout(300);
     await page.waitForTimeout(500);
     ok(await page.isVisible('#tipb') && (await page.innerText('#tipt')).length > 20, 'первый вход — подсказка');
+    ok(await page.evaluate(() => { const e = document.getElementById('tipt'), r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }) <= 2, 'первая подсказка — не больше двух строк');
     await shot(page, 'tip-start');
     const tb = await page.evaluate(() => { const a = document.getElementById('tipb').getBoundingClientRect(); const bs = [...document.querySelectorAll('#game button')].filter((b) => b.offsetParent && !document.getElementById('tipb').contains(b)).map((b) => b.getBoundingClientRect()); return bs.filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).length; });
     ok(tb === 0, 'подсказка не закрывает кнопки (' + tb + ')');
@@ -493,7 +498,7 @@ const SIZES = [
     }
     const left = await page.evaluate(() => __app.bpLeft());
     ok(left === 0, `${bp}: построено касаниями по подсказке (${total} блоков, осталось ${left})`);
-    ok(await page.evaluate(() => /построено/.test(document.getElementById('bppanel').textContent)), `${bp}: панель пишет «построено»`);
+    ok(await page.evaluate(() => /построено/i.test(document.getElementById('bppanel').textContent)), `${bp}: панель пишет «построено»`);
     await page.evaluate(() => { const C = __app.CAM; C.t = [48, 22, 48]; C.dist = 30; C.pitch = 0.6; C.yaw = 0.6; __app.need(); });
     await page.waitForTimeout(300);
     await shot(page, 'bp-' + bp + '-done');
@@ -585,7 +590,7 @@ const SIZES = [
     // заготовка на телефоне стоя: панель над джойстиками; в прогулке и кнопки прыжка не под панелью
     await page.click('[data-act="book"]');
     await page.waitForTimeout(300);
-    const nAll = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).length);
+    await bookFull(page); const nAll = await page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).length);
     ok(nAll >= 80, 'в справочнике больше 80 заготовок (' + nAll + ')');
     await page.click('#sheet [data-act="bsec"][data-s="sets"]');
     const nSets = await page.evaluate(() => { const v = [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden); return [v.length, v.every((b) => b.dataset.sec === 'sets')]; });
@@ -883,7 +888,7 @@ const SIZES = [
     ok(await till(page, 'build', V(5)) && await inWorld(page), 'с версии 9 — обновилось и вернулось в мир');
     ok(await page.evaluate(() => __app.getId(__app.G.w, 30, 20, 30) === __app.BID.gold && window.__early === false), 'блок на месте, заставки нет');
     await page.waitForFunction(async () => (await caches.keys()).join().startsWith('app:'), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
-    ok(await names(page) === 'app:/:' + V(5) && page.url() === url, 'копия версии 9 заменена новой, адрес чистый');
+    { const n = await names(page); ok(n === 'app:/:' + V(5) && page.url() === url, `копия версии 9 заменена новой, адрес чистый (${n}, ${page.url()})`); }
     await mark(page); ok(await fresh(page, 6), 'дальше — уже в фоне: скачалась'); await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
     ok(await till(page, 'build', V(6)) && await inWorld(page), 'и включилась, когда свернули, в том же мире');
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
@@ -1297,10 +1302,10 @@ const SIZES = [
   if (part('Справочник версии 7', true)) for (const [name, w, h] of each(QUICK ? [SIZES[0], SIZES[3]] : [SIZES[0], SIZES[1], SIZES[2], SIZES[3], SIZES[5]])) {
     const { ctx, page } = await open(w, h, name === 'ipadpro11' ? { colorScheme: 'dark' } : {}); await newWorld(page, 'flat', 'Стройка');
     const vis = () => page.evaluate(() => [...document.querySelectorAll('#sheet .bpc')].filter((b) => !b.hidden).map((b) => b.dataset.id));
-    const t0 = Date.now(); await page.click('[data-act="book"]'); await page.waitForSelector('#sheet .bpc'); const ms = Date.now() - t0; ok(ms < 2500, `${name}: справочник открылся за ${ms} мс`); await page.waitForTimeout(500);
+    const t0 = Date.now(); await page.click('[data-act="book"]'); await page.waitForSelector('#sheet .bpc'); const ms = Date.now() - t0; ok(ms < 2500, `${name}: справочник открылся за ${ms} мс`); await bookFull(page); await page.waitForTimeout(300);
     const all = await vis(); ok(all.length >= 240, `${name}: в справочнике ${all.length} построек`); ok(!(await fits(page)), `${name}: справочник помещается ${await fits(page)}`); await shot(page, 'v7-book-' + name);
     await page.click('#sheet [data-act="bsize"][data-s="s"]'); const small = await vis(); await page.click('#sheet [data-act="bsize"][data-s="xl"]'); const xl = await vis(); ok(small.length > 10 && xl.length > 20 && small.every((q) => !xl.includes(q)), `${name}: фильтр размера (${small.length} маленьких, ${xl.length} гигантов)`); await page.click('#sheet [data-act="bsize"][data-s=""]');
-    await page.click('#sheet [data-act="bcoll"][data-s="winter"]'); const win = await vis(), low = await page.evaluate(() => { const s = document.getElementById('sheet'), y = s.scrollTop, r = [...document.querySelectorAll('#sheet .bpc')].find((b) => !b.hidden).getBoundingClientRect(); return [y, Math.round(s.getBoundingClientRect().bottom - r.top)]; }); ok(low[0] === 0 && low[1] > 90, `${name}: постройки видны сразу, без прокрутки (${low[1]} px)`); await page.evaluate(() => { document.getElementById('sheet').scrollTop = 220; });  ok(win.length === 11 && win.includes('q_winter'), `${name}: подборка «Зима» (${win.length})`); await page.waitForTimeout(700);
+    await page.click('#sheet [data-act="bcoll"][data-s="winter"]'); const win = await vis(), low = await page.evaluate(() => { const s = document.getElementById('sheet'), y = s.scrollTop, r = [...document.querySelectorAll('#sheet .bpc')].find((b) => !b.hidden).getBoundingClientRect(); return [y, Math.round(s.getBoundingClientRect().bottom - r.top)]; }); ok(low[0] === 0 && low[1] > 90, `${name}: постройки видны сразу, без прокрутки (${low[1]} px)`); await page.evaluate(() => { document.getElementById('sheet').scrollTop = 220; });  ok(win.length === 11 && win.includes('q_winter'), `${name}: подборка «Зима» (${win.length})`); await page.waitForTimeout(700); await bookFull(page);
     ok(await page.evaluate(() => { const s = document.getElementById('sheet').getBoundingClientRect(), l = [...document.querySelectorAll('#sheet .bpc img')].filter((i) => { const r = i.getBoundingClientRect(); return r.height && r.top < s.bottom && r.bottom > s.top; }); return l.length > 0 && l.every((i) => i.naturalWidth > 0); }), `${name}: у построек на экране есть картинки`); await page.click('#sheet [data-act="bcoll"][data-s="winter"]'); ok((await vis()).length === all.length, `${name}: второе касание снимает подборку`);
     // постройка со всех сторон
     await page.fill('#bpQ', 'коттедж'); await page.waitForTimeout(150); await page.click('#sheet .bpc[data-id="cottage"]'); await page.waitForTimeout(500); ok(!(await fits(page)), `${name}: окно постройки помещается ${await fits(page)}`);
@@ -1571,6 +1576,88 @@ const SIZES = [
     await page.reload(); await page.waitForTimeout(400); if (await page.evaluate(() => __app.screen === 'home')) await page.click('[data-act="open"]'); await page.waitForFunction(() => __app.screen === 'game' && __app.loaded(), null, { timeout: 20000 }); await page.waitForTimeout(500); ok(await page.evaluate((id) => photoTexture(id) !== null, id), 'после перезагрузки снимок на месте'); ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
     // на другом устройстве: открыть файл — снимок в рамке
     const o = await open(834, 1194), q = o.page; await q.evaluate(async (t) => { const id = await importWorld(await readWorldFile(new File([t], 'm.json'))); if (!photos().length) throw new Error('нет снимка ' + id); }, file).catch((e) => ok(false, 'файл открывается: ' + String(e).slice(0, 160))); ok(await q.evaluate(() => photos().length === 1), 'снимок приехал вместе с миром'); await o.ctx.close();
+  }
+
+  // ---------- версия 11: полировка ----------
+  if (part('Заставка целиком (v11)', true)) for (const [name, w, h] of each(SIZES)) {
+    // сцена рисуется в холст — смотрим, не упёрлась ли она в край, и не наезжает ли название, полоса и «Коснитесь»
+    for (const sc of [1, 2, 3]) {
+      const { ctx, page } = await open(w, h, { splash: true, q: '?scene=' + sc, reducedMotion: 'reduce' }); await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        document.getElementById('splash').classList.add('tap');
+        const cv = document.getElementById('spCv'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, k = cv.height / cv.getBoundingClientRect().height; let y0 = 1e9, y1 = -1, x0 = 1e9, x1 = -1;
+        for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 200) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+        const R = (s) => document.querySelector(s).getBoundingClientRect(), t = R('.sp-title'), b = R('.sp-bar'), c = R('.sp-tap');
+        return { top: y0 / k, low: y1 / k, l: x0 / k, r: innerWidth - x1 / k, title: t.top, bar: b.bottom, tap: c.top, tapB: c.bottom, h: innerHeight };
+      });
+      ok(r.top >= 3 && r.l >= 3 && r.r >= 3, `${name}, сцена ${sc}: видна целиком (сверху ${Math.round(r.top)} px)`);
+      ok(r.low <= r.title + 6 && r.bar <= r.tap && r.tapB <= r.h, `${name}, сцена ${sc}: название, полоса и «Коснитесь» друг на друга не наезжают`);
+      await ctx.close();
+    }
+  }
+  if (part('«Создать» всегда на виду (v11)')) for (const [name, w, h] of SIZES) {
+    const { ctx, page } = await open(w, h); await page.click('[data-act="new"]'); await page.waitForTimeout(400);
+    const seen = () => page.evaluate(() => { const b = document.querySelector('#sheet [data-act="create"]'), r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b; });
+    ok(await seen(), `${name}: «Создать» видно сразу`);
+    ok(await page.evaluate(() => { const s = document.getElementById('sheet'); s.scrollTop = 1e6; const b = s.querySelector('[data-act="create"]').parentNode.getBoundingClientRect(), p = [...s.querySelectorAll('[data-act="nsize"]')].pop().getBoundingClientRect(); return p.bottom <= b.top + 1; }), `${name}: последний выбор кнопкой не закрыт`);
+    ok(await seen(), `${name}: и после прокрутки`); await shot(page, `new-${name}`); await ctx.close();
+  }
+  if (part('Прогулка начинается с простора (v11)')) {
+    const { ctx, page } = await open(393, 852); const bad = [];
+    const ahead = () => page.evaluate(() => { const { CAM, G, BID, BL } = __app, p = CAM.p, dx = -Math.sin(CAM.wyaw), dz = -Math.cos(CAM.wyaw); for (let d = 0.2; d < 24; d += 0.1) { const x = Math.floor(p.x + dx * d), y = Math.floor(p.y + 1.62), z = Math.floor(p.z + dz * d); if (x < 0 || z < 0 || x >= W || z >= D) return 24; const id = getId(G.w, x, y, z); if (id && (BL[id].solid || id === BID.water)) return d; } return 24; });
+    for (const type of ['island', 'winter', 'desert', 'mount', 'isles']) for (let i = 0; i < 2; i++) {
+      await newWorld(page, type); await page.evaluate(([t, i]) => { const w = genWorld(t, 11 + i); G.w.id.set(w.id); G.w.meta.set(w.meta); }, [type, i]);
+      for (const yaw of [0.75, 2.6, 4.4]) { const a = await page.evaluate((y) => { CAM.mode = 'orbit'; ST.walkBack = null; CAM.t = [48, groundY(48, 48) + 1, 48]; CAM.yaw = y; setMode('walk'); }, yaw).then(ahead); if (a < 6) bad.push(type + ' ' + a.toFixed(1)); }
+      await page.waitForTimeout(700); await page.click('[data-act="home"]'); await page.waitForTimeout(250);
+    }
+    ok(bad.length === 0, 'пять видов мира, 30 входов в прогулку: впереди не меньше шести блоков ' + bad.join(', '));
+    // построили домик и пошли гулять — не лицом в угол; вернулись в прогулку — взгляд тот, что был
+    await newWorld(page, 'flat'); await page.click('[data-act="book"]'); await page.waitForTimeout(300); await pickBp(page, 'cottage'); await page.waitForTimeout(400); await page.click('[data-act="bpgo"]'); await page.evaluate(() => onAct('bpfill', { dataset: { d: 'all' } })); await page.waitForTimeout(300);
+    await page.click('[data-act="view"][data-v="walk"]'); await page.waitForTimeout(700); const a = await ahead(); ok(a >= 6, 'после постройки домика впереди ' + a.toFixed(1)); await shot(page, 'walk-house');
+    const y = await page.evaluate(() => { CAM.wyaw += 0.7; need(); return CAM.wyaw; }); await page.waitForTimeout(200); await page.click('[data-act="view"][data-v="orbit"]'); await page.waitForTimeout(700); await page.click('[data-act="view"][data-v="walk"]'); await page.waitForTimeout(700); ok(Math.abs(await page.evaluate(() => CAM.wyaw) - y) < 0.01, 'вернулись в прогулку — смотрим туда же');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+  if (part('Надписи целиком (v11)')) for (const [name, w, h] of [SIZES[0], SIZES[1], SIZES[5]]) {
+    const { ctx, page } = await open(w, h); await newWorld(page, 'flat');
+    const ph = (sel) => page.evaluate((s) => { const e = document.querySelector(s), c = getComputedStyle(e), g = document.createElement('canvas').getContext('2d'); g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - g.measureText(e.placeholder).width; }, sel);
+    await page.click('[data-act="palette"]'); await page.waitForTimeout(300); ok(await ph('#sheet input[type="search"]') >= 0, `${name}: подсказка поиска в палитре помещается`); await page.click('#sheet [data-act="close"]');
+    await page.click('[data-act="book"]'); await page.waitForTimeout(300); ok(await ph('#bpQ') >= 0, `${name}: и в справочнике`); await pickBp(page, 'cottage'); await page.waitForTimeout(400); await page.click('[data-act="bpgo"]'); await page.evaluate(() => onAct('bpfill', { dataset: { d: 'all' } })); await page.waitForTimeout(500);
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.bppanel .bt b, .bppanel .bt small')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)); ok(cut.length === 0, `${name}: «построено» — без обрезанных слов ` + cut.join(' / '));
+    const long = await page.evaluate(() => { const b = document.querySelector('.bppanel .bt b'), s = document.querySelector('.bppanel .bt small'), t = [b.textContent, s.textContent], bad = []; for (const d of BLUEPRINTS) { b.textContent = d.name + (/построено/.test(t[0]) ? ': построено!' : ''); s.textContent = t[1].replace(/\d+/, d.cells.length); if (b.scrollWidth > b.clientWidth + 1 || s.scrollWidth > s.clientWidth + 1 || b.offsetHeight > 48) bad.push(d.name); } b.textContent = t[0]; s.textContent = t[1]; return bad; }); ok(!long.length, `${name}: и у остальных построек ` + long.slice(0, 5).join(' / ')); await shot(page, 'built-' + name); await ctx.close();
+  }
+  if (part('Живая стройка и вид (v11)')) {
+    for (const [mode, opt] of [['обычно', {}], ['уменьшение движения', { reducedMotion: 'reduce' }], ['экономия', {}]]) {
+      const { ctx, page } = await open(393, 852, opt); await newWorld(page, 'flat'); const on = mode === 'обычно';
+      if (mode === 'экономия') await page.evaluate(() => { document.querySelector('[data-act="menu"]').click(); }).then(() => page.waitForTimeout(300)).then(() => page.click('#sheet [data-act="around"]')).then(() => page.waitForTimeout(300)).then(() => page.click('#sheet [data-act="eco"]')).then(() => page.click('#sheet [data-act="close"]'));
+      const r = await page.evaluate(() => { const y = topOf(G.w, 48, 48), c = [[48, y, 48, BID.bricks, 0]]; popCells([]); editCells(c); popCells(c); const pops = FX.pops.length, d0 = LIFE.dots.length; crumbs(editCells([[48, y, 48, 0, 0]])); glFrame(camNow(), { ...skyOpt(), sel: null, under: false }); return { pops, dots: LIFE.dots.length - d0, eco: eco(), err: R.gl.getError() }; });
+      ok(on ? r.pops === 1 && r.dots > 5 : r.pops === 0 && r.dots === 0, `${mode}: прыжок блока и крошки — ${on ? 'есть' : 'нет'} (${r.pops}, ${r.dots})`); ok(r.err === 0, `${mode}: WebGL без ошибок`);
+      if (on) { await page.waitForTimeout(1500); ok(await page.evaluate(() => !FX.pops.length && !fxBusy()), 'эффект кончился — лишних кадров нет'); }
+      ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+    }
+    const { ctx, page } = await open(1194, 834); await newWorld(page, 'flat');
+    // даль: рябь меньше, вблизи — точка в точку. Сравниваем с тем же кадром без сглаживания (uPx = 0)
+    const r = await page.evaluate(() => {
+      const gl = R.gl, w = R.cv.width, h = R.cv.height, u = R.pb.u, was = u.uPx, shot = (yaw) => { CAM.wyaw = yaw; glFrame(camNow(), { ...skyOpt(), sel: null, under: false, time: 1 }); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+      setMode('walk'); CAM.anim = null; Object.assign(CAM.p, { x: 48, y: 20, z: 90, fly: false }); CAM.wpitch = -0.12;
+      const diff = (a, b, y0, y1) => { let s = 0, n = 0; for (let y = Math.floor(h * y0); y < h * y1; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); n += 3; } return s / n; };
+      const a = shot(0), b = shot(0.003); gl.useProgram(R.pb.p); u.uPx = null; gl.useProgram(R.pb.p); gl.uniform1f(was, 0); const c = shot(0), d = shot(0.003); u.uPx = was;
+      return { far: diff(a, b, 0.42, 0.55), far0: diff(c, d, 0.42, 0.55), near: diff(a, c, 0, 0.15) };
+    });
+    ok(r.far0 > 0.5 && r.far < r.far0 * 0.6, `даль: рябь ${r.far.toFixed(1)} вместо ${r.far0.toFixed(1)}`); ok(r.near === 0, 'вблизи картинка точка в точку прежняя');
+    // обложка: экран при этом не меняется, на ней — постройка
+    await page.evaluate(() => { const c = []; for (let x = 20; x < 27; x++) for (let z = 20; z < 27; z++) for (let y = 20; y < 26; y++) c.push([x, y, z, BID.bricks, 0]); editCells(c); }); await page.waitForTimeout(500);
+    const t = await page.evaluate(async () => { const im = new Image(); im.src = makeThumb(); await im.decode(); const c = document.createElement('canvas'); c.width = 240; c.height = 150; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, 240, 150).data; let red = 0, edge = 0; for (let y = 0; y < 150; y++) for (let x = 0; x < 240; x++) { const i = (y * 240 + x) * 4; if (d[i] > d[i + 1] * 1.25) { red++; if (!x || !y || x === 239 || y === 149) edge++; } } return { red: red / 36000, edge }; });
+    ok(t.red > 0.12 && t.edge === 0, `обложка: постройка целиком и крупно (${Math.round(t.red * 100)} % картинки)`);
+    // вышли во время записи — обложка всё равно есть
+    await page.evaluate(() => { saveNow(); return leaveWorld(); }); ok(await page.evaluate(() => !!document.querySelector('.th img:not(.ph)')), 'вышли во время автосохранения — обложка есть');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+  }
+  if (part('Копия для офлайна чинит себя (v11)')) {
+    const { ctx, page } = await open(393, 852, { serviceWorkers: 'allow' }); await page.waitForFunction(async () => (await caches.keys()).some((k) => k.startsWith('app:')), null, { timeout: 9000, polling: 200 }); await page.reload(); await page.waitForTimeout(700);
+    const left = () => page.evaluate(async () => { const k = (await caches.keys()).find((q) => q.startsWith('app:')); return k ? (await (await caches.open(k)).keys()).length : 0; });
+    const all = await left(); await page.evaluate(async () => { for (const k of await caches.keys()) if (k.startsWith('app:')) await caches.delete(k); }); const none = await left();
+    await page.reload(); await page.waitForTimeout(1500); const back = await left(); ok(all > 3 && none === 0 && back === all, `копию стёрли, открыли с интернетом — она снова целая (${all} → ${none} → ${back})`);
+    await ctx.setOffline(true); const o = await page.reload().then(() => page.waitForTimeout(500)).then(() => page.isVisible('[data-act="new"]')).catch(() => false); ok(o, 'и открывается без интернета'); await ctx.close();
   }
 
   await browser.close();

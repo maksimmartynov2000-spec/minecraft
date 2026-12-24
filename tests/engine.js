@@ -876,6 +876,48 @@ if (sec('Версия 8 (v8): бег, где встать в прогулке, �
   for (let i = 0; i < 20; i++) Q.slotPut(Q.BLOCKS.length - 40 + i); ok(Q.ST.hotbar.length === 9 && Q.ST.hotbar[0] === K9[0] && Q.ST.hotbar[4] === K9[4] && new Set(Q.ST.hotbar).size === 9, 'двадцать новых — закреплённые на месте');
 }
 
+if (sec('Версия 11 (v11): куда смотреть в прогулке, чёткость, обложка, луна')) {
+  const basis = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'js', '50-gl.js'), 'utf8').match(/^function camBasis[\s\S]*?^}/m)[0];
+  const Q = load(45, ['53-fx11.js', '56-ctl.js'], 'const DEG = Math.PI / 180, ST = { hotbar: [], pins: new Set(), slot: 0 }, CAM = { mode: "orbit" };\n' + basis), B = Q.BID;
+  // во всех видах мира: в прогулке впереди не меньше шести блоков, стоим не в стене и не в воде
+  const low = [];
+  for (const t of Object.keys(Q.WORLD_TYPES)) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const w = Q.genWorld(t, seed); Q.G.w = w;
+    for (const [x, z] of [[48, 48], [30, 60]]) {
+      const s = Q.standNear([x + 0.5, Q.groundY(x, z) + 1, z + 0.5]), r = Q.openSpot(s, 0.6), [X, Y, Z] = r.at.map(Math.floor);
+      if (r.free < 6) low.push(t + seed + ':' + r.free);
+      if (Q.T_SOLID[Q.getId(w, X, Y, Z)] || Q.T_SOLID[Q.getId(w, X, Y + 1, Z)] || Q.getId(w, X, Y + 1, Z) === B.water) low.push(t + seed + ': в блоке');
+    }
+  }
+  ok(low.length === 0, 'виды мира × 8 × 2 места: впереди просторно ' + low.join(' '));
+  // дом: посреди комнаты не выходим на улицу; у стены — отворачиваемся; и так просторно — взгляд прежний
+  const w = Q.genWorld('flat', 1); Q.G.w = w; const T = Q.FLAT_TOP + 1, put = (x, y, z, k) => { w.id[Q.idx(x, y, z)] = B[k]; };
+  for (let x = 40; x < 47; x++) for (let z = 40; z < 47; z++) { put(x, T + 4, z, 'planks_oak'); if (x === 40 || x === 46 || z === 40 || z === 46) for (let y = T; y < T + 4; y++) put(x, y, z, 'bricks'); }
+  const r = Q.openSpot([43.5, T, 43.5], 0); ok(r.at.join() === [43.5, T, 43.5].join(), 'в комнате остаёмся в комнате');
+  const e = Q.openSpot([43.5, T, 47.5], 0); ok(e.at[2] === 47.5 && e.free >= 8, 'лицом к стене дома — повернулись (' + e.free + ')');
+  ok(Q.openSpot([20.5, T, 20.5], 0.3).yaw === 0.3, 'впереди просторно — взгляд не меняется');
+  // обложка: постройка целиком — внутри рамки
+  const b = Q.builtBox(w); ok(b.join() === [40, T, 40, 47, T + 5, 47].join(), 'главная постройка найдена: ' + b);
+  for (const asp of [0.46, 1.43, 2.2]) {
+    const c = Q.coverCam(w, asp), m = Q.camBasis(c.yaw, c.pitch), ty = Math.min(Math.tan(c.fov / 2), Math.tan(c.fov / 2) * asp / 1.6), dot = (a, v) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]; let most = 0;
+    for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) { const v = [x - c.pos[0], y - c.pos[1], z - c.pos[2]], f = dot(m.f, v); most = Math.max(most, Math.abs(dot(m.u, v)) / f / ty, Math.abs(dot(m.r, v)) / f / ty / 1.6); }
+    ok(most < 1 && most > 0.55, `обложка, экран ${asp}: дом целиком и крупно (${most.toFixed(2)})`);
+  }
+  for (const t of Object.keys(Q.WORLD_TYPES)) { const g = Q.genWorld(t, 3); Q.G.w = g; ok(Q.builtBox(g) === null, 'новый мир «' + t + '» — не постройка'); }
+  // чёткость: plays(q, сколько мс, как долго между кадрами при этой ступени)
+  const play = (q, ms, gap, js) => { const ch = []; let t = 0; while (t < ms) { const g = gap(q.i); if (Q.qualStep(q, g, js || 5)) ch.push([Math.round(t / 1000), q.i]); t += g; } return ch; };
+  { const q = Q.qualNew(); ok(play(q, 60000, () => 16.7).length === 0 && play(q, 60000, () => 33.4).length === 0, '60 и ровные 30 кадров в секунду — чёткость полная'); }
+  { const q = Q.qualNew(); ok(play(q, 60000, () => 50, 45).length === 0, 'не успевают расчёты, а не видеокарта — чёткость не трогаем'); }
+  { const q = Q.qualNew(), c = play(q, 60000, (i) => [50, 42, 30, 24][i]); ok(c.length >= 2 && c.length <= 5 && c[0][0] >= 2 && c[0][1] === 1 && c[1][1] === 2, 'видеокарта не успевает — на ступень вниз и ещё: ' + c.join(' · ')); }
+  { const q = Q.qualNew(); const c = play(q, 600000, (i) => (i ? 25 : 50)); ok(c.length <= 8, 'на границе не мигает: за 10 минут смен — ' + c.length); }
+  { const q = Q.qualNew(); play(q, 9000, () => 45); const low1 = q.i; const c = play(q, 90000, () => 17); ok(low1 > 0 && q.i === 0 && c.every((x, k) => x[1] === low1 - 1 - k), 'скорость вернулась — чёткость вернулась по ступеням'); }
+  { const q = Q.qualNew(); const c = play(q, 60000, () => 60); ok(q.i === 0 && c.length === 4, 'чёткость ни при чём (не помогло) — вернули полную и не трогаем'); }
+  { const q = Q.qualNew(); play(q, 20000, () => 16.7); Q.qualStep(q, 5000, 5); for (let i = 0; i < 40; i++) Q.qualStep(q, i % 20 ? 16.7 : 200, 5); ok(q.i === 0, 'приложение сворачивали, редкие заминки — чёткость прежняя'); }
+  // луна: ночь светлее прежнего, но темнее дня вдвое; день и пещеры не меняются
+  const day = Q.skyAt(12, 0).light, night = Q.skyAt(0, 0).light, sum = (l) => l[0] + l[1] + l[2];
+  ok(sum(night) > 1.4 && sum(night) < sum(day) * 0.62 && night[2] > night[0] * 1.4, 'ночь: ' + night.map((v) => v.toFixed(2)) + ', день: ' + day.map((v) => v.toFixed(2)));
+}
+
 (async () => {
   if (sec('Мир по шагам — тот же, что сразу')) {
     for (const [type, seed, size] of [['island', 31, 96], ['flat', 4, 96], ['island', 8, 160]]) {

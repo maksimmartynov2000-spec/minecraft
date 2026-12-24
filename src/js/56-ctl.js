@@ -111,6 +111,33 @@ function standNear(t) {
   return [s[0], freeY(s[0], s[1], surfaceY(G.w, s[0], s[1]) + 1), s[1]];
 }
 
+// Смотреть — туда, где просторно. Сколько блоков свободно впереди на уровне глаз (листва и вода — тоже стена), не больше 24.
+function freeAhead(x, y, z, yaw) {
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw), Y = Math.floor(y + EYE);
+  for (let d = 0.25; d < 24; d += 0.25) { const X = Math.floor(x + dx * d), Z = Math.floor(z + dz * d); if (!inb(X, Y, Z)) return 24; const id = getId(G.w, X, Y, Z); if (id === BID.water || T_SOLID[id] || BL[id].solid) return d; }
+  return 24;
+}
+const openAt = (s, yaw) => Math.min(freeAhead(s[0], s[1], s[2], yaw), 1.7 * freeAhead(s[0], s[1], s[2], yaw - 0.3), 1.7 * freeAhead(s[0], s[1], s[2], yaw + 0.3));
+// ближайший к yaw поворот, где впереди не меньше OPEN блоков; нет такого — самый просторный: [поворот, сколько свободно]
+const OPEN = 8;
+function openYaw(s, yaw) {
+  let best = [yaw, -1];
+  for (let k = 0; k < 16; k++) { const a = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, d = openAt(s, a); if (d >= OPEN) return [a, d]; if (d > best[1] + 0.5) best = [a, d]; }
+  return best;
+}
+// под открытым небом (кроны не считаются)
+function underSky(s) { const x = Math.floor(s[0]), z = Math.floor(s[2]); for (let y = Math.floor(s[1]) + 1; y < H; y++) { const id = getId(G.w, x, y, z); if (id && (id === BID.water || (BL[id].solid && !isTree(id)))) return false; } return true; }
+// тесно со всех сторон (яма, чаща) — на улице встать в нескольких шагах, на той же высоте; в доме — остаёмся в комнате
+function openSpot(s, yaw) {
+  let [a, d] = openYaw(s, yaw), at = s;
+  if (d < 6 && underSky(s)) for (let r = 1; r <= 7 && d < OPEN; r++) for (let dz = -r; dz <= r && d < OPEN; dz++) for (let dx = -r; dx <= r && d < OPEN; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+    const q = standAt(s[0] + dx, s[1], s[2] + dz); if (!q || Math.abs(q[1] - s[1]) > 1 || !underSky(q)) continue;
+    const [b, e] = openYaw(q, yaw); if (e > d) { a = b; d = e; at = q; }
+  }
+  return { at, yaw: a, free: d };
+}
+
 // ---------- прицел: удержание пальца ----------
 // Подержали палец — над ним лупа; ведёте — цель идёт за пальцем, отпустили — сделано. Второй палец или «Отмена» внизу — передумали.
 const AIM_MS = 340, LOUPE = 132;

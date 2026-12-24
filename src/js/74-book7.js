@@ -21,24 +21,34 @@ function showBook(back) {
   h += '<div class="opts bsec">' + [{ id: 'all', name: 'Все' }].concat(mine.length ? [BP_MINE] : [], BP_SECS).map((c) => '<button type="button" data-act="bsec" data-s="' + c.id + '" class="' + (c.id === sec ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div>';
   h += '<div class="bkf"><div class="opts bsec bsz">' + BOOK_SIZES.map(([k, n]) => '<button type="button" data-act="bsize" data-s="' + k + '" class="' + (k === F.size ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div class="cat">Подборки</div><div class="opts bsec bcl">' + BP_COLL.map((c) => '<button type="button" data-act="bcoll" data-s="' + c.id + '" class="' + (c.id === F.coll ? 'on' : '') + '">' + esc(c.name) + '</button>').join('') + '</div></div>';
-  h += '<div class="bps">' + all.map((d) => {
+  const card = (d) => {
     const sn = d.mine ? 'мои' : (BP_SECS.find((c) => c.id === d.sec) || {}).name || '', n = d.cells.length;
     return (d.mine ? '<div class="bpw">' : '') + '<button type="button" class="bpc" data-act="bpv" data-id="' + d.id + '" data-sec="' + d.sec + '" data-z="' + bookSize(n) + '" data-n="' + esc(norm(d.name + ' ' + d.note + ' ' + sn)) + '"><div class="bi"><img alt="" data-bp="' + d.id + '"' + (ICON.cache.has('bp:' + d.id) ? ' src="' + bpIcon(d.id) + '"' : '') + '></div><div class="bx"><b>' + esc(d.name) + '</b><small>' + esc(d.note) + '</small><small>' + bpFacts(d) + '</small>' + bpTags(d) + '</div></button>' + (d.mine ? '<button type="button" class="ib more" data-act="minemenu" data-id="' + d.id + '" aria-label="Переименовать или удалить «' + esc(d.name) + '»">' + ICO.dots + '</button></div>' : '');
-  }).join('') + '</div>';
+  };
+  // сразу — карточки двух-трёх экранов, остальные добавляются следом, пока их не видно: окно открывается без паузы
+  const first = !back && sec === 'all' && !F.size && !F.coll ? 18 : all.length; bookRest = all.slice(first); bookCard = card;
+  h += '<div class="bps">' + all.slice(0, first).map(card).join('') + '</div>';
   h += '<p class="pnone" hidden>Ничего не нашлось — попробуйте другое слово, размер или раздел «Все».</p>';
   h += '<div style="margin-top:18px">' + ghostPicker() + '</div>';
   openSheet('book', h, true);
   $('#bpQ').addEventListener('input', bookFilter);
-  bookFilter(); $('#sheet').style.minHeight = '';
+  bookShow(); $('#sheet').style.minHeight = '';
   if (back) $('#sheet').scrollTop = y;
   bookIcons();
+  if (bookRest.length) setTimeout(bookMore, 80);
 }
-const nf = (n) => n.toLocaleString('ru');
+let bookRest = [], bookCard = null;
+// n карточек; ms — сколько можно считать подряд
+function bookAdd(n, ms) { const g = document.querySelector('#sheet .bps'); if (g && bookRest.length) { const t = now(); let h = ''; while (n-- > 0 && bookRest.length && !(ms && now() - t > ms)) h += bookCard(bookRest.shift()); g.insertAdjacentHTML('beforeend', h); bookIcons(); } }
+function bookMore() { if (UI.sheet !== 'book' || !bookRest.length) return; bookAdd(28, 20); if (bookRest.length) setTimeout(bookMore, 10); }
+const nfRu = new Intl.NumberFormat('ru'), nf = (n) => nfRu.format(n);
 const bpFacts = (d) => nf(d.cells.length) + ' ' + plural(d.cells.length, 'блок', 'блока', 'блоков') + ' · ' + cnt5(d.size[1], 'слой', 'слоя', 'слоёв');
 const bpFolk = (d) => (d.items || []).filter((c) => FOLK[BL[c[3]].key]).length;
 const bpTags = (d) => (d.mech || bpFolk(d) ? '<span class="tag">' + [d.mech ? 'Механизм' : '', bpFolk(d) ? cnt5(bpFolk(d), 'житель', 'жителя', 'жителей') : ''].filter(Boolean).join(' · ') + '</span>' : '');
 // раздел, размер, подборка и слово — вместе
-function bookFilter() {
+// поиск, раздел, размер — по всем карточкам
+function bookFilter() { bookAdd(1e9); bookShow(); }
+function bookShow() {
   const q = $('#bpQ'); if (!q) return;
   keepHeight();
   const F = UI.bookF, t = norm(q.value.trim()), sec = UI.bookSec || 'all', coll = F.coll && BP_COLL.find((c) => c.id === F.coll); F.q = q.value;

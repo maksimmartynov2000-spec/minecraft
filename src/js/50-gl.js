@@ -25,25 +25,36 @@ precision mediump float;
 `;
 const SH_BLOCK_V = `
 attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
-uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS;
-varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
-void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); gl_Position = uMVP * vec4(p, 1.0); }`;
+uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS; uniform float uPx;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
+// vF — сколько точек плитки приходится на точку экрана (землю под острым углом видно сжатой)
+void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0); }`;
 // vL: свет неба, свет ламп, затенение (со знаком минус — верхняя грань: на неё ложится снег и дождь)
 const SH_BLOCK_F = HP + `
 uniform sampler2D uTex; uniform float uDay; uniform vec3 uSky; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
-uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet;
-varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW;
+uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet; uniform sampler2D uT4; uniform sampler2D uT1;
+varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
 float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
-  vec4 t;
+  vec4 t; float far = 0.0;
   if (uWater > 0.5) {
     // вода течёт: плитка едет по миру двумя слоями
     vec2 g = vW.xz + vec2(vW.y * 0.7);
     vec2 a = (floor(fract(g + uTime * vec2(0.11, 0.07)) * 16.0) + 0.5) / 16.0, b = (floor(fract(g.yx * 0.5 - uTime * vec2(0.06, 0.09)) * 16.0) + 0.5) / 16.0;
     t = mix(texture2D(uTex, uWT.xy + a * uWT.zw), texture2D(uTex, uWT.xy + b * uWT.zw), 0.45);
     t.rgb = mix(t.rgb, uWM, smoothstep(25.0, 90.0, vDist)); // вдали рисунок воды мельче точки экрана — ровный цвет, без ряби
-  } else t = texture2D(uTex, vUV);
+  } else {
+    t = texture2D(uTex, vUV);
+    // вдали точки плитки мельче точек экрана: вместо случайных — средний цвет четверти плитки, потом всей. Каждая плитка усредняется
+    // сама по себе, соседние не смешиваются — швов нет. Дырки в листве вдали заполняются, стекло и цветы остаются с дырками.
+    far = smoothstep(0.8, 1.9, vF);
+    if (far > 0.0) {
+      vec4 m = texture2D(uT1, vUV); float full = step(0.6, m.a);
+      m = mix(texture2D(uT4, vUV), m, smoothstep(2.6, 6.0, vF));
+      if (t.a > 0.5) t.rgb = mix(t.rgb, m.rgb, far); else if (full > 0.5 && m.a > 0.4 && far > 0.5) t = vec4(m.rgb, 1.0);
+    }
+  }
   vec3 c;
   if (t.a < 0.5) {
     // стекло ночью: если рядом свет (лампа, факел за окном) — окно светится тёплым
@@ -53,7 +64,7 @@ void main(){
   } else {
     float sky = cv(clamp(vL.x, 0.0, 1.0));
     float up = vL.z < 0.0 ? smoothstep(0.8, 0.97, vL.x) : 0.0;
-    if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * h2(floor(vW.xz * 16.0))), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
+    if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * mix(h2(floor(vW.xz * 16.0)), 0.5, far)), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
     vec3 skyCol = uSky * sky * (1.0 - 0.16 * uWet * up);
     vec3 blkCol = vec3(1.0, 0.84, 0.62) * cv(clamp(vL.y, 0.0, 1.0)) * 1.05;
     vec3 light = max(max(skyCol, blkCol), vec3(0.045, 0.05, 0.07));
@@ -169,6 +180,7 @@ function glSetup() {
     const A = getAtlas().data, m = [0, 0, 0], X = (n % ATLAS_COLS) * TS, Y = Math.floor(n / ATLAS_COLS) * TS;
     for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) for (let k = 0; k < 3; k++) m[k] += A[((Y + y) * ATLAS_W + X + x) * 4 + k] / 255 / TS / TS;
     R[wm] = m; }
+  farTex(gl, atlas.data);
   // облака: шум 128 × 128, повторяется
   {
     const N = 128, r = rng(77), L = [32, 16, 8].map((p) => { const m = N / p, g = new Float32Array(m * m); for (let i = 0; i < g.length; i++) g[i] = r(); return (x, y) => { const fx = x / p, fy = y / p, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0), q = (a, b) => g[(a % m) + m * (b % m)]; return lerp(lerp(q(x0, y0), q(x0 + 1, y0), tx), lerp(q(x0, y0 + 1), q(x0 + 1, y0 + 1), tx), ty); }; });
@@ -189,6 +201,24 @@ function glSetup() {
   R.planeFor = null;
   R.ok = true;
 }
+// уменьшенный атлас для дали: 4 × 4 и 1 × 1 точка на плитку, прозрачные точки в цвет не идут, прозрачность — доля закрашенного
+function farAtlas(A, n) {
+  const q = TS / n, w = ATLAS_W / q, h = ATLAS_H / q, out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, k = 0;
+    for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const s = ((y * q + j) * ATLAS_W + x * q + i) * 4; if (A[s + 3] > 127) { r += A[s]; g += A[s + 1]; b += A[s + 2]; k++; } }
+    const o = (y * w + x) * 4; if (k) { out[o] = r / k; out[o + 1] = g / k; out[o + 2] = b / k; } out[o + 3] = k / q / q * 255;
+  }
+  return { data: out, w, h };
+}
+function farTex(gl, A) {
+  [[1, 4], [2, 1]].forEach(([unit, n]) => {
+    const f = farAtlas(A, n); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, f.w, f.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, f.data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  });
+  gl.activeTexture(gl.TEXTURE0); gl.useProgram(R.pb.p); gl.uniform1i(R.pb.u.uT4, 1); gl.uniform1i(R.pb.u.uT1, 2);
+}
 // число кусков зависит от размера мира: при смене размера — новые буферы
 function glWorldSize() {
   const n = NCX * NCY * NCZ, gl = R.gl;
@@ -200,7 +230,7 @@ function glWorldSize() {
 }
 function glResize() {
   if (!R.cv) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const full = Math.min(window.devicePixelRatio || 1, 2), dpr = Math.max(full * qualK(), Math.min(full, 0.75)); // 53-fx11: устройство не успевает — чуть мягче
   const w = Math.max(1, Math.round(R.cv.clientWidth * dpr)), h = Math.max(1, Math.round(R.cv.clientHeight * dpr));
   if (R.cv.width !== w || R.cv.height !== h) { R.cv.width = w; R.cv.height = h; }
   R.dpr = dpr;
@@ -394,6 +424,7 @@ function glFrame(cam, opt) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tex); gl.uniform1i(pb.u.uTex, 0);
   gl.uniformMatrix4fv(pb.u.uMVP, false, MVP); gl.uniform3fv(pb.u.uCam, cam.pos); gl.uniform3f(pb.u.uOff, 0, 0, 0);
   gl.uniform1f(pb.u.uDay, day); gl.uniform3fv(pb.u.uSky, sk.light); gl.uniform4fv(pb.u.uWT, R.wt); gl.uniform3fv(pb.u.uWM, R.wm); gl.uniform1f(pb.u.uSnow, snow); gl.uniform1f(pb.u.uWet, opt.wet || 0); gl.uniform3fv(pb.u.uFog, fog); gl.uniform2fv(pb.u.uFogR, fogR);
+  gl.uniform1f(pb.u.uPx, 2 * Math.tan(cam.fov / 2) * TS / (ln ? ln.zy * ln.n : h));
   gl.uniform1f(pb.u.uAlpha, 1); gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uTime, opt.time); gl.uniform4f(pb.u.uTint, 0, 0, 0, 0);
   const pl = frustum(MVP), vis = [], far2 = (fogR[1] + 16) * (fogR[1] + 16);
   for (let k = 0; k < R.chunks.length; k++) {
@@ -406,6 +437,7 @@ function glFrame(cam, opt) {
     bindBlockAttribs(c.op, true);
     gl.drawArrays(gl.TRIANGLES, 0, c.opN);
   }
+  if (FX.pops.length) popsDraw(MVP);
   // животные, вагонетки, таблички, рыбки (52-life.js)
   if (typeof lifeSolid === 'function') lifeSolid(cam, opt);
   unbindBlock();

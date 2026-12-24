@@ -181,12 +181,20 @@ function partAt(T, q, rx, py, pz) {
   if (T.rx) { const c = Math.cos(T.rx), s = Math.sin(T.rx), dy = y - T.py; const ny = T.py + dy * c - z * s; z = dy * s + z * c; y = ny; }
   return [T.x + x * T.c + z * T.s, T.y + y, T.z - x * T.s + z * T.c];
 }
-// tile — ключ плитки или {f: перёд, t: верх, a: остальное}
+// tile — ключ плитки или {f: перёд, t: верх, a: остальное}. Считается каждый кадр для всех жителей — поэтому без временных списков.
+const QC = QF.map((f) => f([0, 1, 2, 3, 4, 5])), PVX = new Float64Array(12); // какие из шести чисел коробочки — углы грани
 function part(out, T, b, tile, rx, py, pz) {
+  const cr = rx ? Math.cos(rx) : 1, sr = rx ? Math.sin(rx) : 0, ct = T.rx ? Math.cos(T.rx) : 1, st = T.rx ? Math.sin(T.rx) : 0;
   for (let f = 0; f < 6; f++) {
-    const k = typeof tile === 'string' ? tile : (f === 5 && tile.f) || (f === 2 && tile.t) || tile.a;
-    const n = TILE[k], p = QF[f](b).map((q) => partAt(T, q, rx, py, pz));
-    for (const i of QI) { const [u, v] = tileUV(n, QUV[i][0], QUV[i][1]); out.v(p[i][0], p[i][1], p[i][2], u, v, T.sky, T.blk, FACE_SHADE[f]); }
+    const n = TILE[typeof tile === 'string' ? tile : (f === 5 && tile.f) || (f === 2 && tile.t) || tile.a], q = QC[f];
+    for (let i = 0; i < 4; i++) {
+      const x = b[q[i][0]]; let y = b[q[i][1]], z = b[q[i][2]];
+      if (rx) { const dy = y - py, dz = z - pz; y = py + dy * cr - dz * sr; z = pz + dy * sr + dz * cr; }
+      if (T.rx) { const dy = y - T.py; y = T.py + dy * ct - z * st; z = dy * st + z * ct; }
+      PVX[i * 3] = T.x + x * T.c + z * T.s; PVX[i * 3 + 1] = T.y + y; PVX[i * 3 + 2] = T.z - x * T.s + z * T.c;
+    }
+    const u0 = ((n % ATLAS_COLS) + 0.0005) * TU, v0 = (Math.floor(n / ATLAS_COLS) + 0.0005) * TV, sh = FACE_SHADE[f];
+    for (let k = 0; k < 6; k++) { const i = QI[k]; out.v(PVX[i * 3], PVX[i * 3 + 1], PVX[i * 3 + 2], u0 + QUV[i][0] * 0.999 * TU, v0 + QUV[i][1] * 0.999 * TV, T.sky, T.blk, sh); }
   }
 }
 function flat4(out, T, pts, tile, rx, py, pz) { const n = TILE[tile], p = pts.map((q) => partAt(T, q, rx, py, pz)); for (const i of QI) { const [u, v] = tileUV(n, QUV[i][0], QUV[i][1]); out.v(p[i][0], p[i][1], p[i][2], u, v, T.sky, T.blk, 0.95); } }
@@ -406,21 +414,39 @@ function quadDot(x, y, z, rx, ry, rz, ux, uy, uz, c, a) {
   for (const k of QI) { const p = k === 0 || k === 3 ? -1 : 1, q = k < 2 ? 1 : -1; o[n++] = x + rx * p + ux * q; o[n++] = y + ry * p + uy * q; o[n++] = z + rz * p + uz * q; o[n++] = c[0]; o[n++] = c[1]; o[n++] = c[2]; o[n++] = a; }
   LIFE.n = n;
 }
-const PHS = Array.from({ length: 900 }, (_, i) => [hash3(i, 1, 5, 9), hash3(i, 2, 5, 9), hash3(i, 3, 5, 9)]);
+const PHS = Array.from({ length: 1500 }, (_, i) => [hash3(i, 1, 5, 9), hash3(i, 2, 5, 9), hash3(i, 3, 5, 9)]);
+// Дождь и снег вокруг. Капель много, поэтому пишем их сразу в буфер, без промежуточных списков, а те, что за спиной и сбоку
+// от экрана, пропускаем. В прогулке капли — рядом с вами.
 function precip(cam, opt, b) {
-  const w = G.w, orbit = CAM.mode === 'orbit', c = focusPt(), Rb = orbit ? clamp(CAM.dist * 0.6, 16, 90) : 13, k = orbit ? clamp(CAM.dist / 34, 1, 4.5) : 1;
-  const Hs = orbit ? Math.max(26, Rb * 0.9) : 17, y1 = c[1] + (orbit ? Hs * 0.72 : 10), mod = (v, m) => v - Math.floor(v / m) * m, t = opt.time;
-  for (const [amt, snow] of [[opt.rain, 0], [opt.snowf, 1]]) {
-    if (amt < 0.02) continue;
-    const N = Math.round(amt * (eco() ? 260 : 760)), sp = snow ? 2.1 * Math.sqrt(k) : 19 * Math.sqrt(k), L = opt.sky.light, col = snow ? [0.95 * Math.max(0.5, L[0]), 0.97 * Math.max(0.52, L[1]), Math.max(0.6, L[2])] : [0.62 * Math.max(0.5, L[0]), 0.72 * Math.max(0.5, L[1]), 0.92 * Math.max(0.55, L[2])];
+  const w = G.w, orbit = CAM.mode === 'orbit', c = focusPt(), k = orbit ? clamp(CAM.dist / 34, 1, 4.5) : 1, kq = Math.sqrt(k), t = opt.time, L = opt.sky.light;
+  for (let snow = 0; snow < 2; snow++) {
+    const amt = snow ? opt.snowf : opt.rain; if (amt < 0.02) continue;
+    const Rb = orbit ? clamp(CAM.dist * 0.6, 16, 90) : snow ? 13 : 8.5, Hs = orbit ? Math.max(26, Rb * 0.9) : snow ? 17 : 12, y1 = c[1] + (orbit ? Hs * 0.72 : snow ? 10 : 9), X0 = c[0] - Rb, Z0 = c[2] - Rb, S = 2 * Rb;
+    const N = Math.round(amt * (eco() ? 260 : snow ? 760 : orbit ? 950 : 1500)), sp = (snow ? 2.1 : 19) * kq;
+    const cr = snow ? 0.95 * Math.max(0.5, L[0]) : 0.84 * Math.max(0.5, L[0]), cg = snow ? 0.97 * Math.max(0.52, L[1]) : 0.92 * Math.max(0.5, L[1]), cb = snow ? Math.max(0.6, L[2]) : 1.08 * Math.max(0.55, L[2]);
+    while (LIFE.n + N * 42 > LIFE.arr.length) { const q = new Float32Array(LIFE.arr.length * 2); q.set(LIFE.arr); LIFE.arr = q; }
+    const o = LIFE.arr; let n = LIFE.n;
     for (let i = 0; i < N; i++) {
-      const h = PHS[i], tt = t * sp * (0.85 + h[0] * 0.3) + h[1] * Hs, cyc = Math.floor(tt / Hs), y = y1 - mod(tt, Hs);
-      let x = c[0] - Rb + mod((h[0] + cyc * 0.381) * 2 * Rb - c[0] + Rb, 2 * Rb), z = c[2] - Rb + mod((h[2] + cyc * 0.618) * 2 * Rb - c[2] + Rb, 2 * Rb);
+      const h = PHS[i], tt = t * sp * (0.85 + h[0] * 0.3) + h[1] * Hs, cyc = Math.floor(tt / Hs), y = y1 - (tt - cyc * Hs);
+      let x = (h[0] + cyc * 0.381) * S - X0, z = (h[2] + cyc * 0.618) * S - Z0;
+      x = X0 + x - Math.floor(x / S) * S; z = Z0 + z - Math.floor(z / S) * S;
+      const ex = x - cam.pos[0], ey = y - cam.pos[1], ez = z - cam.pos[2], fw = ex * b.f[0] + ey * b.f[1] + ez * b.f[2];
+      if (fw < 0 || fw * fw < 0.16 * (ex * ex + ey * ey + ez * ez)) continue;
       const top = topOf(w, Math.floor(x), Math.floor(z));
-      if (y < top) { if (!snow && y > top - 0.9 * Math.sqrt(k)) quadDot(x, top + 0.03, z, 0.05 * k, 0, 0, 0, 0, 0.05 * k, col, 0.4); continue; }
-      if (snow) { x += Math.sin(t * 1.3 + i) * 0.35; z += Math.cos(t * 1.1 + i * 2) * 0.35; const s = (0.035 + 0.03 * h[1]) * k; quadDot(x, y, z, b.r[0] * s, b.r[1] * s, b.r[2] * s, b.u[0] * s, b.u[1] * s, b.u[2] * s, col, 0.92); }
-      else { const s = 0.011 * k; quadDot(x, y, z, b.r[0] * s, b.r[1] * s, b.r[2] * s, 0.02 * k, 0.34 * Math.sqrt(k), 0, col, 0.5); }
+      let rx, ry = 0, rz, ux, uy, uz, a, Y = y; // половина ширины и половина высоты капли
+      if (y < top) {
+        if (snow || y <= top - 0.9 * kq) continue;
+        rx = 0.05 * k; rz = ux = uy = 0; uz = 0.05 * k; a = 0.45; Y = top + 0.03; // брызги на земле
+      } else if (snow) {
+        x += Math.sin(t * 1.3 + i) * 0.35; z += Math.cos(t * 1.1 + i * 2) * 0.35; const s = (0.035 + 0.03 * h[1]) * k;
+        rx = b.r[0] * s; ry = b.r[1] * s; rz = b.r[2] * s; ux = b.u[0] * s; uy = b.u[1] * s; uz = b.u[2] * s; a = 0.92;
+      } else { const s = (orbit ? 0.011 : 0.009) * k; rx = b.r[0] * s; ry = b.r[1] * s; rz = b.r[2] * s; ux = 0.02 * k; uy = (orbit ? 0.34 : 0.42) * kq; uz = 0; a = 0.55; }
+      for (let v = 0; v < 6; v++) {
+        const p = v === 0 || v === 3 || v === 5 ? -1 : 1, q = v < 2 || v === 3 ? 1 : -1;
+        o[n] = x + rx * p + ux * q; o[n + 1] = Y + ry * p + uy * q; o[n + 2] = z + rz * p + uz * q; o[n + 3] = cr; o[n + 4] = cg; o[n + 5] = cb; o[n + 6] = a; n += 7;
+      }
     }
+    LIFE.n = n;
   }
 }
 // мягкое сияние: веер из восьми треугольников, к краю прозрачный
@@ -430,7 +456,7 @@ function glowDot(x, y, z, b, r, c, a) {
   for (let k = 0; k < 8; k++) { put(-1, a); put(k, 0); put(k + 1, 0); }
 }
 function lifeDots(cam, opt, MVP, b) {
-  LIFE.n = 0;
+  LIFE.n = 0; shadesPut(cam);
   const t = opt.time, L = opt.sky.light, lo = [Math.max(0.35, L[0]), Math.max(0.38, L[1]), Math.max(0.46, L[2])];
   for (const p of LIFE.dots) {
     const k = p.life / p.max, s = lerp(p.s0, p.s1, k);
@@ -453,12 +479,12 @@ function lifeDots(cam, opt, MVP, b) {
   if (opt.rain > 0.02 || opt.snowf > 0.02) precip(cam, opt, b);
   if (!LIFE.n) return;
   const gl = R.gl, p = R.pd;
-  gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uMVP, false, MVP); gl.disable(gl.CULL_FACE);
+  gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uMVP, false, MVP);
   gl.bindBuffer(gl.ARRAY_BUFFER, LIFE.dotBuf); gl.bufferData(gl.ARRAY_BUFFER, LIFE.arr.subarray(0, LIFE.n), gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(p.a.aPos); gl.vertexAttribPointer(p.a.aPos, 3, gl.FLOAT, false, 28, 0);
   gl.enableVertexAttribArray(p.a.aCol); gl.vertexAttribPointer(p.a.aCol, 4, gl.FLOAT, false, 28, 12);
   gl.drawArrays(gl.TRIANGLES, 0, LIFE.n / 7);
-  gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aCol); gl.enable(gl.CULL_FACE);
+  gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aCol);
 }
 // ---------- события механизмов: ноты, салют, лифт ----------
 G.onFx = (k, x, y, z, m) => {
