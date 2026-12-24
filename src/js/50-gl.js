@@ -27,26 +27,24 @@ const SH_BLOCK_V = `
 attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
 uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS; uniform float uPx;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
-#ifdef SUNSHADE
-uniform mat4 uSP; varying vec3 vS;
-#endif
 // vF — сколько точек плитки приходится на точку экрана (землю под острым углом видно сжатой)
-void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0);
-#ifdef SUNSHADE
-vS = (uSP * vec4(p, 1.0)).xyz * 0.5 + 0.5;
-#endif
-}`;
+void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0);}`;
 // vL: свет неба, свет ламп, затенение (со знаком минус — верхняя грань: на неё ложится снег и дождь)
 const SH_BLOCK_F = HP + `
 uniform sampler2D uTex; uniform float uDay; uniform vec3 uSky; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
 uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet; uniform sampler2D uT4; uniform sampler2D uT1;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
 #ifdef SUNSHADE
-uniform sampler2D uSM; uniform float uSN; uniform float uSB; uniform float uSK; varying vec3 vS;
-float lit1(vec2 p){ return step(vS.z + uSB, dot(texture2D(uSM, p).rg, vec2(1.0, 1.0 / 255.0))); }
-// освещено ли солнцем: четыре соседние точки карты, между ними — плавно
-float sunlit(){ vec2 q = vS.xy * uSN - 0.5, f = fract(q), b = (floor(q) + 0.5) / uSN; float e = 1.0 / uSN;
-  return mix(mix(lit1(b), lit1(b + vec2(e, 0.0)), f.x), mix(lit1(b + vec2(0.0, e)), lit1(b + e), f.x), f.y); }
+uniform sampler2D uSM; uniform float uSN; uniform float uSO; uniform float uSK; uniform mat4 uSP; uniform vec3 uSun;
+float lit1(vec2 p, float z){ return step(z, dot(texture2D(uSM, p).rg, vec2(1.0, 1.0 / 255.0))); }
+// освещено ли солнцем. Грань от солнца — всегда в тени; остальные сверяем с картой, чуть отступив от грани (uSO — две точки карты):
+// иначе у кромок блоков пунктир. Наклонные плоскости (трава, цветы) отступают к солнцу
+float sunlit(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), a = abs(n); float ax = step(0.97, max(a.x, max(a.y, a.z)));
+  float face = mix(1.0, smoothstep(0.0, 0.1, dot(n, uSun)), ax); if (face <= 0.0) return 0.0;
+  vec3 s = (uSP * vec4(vW + mix(uSun, n, ax) * uSO, 1.0)).xyz * 0.5 + 0.5;
+  vec2 q = s.xy * uSN - 0.5, f = fract(q), b = (floor(q) + 0.5) / uSN; float e = 1.0 / uSN, z = s.z - 0.0002;
+  return face * mix(mix(lit1(b, z), lit1(b + vec2(e, 0.0), z), f.x), mix(lit1(b + vec2(0.0, e), z), lit1(b + e, z), f.x), f.y); }
 #endif
 float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }

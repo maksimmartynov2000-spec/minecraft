@@ -1682,6 +1682,13 @@ const SIZES = [
       const r = await probe(tod, [on(3), on(5), on(3, 2.2), on(3, -2.2), on(-3), on(8)]); ok(r.used && r.k[0] < 0.75 && r.k[1] < 0.75 && r.k.slice(2).every((k) => k > 0.97), `${tod} ч: тень столба там, где ей быть, рядом — светло (${r.k.join(' ')})`);
     }
     const flat = await probe(10, Array.from({ length: 30 }, (_, i) => [30 + i * 1.23, Y + 0.01, 36.4 + (i % 7) * 0.9])); ok(flat.k.every((k) => k > 0.98), 'на ровной траве без построек — ни пятен, ни ряби');
+    // помосты 6 × 6 × 2 (утром смотрим на правый, днём на левый — туда не достаёт тень столба, а стена от солнца видна): кромки сверху светлые без пунктира, тень начинается прямо от стены
+    await page.evaluate(() => { const Y = topOf(G.w, 40, 40), c = []; for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) for (let y = 0; y < 2; y++) c.push([54 + x, Y + y, 46 + z, BID.stone, 0], [36 + x, Y + y, 46 + z, BID.stone, 0]); editCells(c); }); await page.waitForTimeout(500);
+    for (const tod of [8.5, 10, 14.5, 15.6]) {
+      const sx = await page.evaluate((t) => skyAt(t, 0).sun[0], tod), top = [], base = [], X = sx > 0 ? 54 : 36, far = sx > 0 ? 54 : 42, d = sx > 0 ? -1 : 1;
+      for (let i = 0; i < 24; i++) { const t = 0.15 + i * 0.245; for (const e of [0.07, 5.93]) top.push([X + t, Y + 2, 46 + e], [X + e, Y + 2, 46 + t]); if (t > 0.5 && t < 5.5) base.push([far + d * 0.08, Y + 0.01, 46 + t]); }
+      const r = await probe(tod, top.concat(base)), a = r.k.slice(0, top.length), b = r.k.slice(top.length); ok(Math.min(...a) > 0.95 && Math.max(...b) < 0.75, `${tod} ч: кромки помоста без пунктира (${Math.min(...a)}), у стены нет светлой нитки (${Math.max(...b)})`);
+    }
     ok((await probe(23, [])).same && !(await probe(23, [])).used, 'ночью — картинка точно прежняя'); ok((await probe(10, [], { cov: 1 })).same, 'в пасмурную погоду — тоже');
     ok(await page.evaluate(() => { SHADE.mode = 'off'; glFrame(camNow(), { ...skyOpt(), sky: skyAt(10, 0), sel: null, under: false }); const r = R.pb === R.pb0 && !SHADE.used; SHADE.mode = 'auto'; return r; }), 'выключены — рисует прежняя программа');
     // построили и сломали — тень появилась и пропала; карта не пересчитывается без причины

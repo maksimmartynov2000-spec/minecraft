@@ -23,7 +23,8 @@ function shadeInit() {
   if (R.pbS) return true;
   const gl = R.gl;
   try {
-    const d = '#define SUNSHADE\n', p = glProgram(gl, d + SH_BLOCK_V, d + SH_BLOCK_F), n = SHADE.n = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    if (!gl.getExtension('OES_standard_derivatives')) throw new Error('ext');
+    const p = glProgram(gl, SH_BLOCK_V, '#extension GL_OES_standard_derivatives : enable\n#define SUNSHADE\n' + SH_BLOCK_F), n = SHADE.n = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     R.sd = glProgram(gl, SH_DEPTH_V, SH_DEPTH_F);
     R.shTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, R.shTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -42,20 +43,20 @@ function shadeMat(sun, top) {
   for (const x of [0, W]) for (const y of [0, top]) for (const z of [0, D]) ax.forEach((a, i) => { const v = a[0] * x + a[1] * y + a[2] * z; lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); });
   const m = new Float32Array(16);
   ax.forEach((a, i) => { const k = 1.99 / (hi[i] - lo[i]); for (let c = 0; c < 3; c++) m[c * 4 + i] = a[c] * k; m[12 + i] = -(hi[i] + lo[i]) / 2 * k; });
-  m[15] = 1; return { m, depth: (hi[2] - lo[2]) / 1.99 };
+  m[15] = 1; return { m, size: Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 1.99 * 2 };
 }
 function shadeDraw(sun) {
   const gl = R.gl, p = R.sd; let top = 16;
   R.chunks.forEach((c, k) => { if (c.opN) top = Math.max(top, (Math.floor(k / (NCX * NCZ)) + 1) * CS); });
-  const L = shadeMat(sun, top); SHADE.m = L.m; SHADE.bias = 0.06 / L.depth;
+  const L = shadeMat(sun, top); SHADE.m = L.m; SHADE.off = 2.1 * L.size / SHADE.n;
   gl.bindFramebuffer(gl.FRAMEBUFFER, R.shFb); gl.viewport(0, 0, SHADE.n, SHADE.n); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); // тень отбрасывают дальние от солнца грани: освещённые не «рябят» собственной тенью
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
   gl.useProgram(p.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tex); gl.uniform1i(p.u.uTex, 0); gl.uniformMatrix4fv(p.u.uMVP, false, L.m); gl.uniform1f(p.u.uPS, 1 / PACK_POS);
   gl.enableVertexAttribArray(p.a.aPos); gl.enableVertexAttribArray(p.a.aUV);
   for (const c of R.chunks) if (c.opN) { gl.bindBuffer(gl.ARRAY_BUFFER, c.op); gl.vertexAttribPointer(p.a.aPos, 3, gl.SHORT, false, 16, 0); gl.vertexAttribPointer(p.a.aUV, 2, gl.UNSIGNED_SHORT, true, 16, 8); gl.drawArrays(gl.TRIANGLES, 0, c.opN); }
   gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aUV);
-  gl.cullFace(gl.BACK); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   SHADE.dir = sun.slice(); SHADE.t = now(); SHADE.dirty = false; SHADE.draws++;
 }
 // перед кадром: насколько видны тени (0 — рисуем прежней программой); карта — не чаще 8 раз в секунду
@@ -69,7 +70,7 @@ function shadeFrame(opt) {
 }
 function shadeBind(k) {
   const gl = R.gl, u = R.pb.u; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, R.shTex); gl.activeTexture(gl.TEXTURE0);
-  gl.uniformMatrix4fv(u.uSP, false, SHADE.m); gl.uniform1f(u.uSB, SHADE.bias); gl.uniform1f(u.uSK, k);
+  gl.uniformMatrix4fv(u.uSP, false, SHADE.m); gl.uniform1f(u.uSO, SHADE.off); gl.uniform3fv(u.uSun, SHADE.dir); gl.uniform1f(u.uSK, k);
 }
 const SHADE_OPTS = [['auto', 'Авто'], ['on', 'Есть'], ['off', 'Нет']];
 const shadeNote = () => (SHADE.fail ? 'На этом устройстве тени не работают' : SHADE.mode === 'on' ? 'Есть всегда, даже если игра идёт медленнее' : SHADE.mode === 'off' ? 'Без теней — так быстрее и меньше расход батареи' : shadeWait() ? 'Устройство не успевало — тени убраны. Включить всё равно — «Есть»' : 'Есть, пока устройство успевает; в экономии батареи их нет');
