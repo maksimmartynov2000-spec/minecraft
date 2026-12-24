@@ -142,18 +142,19 @@ const SIZES = [
   }
   if (each([1]).length) {
     const { ctx, page } = await open(393, 852, { splash: true });
-    await page.waitForTimeout(2500);
-    await shot(page, 'splash-anim-2s');
-    await page.mouse.click(200, 400);
-    await page.waitForTimeout(300);
-    ok(await page.isVisible('#splash'), 'касание до 5-й секунды ничего не делает');
-    await page.waitForFunction(() => document.getElementById('splash') && document.getElementById('splash').classList.contains('tap'), null, { timeout: 8000 }).catch(() => {});
-    ok(await page.evaluate(() => !!document.querySelector('#splash.tap')), 'после 5 секунд — «Коснитесь, чтобы начать»');
+    await page.waitForFunction(() => document.querySelector('#splash.tap'), null, { timeout: 3000 }).catch(() => {});
+    ok(await page.evaluate(() => !!document.querySelector('#splash.tap') && performance.now() < 4000), 'всё загружено — сразу «Коснитесь, чтобы начать»');
+    await page.waitForTimeout(1200);
     await shot(page, 'splash-tap');
     await page.mouse.click(200, 400);
     await page.waitForTimeout(900);
-    ok(!(await page.isVisible('#splash')), 'касание открывает приложение');
+    ok(!(await page.isVisible('#splash')) && await page.evaluate(() => performance.now() < 8000 && __app.screen === 'home' && !UI.sheet), 'касание пропускает заставку и ничего под ней не нажимает');
     await ctx.close();
+    // значок ещё не скачался — касание ничего не делает
+    const c2 = await browser.newContext({ viewport: { width: 393, height: 852 }, serviceWorkers: 'block' }), p2 = await c2.newPage(); let go; const held = new Promise((r) => { go = r; });
+    await p2.route('**/icon-192.png', async (r) => { await held; await r.continue().catch(() => {}); }); await p2.goto(url, { waitUntil: 'commit' }); await p2.waitForSelector('#splash'); await p2.waitForTimeout(1500);
+    await p2.mouse.click(200, 400); await p2.waitForTimeout(900); ok(await p2.isVisible('#splash') && !(await p2.evaluate(() => !!document.querySelector('#splash.tap'))), 'загрузка не закончена — заставку касанием не пропустить');
+    go(); await p2.waitForSelector('#splash.tap', { timeout: 4000 }).catch(() => {}); await p2.mouse.click(200, 400); await p2.waitForTimeout(900); ok(!(await p2.isVisible('#splash')), 'догрузилось — касание пропускает'); await c2.close();
   }
   if (each([1]).length) {
     const { ctx, page } = await open(393, 852, { splash: true });

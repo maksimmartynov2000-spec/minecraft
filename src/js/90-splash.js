@@ -1,9 +1,9 @@
 // ===================== Заставка =====================
 // При каждом запуске (кроме возврата после обновления в фоне — appUpdated): маленький остров из блоков, на него сверху падают блоки и складываются в постройку.
-// Держится 10 секунд и до конца загрузки; после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать».
+// Держится 10 секунд и до конца загрузки; как только всё загружено — «Коснитесь, чтобы начать», касание её пропускает.
 // Три постройки по очереди, случайно, но не та же, что в прошлый раз (sht:splash). ?scene=1…3 — нужная (для проверок).
 // При «уменьшении движения» — сразу готовая сцена.
-const SPLASH_MS = 10000, SPLASH_TAP_MS = 5000;
+const SPLASH_MS = 10000;
 let splashGone = false;
 function splashCells(n) {
   const out = [], put = (x, y, z, k, m) => out.push([x, y, z, BID[k], m || 0]);
@@ -120,8 +120,7 @@ function splashHide() {
   };
   if (window.__noSplash || window.appUpdated || /[?&]splash=0/.test(location.search)) { if (el) el.remove(); splashGone = true; return; }
   Promise.all([loaded, icon, minTime]).then(finish, finish);
-  const tapTime = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())));
-  Promise.all([loaded, icon, tapTime]).then(() => {
+  Promise.all([loaded, icon]).then(() => {
     if (splashGone || !el) return;
     el.classList.add('tap');
     el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(); });
