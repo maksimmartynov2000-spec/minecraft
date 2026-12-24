@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·10380ce3">
-<meta name="app-version" content="11">
+<meta name="app-build" content="2026-12-24·45acf139">
+<meta name="app-version" content="12">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#7FB2EE">
@@ -513,6 +513,7 @@ input[type=range]{flex:1;min-width:0;width:100%;height:44px;margin:0;padding:0;a
 .opts.o3,.opts.o4{flex-wrap:nowrap;gap:6px}
 .opts.o3 button,.opts.o4 button{flex:1 1 0;min-width:0;padding:0 2px;font-size:15px}
 @media (max-width:370px){ .opts.o4 button{font-size:14px} .bppanel.slim>.gb,.bppanel.slim>.gb:not(.px){width:41px} }
+.shn{margin:6px 2px 12px;font-size:14px;line-height:1.35;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -10160,12 +10161,24 @@ attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
 uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS; uniform float uPx;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
 // vF — сколько точек плитки приходится на точку экрана (землю под острым углом видно сжатой)
-void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0); }`;
+void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0);}`;
 // vL: свет неба, свет ламп, затенение (со знаком минус — верхняя грань: на неё ложится снег и дождь)
 const SH_BLOCK_F = HP + `
 uniform sampler2D uTex; uniform float uDay; uniform vec3 uSky; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
 uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet; uniform sampler2D uT4; uniform sampler2D uT1;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
+#ifdef SUNSHADE
+uniform sampler2D uSM; uniform float uSN; uniform float uSO; uniform float uSK; uniform mat4 uSP; uniform vec3 uSun;
+float lit1(vec2 p, float z){ return step(z, dot(texture2D(uSM, p).rg, vec2(1.0, 1.0 / 255.0))); }
+// освещено ли солнцем. Грань от солнца — всегда в тени; остальные сверяем с картой, чуть отступив от грани (uSO — две точки карты):
+// иначе у кромок блоков пунктир. Наклонные плоскости (трава, цветы) отступают к солнцу
+float sunlit(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), a = abs(n); float ax = step(0.97, max(a.x, max(a.y, a.z)));
+  float face = mix(1.0, smoothstep(0.0, 0.1, dot(n, uSun)), ax); if (face <= 0.0) return 0.0;
+  vec3 s = (uSP * vec4(vW + mix(uSun, n, ax) * uSO, 1.0)).xyz * 0.5 + 0.5;
+  vec2 q = s.xy * uSN - 0.5, f = fract(q), b = (floor(q) + 0.5) / uSN; float e = 1.0 / uSN, z = s.z - 0.0002;
+  return face * mix(mix(lit1(b, z), lit1(b + vec2(e, 0.0), z), f.x), mix(lit1(b + vec2(0.0, e), z), lit1(b + e, z), f.x), f.y); }
+#endif
 float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -10198,6 +10211,10 @@ void main(){
     float up = vL.z < 0.0 ? smoothstep(0.8, 0.97, vL.x) : 0.0;
     if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * mix(h2(floor(vW.xz * 16.0)), 0.5, far)), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
     vec3 skyCol = uSky * sky * (1.0 - 0.16 * uWet * up);
+#ifdef SUNSHADE
+    // в глубине комнаты и так темно — там солнце ничего не меняет; на стенах тень мягче, чем на земле
+    if (uSK > 0.0 && uWater < 0.5) skyCol *= 1.0 - vec3(0.47, 0.42, 0.33) * (vL.z < 0.0 ? 1.0 : 0.72) * uSK * smoothstep(0.3, 0.85, vL.x) * (1.0 - sunlit());
+#endif
     vec3 blkCol = vec3(1.0, 0.84, 0.62) * cv(clamp(vL.y, 0.0, 1.0)) * 1.05;
     vec3 light = max(max(skyCol, blkCol), vec3(0.045, 0.05, 0.07));
     c = t.rgb * light * abs(vL.z);
@@ -10292,7 +10309,7 @@ function glInit(canvas) {
 }
 function glSetup() {
   const gl = R.gl;
-  R.pb = glProgram(gl, SH_BLOCK_V, SH_BLOCK_F);
+  R.pb = R.pb0 = glProgram(gl, SH_BLOCK_V, SH_BLOCK_F); R.pbS = null; SHADE.dir = null; // 51-shade: программа с тенями — когда понадобится
   R.ps = glProgram(gl, SH_SKY_V, SH_SKY_F);
   R.pp = glProgram(gl, SH_PLAIN_V, SH_PLAIN_F);
   R.pd = glProgram(gl, SH_DOT_V, SH_DOT_F);
@@ -10399,7 +10416,7 @@ function glRemesh(camPos, budget) {
     if (!c.op) { c.op = gl.createBuffer(); c.bl = gl.createBuffer(); }
     upload(c.op, packVerts(m.op)); c.opN = m.op.length / VSTRIDE;
     upload(c.bl, packVerts(m.bl)); c.blN = m.bl.length / VSTRIDE;
-    G.dirty.delete(k); n++;
+    G.dirty.delete(k); n++; SHADE.dirty = true;
     if (budget && now() - t0 > budget) break;
   }
   return n;
@@ -10522,6 +10539,7 @@ function setAreaBox(p) { R.area = p; need(); }
 function glFrame(cam, opt) {
   if (!R.ok || R.lost) return;
   const gl = R.gl, w = R.cv.width, h = R.cv.height, sk = opt.sky;
+  const shK = shadeFrame(opt); R.pb = shK ? R.pbS : R.pb0;
   const ln = opt.lens; // лупа: кадр крупнее вокруг точки (nx, ny), в левом нижнем углу холста
   if (ln) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ln.n, ln.n); gl.viewport(0, 0, ln.n, ln.n); } else gl.viewport(0, 0, w, h);
   const day = sk.day, top = sk.top, hor = sk.hor, snow = opt.snow || 0;
@@ -10558,6 +10576,7 @@ function glFrame(cam, opt) {
   gl.uniform1f(pb.u.uDay, day); gl.uniform3fv(pb.u.uSky, sk.light); gl.uniform4fv(pb.u.uWT, R.wt); gl.uniform3fv(pb.u.uWM, R.wm); gl.uniform1f(pb.u.uSnow, snow); gl.uniform1f(pb.u.uWet, opt.wet || 0); gl.uniform3fv(pb.u.uFog, fog); gl.uniform2fv(pb.u.uFogR, fogR);
   gl.uniform1f(pb.u.uPx, 2 * Math.tan(cam.fov / 2) * TS / (ln ? ln.zy * ln.n : h));
   gl.uniform1f(pb.u.uAlpha, 1); gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uTime, opt.time); gl.uniform4f(pb.u.uTint, 0, 0, 0, 0);
+  if (shK) shadeBind(shK);
   const pl = frustum(MVP), vis = [], far2 = (fogR[1] + 16) * (fogR[1] + 16);
   for (let k = 0; k < R.chunks.length; k++) {
     const cx = k % NCX, cz = Math.floor(k / NCX) % NCZ, cy = Math.floor(k / (NCX * NCZ));
@@ -10612,6 +10631,7 @@ function glFrame(cam, opt) {
   unbindBlock();
   // дым, капли, снег, искры
   if (typeof lifeDots === 'function' && !opt.under && !ln) { lifeDots(cam, opt, MVP, bas); gl.useProgram(pb.p); }
+  if (shK) gl.uniform1f(pb.u.uSK, 0);
   // призрак заготовки
   if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN || R.ghostMatN) {
     if (R.ghostDirty) ghostMesh();
@@ -10698,6 +10718,85 @@ function screenRay(cam, sx, sy) {
   const l = Math.hypot(d[0], d[1], d[2]);
   return [d[0] / l, d[1] / l, d[2] / l];
 }
+
+/* ===== js/51-shade.js ===== */
+// ===================== Версия 12: настоящие тени от солнца =====================
+// Мир один раз рисуется «глазами солнца» в карту глубин 2048 × 2048 — сразу весь, поэтому от камеры она не зависит и перерисовывается,
+// только когда солнце сдвинулось или что-то построили. Потом каждая точка блока сверяется с картой: ближе к солнцу что-то есть — тень.
+// Теней нет (выключены, ночь, пасмурно) — работает прежняя программа блоков R.pb0: и картинка, и время кадра те же, что без этого файла.
+// Настройка sht:shade: 'auto' — пока устройство успевает, 'on', 'off'. Не успевает — «Авто» убирает их на три дня (sht:shadeSlow).
+const SHADE = { n: 2048, t: 0, dir: null, dirty: true, fail: false, mode: store.get('shade', 'auto'), slow: +store.get('shadeSlow', 0) || 0, draws: 0 };
+const SHADE_REST = 3 * 24 * 3600 * 1000;
+const shadeWait = () => { const d = Date.now() - SHADE.slow; return d >= 0 && d < SHADE_REST; };
+const shadeOn = () => !SHADE.fail && (SHADE.mode === 'on' || (SHADE.mode !== 'off' && !eco() && !shadeWait() && (!window.__calm || !!window.__shade)));
+// насколько тени видны: у горизонта, ночью и в пасмурную погоду их нет
+const shadeK = (sk, cover) => sstep(0.1, 0.34, sk.sun[1]) * (1 - sstep(0.15, 0.7, cover));
+// «Авто»: долго не успеваем — сначала убрать тени, чёткость прежняя. Выбрал сам игрок — не трогаем
+function shadeDrop() {
+  if (SHADE.mode !== 'auto' || !shadeOn() || !SHADE.used) return false;
+  SHADE.slow = Date.now(); store.set('shadeSlow', SHADE.slow); need(); return true;
+}
+function shadeSet(mode) { SHADE.mode = mode; store.set('shade', mode); SHADE.slow = 0; store.set('shadeSlow', 0); SHADE.dirty = true; need(); }
+const SH_DEPTH_V = `attribute vec3 aPos; attribute vec2 aUV; uniform mat4 uMVP; uniform float uPS; varying vec2 vUV; varying float vZ;
+void main(){ vUV = aUV; gl_Position = uMVP * vec4(aPos * uPS, 1.0); vZ = gl_Position.z * 0.5 + 0.5; }`;
+const SH_DEPTH_F = HP + `uniform sampler2D uTex; varying vec2 vUV; varying float vZ;
+void main(){ if (texture2D(uTex, vUV).a < 0.5) discard; vec2 e = fract(clamp(vZ, 0.0, 0.9999) * vec2(1.0, 255.0)); e.x -= e.y / 255.0; gl_FragColor = vec4(e, 0.0, 1.0); }`;
+function shadeInit() {
+  if (R.pbS) return true;
+  const gl = R.gl;
+  try {
+    if (!gl.getExtension('OES_standard_derivatives')) throw new Error('ext');
+    const p = glProgram(gl, SH_BLOCK_V, '#extension GL_OES_standard_derivatives : enable\n#define SUNSHADE\n' + SH_BLOCK_F), n = SHADE.n = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    R.sd = glProgram(gl, SH_DEPTH_V, SH_DEPTH_F);
+    R.shTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, R.shTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    R.shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, R.shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.shTex, 0);
+    const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, n, n); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const okFb = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0);
+    if (!okFb) throw new Error('fb');
+    gl.useProgram(p.p); gl.uniform1i(p.u.uT4, 1); gl.uniform1i(p.u.uT1, 2); gl.uniform1i(p.u.uSM, 3); gl.uniform1f(p.u.uSN, n);
+    R.pbS = p; SHADE.dirty = true; return true;
+  } catch (e) { SHADE.fail = true; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); return false; } // не вышло — играем без теней
+}
+// взгляд солнца: весь мир от дна до самого верхнего занятого куска помещается в карту
+function shadeMat(sun, top) {
+  const f = sun.map((v) => -v), b = camBasis(Math.atan2(-f[0], -f[2]), Math.asin(clamp(f[1], -1, 1))), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], ax = [b.r, b.u, f];
+  for (const x of [0, W]) for (const y of [0, top]) for (const z of [0, D]) ax.forEach((a, i) => { const v = a[0] * x + a[1] * y + a[2] * z; lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); });
+  const m = new Float32Array(16);
+  ax.forEach((a, i) => { const k = 1.99 / (hi[i] - lo[i]); for (let c = 0; c < 3; c++) m[c * 4 + i] = a[c] * k; m[12 + i] = -(hi[i] + lo[i]) / 2 * k; });
+  m[15] = 1; return { m, size: Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 1.99 * 2 };
+}
+function shadeDraw(sun) {
+  const gl = R.gl, p = R.sd; let top = 16;
+  R.chunks.forEach((c, k) => { if (c.opN) top = Math.max(top, (Math.floor(k / (NCX * NCZ)) + 1) * CS); });
+  const L = shadeMat(sun, top); SHADE.m = L.m; SHADE.off = 2.1 * L.size / SHADE.n;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.shFb); gl.viewport(0, 0, SHADE.n, SHADE.n); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  gl.useProgram(p.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.tex); gl.uniform1i(p.u.uTex, 0); gl.uniformMatrix4fv(p.u.uMVP, false, L.m); gl.uniform1f(p.u.uPS, 1 / PACK_POS);
+  gl.enableVertexAttribArray(p.a.aPos); gl.enableVertexAttribArray(p.a.aUV);
+  for (const c of R.chunks) if (c.opN) { gl.bindBuffer(gl.ARRAY_BUFFER, c.op); gl.vertexAttribPointer(p.a.aPos, 3, gl.SHORT, false, 16, 0); gl.vertexAttribPointer(p.a.aUV, 2, gl.UNSIGNED_SHORT, true, 16, 8); gl.drawArrays(gl.TRIANGLES, 0, c.opN); }
+  gl.disableVertexAttribArray(p.a.aPos); gl.disableVertexAttribArray(p.a.aUV);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  SHADE.dir = sun.slice(); SHADE.t = now(); SHADE.dirty = false; SHADE.draws++;
+}
+// перед кадром: насколько видны тени (0 — рисуем прежней программой); карта — не чаще 8 раз в секунду
+function shadeFrame(opt) {
+  SHADE.used = false;
+  if (opt.plain || opt.under || !shadeOn()) return 0;
+  const k = shadeK(opt.sky, ((opt.cov || 0) - 0.26) / 0.74); if (k < 0.02 || !shadeInit()) return 0;
+  const s = opt.sky.sun, d = SHADE.dir, turned = !d || Math.hypot(s[0] - d[0], s[1] - d[1], s[2] - d[2]) > 0.006;
+  if (SHADE.dirty || turned) { if (!d || now() - SHADE.t > 120) shadeDraw(s); else need(); }
+  SHADE.used = true; return k;
+}
+function shadeBind(k) {
+  const gl = R.gl, u = R.pb.u; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, R.shTex); gl.activeTexture(gl.TEXTURE0);
+  gl.uniformMatrix4fv(u.uSP, false, SHADE.m); gl.uniform1f(u.uSO, SHADE.off); gl.uniform3fv(u.uSun, SHADE.dir); gl.uniform1f(u.uSK, k);
+}
+const SHADE_OPTS = [['auto', 'Авто'], ['on', 'Есть'], ['off', 'Нет']];
+const shadeNote = () => (SHADE.fail ? 'На этом устройстве тени не работают' : SHADE.mode === 'on' ? 'Есть всегда, даже если игра идёт медленнее' : SHADE.mode === 'off' ? 'Без теней — так быстрее и меньше расход батареи' : shadeWait() ? 'Устройство не успевало — тени убраны. Включить всё равно — «Есть»' : 'Есть, пока устройство успевает; в экономии батареи их нет');
+const shadeRow = () => '<div class="cat">Тени от солнца</div>' + opts('shade', SHADE_OPTS, SHADE.mode) + '<p class="shn">' + shadeNote() + '</p>';
 
 /* ===== js/52-life.js ===== */
 // ===================== Живой мир: погода и время, животные и вагонетки на экране, дым, дождь, рыбки, светлячки =====================
@@ -11478,7 +11577,13 @@ function qualFrame(t) {
   const gap = t - QUAL.last; QUAL.last = t;
   if (window.__calm && !window.__qual) return;
   if (document.visibilityState !== 'visible' || UI.sheet || LOAD.on || ST.photo) { qualStep(QUAL.q, 0, 0); return; }
-  if (qualStep(QUAL.q, gap, QUAL.js)) need();
+  if (qualTick(QUAL.q, gap, QUAL.js, shadeDrop)) need();
+}
+// понадобилась ступень вниз, а тени включены на «Авто» — убираем их, чёткость остаётся
+function qualTick(q, gap, js, drop) {
+  const i = q.i; if (!qualStep(q, gap, js)) return false;
+  if (q.i > i && drop()) { q.i = i; q.slow = 0; q.good = 0; }
+  return true;
 }
 // снимок в фоторежиме — всегда в полную чёткость
 const qualK = () => (ST.photo ? 1 : Q_STEPS[QUAL.q.i]);
@@ -13125,7 +13230,7 @@ function makeThumb() {
     glResize();
     // обложка — днём и в ясную погоду, постройка или мир целиком; на экране при этом ничего не мелькает: следом рисуем прежний кадр
     const cam = coverCam(G.w, R.cv.width / R.cv.height), area = R.area, was = { t: LIFE.dots, p: R.prev, s: FX.pops }; R.area = null; R.prev = null; LIFE.dots = []; FX.pops = [];
-    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
+    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, plain: true, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     const cv = R.cv, c = document.createElement('canvas'), tw = 240, th = 150;
     c.width = tw; c.height = th;
     const k = Math.max(tw / cv.width, th / cv.height), sw = tw / k, sh = th / k;
@@ -14316,6 +14421,7 @@ function showSettings() {
   h += '<div class="cat">Оформление меню</div><div class="opts">'
     + [['auto', 'Как в системе'], ['light', 'Светлое'], ['dark', 'Тёмное']].map(([k, n]) => '<button type="button" data-act="theme" data-t="' + k + '" class="' + (t === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
   h += '<div style="margin-top:14px"></div>' + swRow('sound', ICO.sound, 'Звук', AU.on);
+  h += shadeRow();
   h += '<button type="button" class="row" data-act="controls">' + ICO.ctl + '<span>Управление<br><small>Скорость взгляда, ' + (isTouch() ? 'джойстики, для левши' : 'трекпад, автопрыжок') + '</small></span></button>';
   h += '<p style="margin-top:14px">Миры хранятся только на этом устройстве. Чтобы перенести мир на другое устройство или сохранить копию — «Сохранить в файл».</p>';
   h += '<p>Версия ' + esc(VERSION || '—') + '</p>';
@@ -14704,6 +14810,7 @@ function showAround() {
   h += opts('tod', TOD_QUICK, -1);
   h += swRow('timego', ICO.moon, 'Время идёт само', ST.timeGo, 'Сутки — примерно ' + DAY_MIN + ' минуты. Выключите, чтобы час не менялся');
   h += '<div class="cat">Погода</div>' + opts('wx', Object.entries(WX_NAMES), ST.wx);
+  h += shadeRow();
   h += '<div style="height:8px"></div>' + swRow('pets', ICO.paw, 'Животные', ST.pets !== false, 'Гуляют сами; коснитесь — погладить. Новых — из палитры, раздел «Жители и животные»');
   h += swRow('folk', ICO.folk, 'Жители', ST.folk !== false, 'Гуляют по дорожкам, сидят на скамейках, ночью спят. Чтобы спали дома — поставьте там кровати');
   h += swRow('nature', ICO.bird, 'Звуки природы', ST.nature !== false, 'Море, птицы, сверчки, дождь');
@@ -14846,6 +14953,7 @@ async function onAct5(act, el) {
     case 'around': showAround(); break;
     case 'tod': setTod(+d, 1300); $('#todR').value = d; $('#todT').textContent = fmtHour(+d); saveSoon(true); break;
     case 'timego': ST.timeGo = !ST.timeGo; flip(el, ST.timeGo); saveSoon(true); break;
+    case 'shade': shadeSet(d); for (const b of el.parentNode.children) b.classList.toggle('on', b === el); el.parentNode.nextElementSibling.textContent = shadeNote(); break;
     case 'wx': ST.wx = d; if (d === 'auto') WX.t = 0; for (const b of el.parentNode.children) b.classList.toggle('on', b === el); need(); saveSoon(true); break;
     case 'pets': ST.pets = ST.pets === false; flip(el, ST.pets); need(); saveSoon(true); break;
     case 'nature': ST.nature = ST.nature === false; store.set('nature', ST.nature); flip(el, ST.nature); break;

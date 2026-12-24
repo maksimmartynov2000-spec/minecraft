@@ -28,12 +28,24 @@ attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aL;
 uniform mat4 uMVP; uniform vec3 uCam; uniform vec3 uOff; uniform float uPS; uniform float uPx;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
 // vF — сколько точек плитки приходится на точку экрана (землю под острым углом видно сжатой)
-void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0); }`;
+void main(){ vec3 p = aPos * uPS + uOff; vUV = aUV; vL = aL; vW = p; vDist = length(p - uCam); vF = vDist * uPx * (aL.z < 0.0 ? 1.0 / sqrt(clamp(abs(uCam.y - p.y) / max(vDist, 0.1), 0.05, 1.0)) : 1.0); gl_Position = uMVP * vec4(p, 1.0);}`;
 // vL: свет неба, свет ламп, затенение (со знаком минус — верхняя грань: на неё ложится снег и дождь)
 const SH_BLOCK_F = HP + `
 uniform sampler2D uTex; uniform float uDay; uniform vec3 uSky; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAlpha; uniform float uWater; uniform float uTime; uniform vec4 uTint;
 uniform vec4 uWT; uniform vec3 uWM; uniform float uSnow; uniform float uWet; uniform sampler2D uT4; uniform sampler2D uT1;
 varying vec2 vUV; varying vec3 vL; varying float vDist; varying vec3 vW; varying float vF;
+#ifdef SUNSHADE
+uniform sampler2D uSM; uniform float uSN; uniform float uSO; uniform float uSK; uniform mat4 uSP; uniform vec3 uSun;
+float lit1(vec2 p, float z){ return step(z, dot(texture2D(uSM, p).rg, vec2(1.0, 1.0 / 255.0))); }
+// освещено ли солнцем. Грань от солнца — всегда в тени; остальные сверяем с картой, чуть отступив от грани (uSO — две точки карты):
+// иначе у кромок блоков пунктир. Наклонные плоскости (трава, цветы) отступают к солнцу
+float sunlit(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), a = abs(n); float ax = step(0.97, max(a.x, max(a.y, a.z)));
+  float face = mix(1.0, smoothstep(0.0, 0.1, dot(n, uSun)), ax); if (face <= 0.0) return 0.0;
+  vec3 s = (uSP * vec4(vW + mix(uSun, n, ax) * uSO, 1.0)).xyz * 0.5 + 0.5;
+  vec2 q = s.xy * uSN - 0.5, f = fract(q), b = (floor(q) + 0.5) / uSN; float e = 1.0 / uSN, z = s.z - 0.0002;
+  return face * mix(mix(lit1(b, z), lit1(b + vec2(e, 0.0), z), f.x), mix(lit1(b + vec2(0.0, e), z), lit1(b + e, z), f.x), f.y); }
+#endif
 float cv(float x){ return mix(x, x / (3.0 - 2.0 * x), 0.55); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -66,6 +78,10 @@ void main(){
     float up = vL.z < 0.0 ? smoothstep(0.8, 0.97, vL.x) : 0.0;
     if (uSnow > 0.0 && uWater < 0.5) t.rgb = mix(t.rgb, vec3(0.92, 0.95, 1.0) * (0.95 + 0.05 * mix(h2(floor(vW.xz * 16.0)), 0.5, far)), 0.94 * up * clamp(uSnow * 1.7 - 0.7 * h2(floor(vW.xz * 8.0 + 0.01)), 0.0, 1.0));
     vec3 skyCol = uSky * sky * (1.0 - 0.16 * uWet * up);
+#ifdef SUNSHADE
+    // в глубине комнаты и так темно — там солнце ничего не меняет; на стенах тень мягче, чем на земле
+    if (uSK > 0.0 && uWater < 0.5) skyCol *= 1.0 - vec3(0.47, 0.42, 0.33) * (vL.z < 0.0 ? 1.0 : 0.72) * uSK * smoothstep(0.3, 0.85, vL.x) * (1.0 - sunlit());
+#endif
     vec3 blkCol = vec3(1.0, 0.84, 0.62) * cv(clamp(vL.y, 0.0, 1.0)) * 1.05;
     vec3 light = max(max(skyCol, blkCol), vec3(0.045, 0.05, 0.07));
     c = t.rgb * light * abs(vL.z);
@@ -160,7 +176,7 @@ function glInit(canvas) {
 }
 function glSetup() {
   const gl = R.gl;
-  R.pb = glProgram(gl, SH_BLOCK_V, SH_BLOCK_F);
+  R.pb = R.pb0 = glProgram(gl, SH_BLOCK_V, SH_BLOCK_F); R.pbS = null; SHADE.dir = null; // 51-shade: программа с тенями — когда понадобится
   R.ps = glProgram(gl, SH_SKY_V, SH_SKY_F);
   R.pp = glProgram(gl, SH_PLAIN_V, SH_PLAIN_F);
   R.pd = glProgram(gl, SH_DOT_V, SH_DOT_F);
@@ -267,7 +283,7 @@ function glRemesh(camPos, budget) {
     if (!c.op) { c.op = gl.createBuffer(); c.bl = gl.createBuffer(); }
     upload(c.op, packVerts(m.op)); c.opN = m.op.length / VSTRIDE;
     upload(c.bl, packVerts(m.bl)); c.blN = m.bl.length / VSTRIDE;
-    G.dirty.delete(k); n++;
+    G.dirty.delete(k); n++; SHADE.dirty = true;
     if (budget && now() - t0 > budget) break;
   }
   return n;
@@ -390,6 +406,7 @@ function setAreaBox(p) { R.area = p; need(); }
 function glFrame(cam, opt) {
   if (!R.ok || R.lost) return;
   const gl = R.gl, w = R.cv.width, h = R.cv.height, sk = opt.sky;
+  const shK = shadeFrame(opt); R.pb = shK ? R.pbS : R.pb0;
   const ln = opt.lens; // лупа: кадр крупнее вокруг точки (nx, ny), в левом нижнем углу холста
   if (ln) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ln.n, ln.n); gl.viewport(0, 0, ln.n, ln.n); } else gl.viewport(0, 0, w, h);
   const day = sk.day, top = sk.top, hor = sk.hor, snow = opt.snow || 0;
@@ -426,6 +443,7 @@ function glFrame(cam, opt) {
   gl.uniform1f(pb.u.uDay, day); gl.uniform3fv(pb.u.uSky, sk.light); gl.uniform4fv(pb.u.uWT, R.wt); gl.uniform3fv(pb.u.uWM, R.wm); gl.uniform1f(pb.u.uSnow, snow); gl.uniform1f(pb.u.uWet, opt.wet || 0); gl.uniform3fv(pb.u.uFog, fog); gl.uniform2fv(pb.u.uFogR, fogR);
   gl.uniform1f(pb.u.uPx, 2 * Math.tan(cam.fov / 2) * TS / (ln ? ln.zy * ln.n : h));
   gl.uniform1f(pb.u.uAlpha, 1); gl.uniform1f(pb.u.uWater, 0); gl.uniform1f(pb.u.uTime, opt.time); gl.uniform4f(pb.u.uTint, 0, 0, 0, 0);
+  if (shK) shadeBind(shK);
   const pl = frustum(MVP), vis = [], far2 = (fogR[1] + 16) * (fogR[1] + 16);
   for (let k = 0; k < R.chunks.length; k++) {
     const cx = k % NCX, cz = Math.floor(k / NCX) % NCZ, cy = Math.floor(k / (NCX * NCZ));
@@ -480,6 +498,7 @@ function glFrame(cam, opt) {
   unbindBlock();
   // дым, капли, снег, искры
   if (typeof lifeDots === 'function' && !opt.under && !ln) { lifeDots(cam, opt, MVP, bas); gl.useProgram(pb.p); }
+  if (shK) gl.uniform1f(pb.u.uSK, 0);
   // призрак заготовки
   if (G.ghost.size || R.ghostN || R.ghostWrongN || R.ghostDimN || R.ghostMatN) {
     if (R.ghostDirty) ghostMesh();

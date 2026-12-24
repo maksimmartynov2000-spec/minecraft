@@ -887,10 +887,14 @@ const SIZES = [
     put(V(5)); await page.evaluate(() => __app.check()); await page.click('#updbar [data-upd="go"]');
     ok(await till(page, 'build', V(5)) && await inWorld(page), 'с версии 9 — обновилось и вернулось в мир');
     ok(await page.evaluate(() => __app.getId(__app.G.w, 30, 20, 30) === __app.BID.gold && window.__early === false), 'блок на месте, заставки нет');
-    await page.waitForFunction(async () => (await caches.keys()).join().startsWith('app:'), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
-    { const n = await names(page); ok(n === 'app:/:' + V(5) && page.url() === url, `копия версии 9 заменена новой, адрес чистый (${n}, ${page.url()})`); }
+    await page.waitForFunction(async () => (await caches.keys()).some((k) => k.startsWith('app:')), null, { timeout: 9000 }).catch(() => {}); await page.waitForTimeout(500);
+    // sw.js версии 9 дописывает свою копию в фоне и может создать её заново уже после уборки: игре она не мешает, уберёт следующее обновление
+    { const n = await page.evaluate(async () => { const k = await caches.keys(), own = k.filter((x) => x.startsWith('app:')); return { k, own, files: own.length ? (await (await caches.open(own[0])).keys()).length : 0 }; });
+      ok(n.own.join() === 'app:/:' + V(5) && n.files === 6 && n.k.every((x) => x === n.own[0] || x === 'sht-v1') && page.url() === url, `своя новая копия на месте целиком, адрес чистый (${n.k}, файлов ${n.files}, ${page.url()})`); }
+    await page.evaluate(async () => { await (await caches.open('sht-v1')).put('./', new Response('остаток версии 9')); }); // остаток есть всегда — чтобы проверка не зависела от случая
     await mark(page); ok(await fresh(page, 6), 'дальше — уже в фоне: скачалась'); await page.evaluate(() => { window.__vis('hidden'); }).catch(() => {});
     ok(await till(page, 'build', V(6)) && await inWorld(page), 'и включилась, когда свернули, в том же мире');
+    await page.waitForFunction(async () => (await caches.keys()).length === 1, null, { timeout: 9000 }).catch(() => {}); { const n = await names(page); ok(n === 'app:/:' + V(6), `после следующего обновления копии версии 9 нет (${n})`); }
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
   }
   put('2026-01-01·aaaaaaaa');
@@ -1658,6 +1662,50 @@ const SIZES = [
     const all = await left(); await page.evaluate(async () => { for (const k of await caches.keys()) if (k.startsWith('app:')) await caches.delete(k); }); const none = await left();
     await page.reload(); await page.waitForTimeout(1500); const back = await left(); ok(all > 3 && none === 0 && back === all, `копию стёрли, открыли с интернетом — она снова целая (${all} → ${none} → ${back})`);
     await ctx.setOffline(true); const o = await page.reload().then(() => page.waitForTimeout(500)).then(() => page.isVisible('[data-act="new"]')).catch(() => false); ok(o, 'и открывается без интернета'); await ctx.close();
+  }
+
+  // ---------- версия 12: тени от солнца ----------
+  if (part('Тени от солнца (v12)')) {
+    const { ctx, page } = await open(1194, 834); await page.addInitScript(() => { window.__shade = true; }); await page.reload(); await page.waitForTimeout(300); await newWorld(page, 'flat');
+    // столб 1 × 1 × 6: где тень — считаем сами по солнцу и сверяем с картинкой; r — во сколько раз точка темнее, чем без теней
+    const probe = (tod, pts, opt) => page.evaluate(([tod, pts, opt]) => {
+      const gl = R.gl, w = R.cv.width, h = R.cv.height, cam = { ...camNow(), pos: [48.5, 46, 62], yaw: 0, pitch: -1.05 }, o = { ...skyOpt(), sky: skyAt(tod, 0), cov: 0.26, sel: null, under: false, time: 1, ...opt }, was = SHADE.mode;
+      const px = (mode) => { SHADE.mode = mode; SHADE.dir = null; glFrame(cam, o); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; }, on = px('on'), used = SHADE.used, off = px('off'); SHADE.mode = was;
+      const at = (a, q) => { const m = R.mvp, v = [0, 1, 3].map((r) => m[r] * q[0] + m[4 + r] * q[1] + m[8 + r] * q[2] + m[12 + r]), X = Math.round((v[0] / v[2] * 0.5 + 0.5) * w), Y = Math.round((v[1] / v[2] * 0.5 + 0.5) * h); let s = 0; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) s += a[((Y + y) * w + X + x) * 4 + 1]; return s; };
+      let same = true; for (let i = 0; i < on.length && same; i++) if (on[i] !== off[i]) same = false;
+      return { used, same, sun: o.sky.sun, k: pts.map((q) => +(at(on, q) / at(off, q)).toFixed(2)) };
+    }, [tod, pts, opt || {}]);
+    await page.evaluate(() => { const Y = topOf(G.w, 48, 48), c = []; for (let y = 0; y < 6; y++) c.push([48, Y + y, 48, BID.bricks, 0]); editCells(c); ST.timeGo = false; }); await page.waitForTimeout(500);
+    const Y = await page.evaluate(() => topOf(G.w, 40, 40));
+    for (const tod of [8, 10, 14, 16]) {
+      const s = await page.evaluate((t) => skyAt(t, 0).sun, tod), on = (h, side) => [48.5 - s[0] / s[1] * h + (side || 0) * s[2], Y + 0.01, 48.5 - s[2] / s[1] * h - (side || 0) * s[0]];
+      const r = await probe(tod, [on(3), on(5), on(3, 2.2), on(3, -2.2), on(-3), on(8)]); ok(r.used && r.k[0] < 0.75 && r.k[1] < 0.75 && r.k.slice(2).every((k) => k > 0.97), `${tod} ч: тень столба там, где ей быть, рядом — светло (${r.k.join(' ')})`);
+    }
+    const flat = await probe(10, Array.from({ length: 30 }, (_, i) => [30 + i * 1.23, Y + 0.01, 36.4 + (i % 7) * 0.9])); ok(flat.k.every((k) => k > 0.98), 'на ровной траве без построек — ни пятен, ни ряби');
+    // помосты 6 × 6 × 2 (утром смотрим на правый, днём на левый — туда не достаёт тень столба, а стена от солнца видна): кромки сверху светлые без пунктира, тень начинается прямо от стены
+    await page.evaluate(() => { const Y = topOf(G.w, 40, 40), c = []; for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) for (let y = 0; y < 2; y++) c.push([54 + x, Y + y, 46 + z, BID.stone, 0], [36 + x, Y + y, 46 + z, BID.stone, 0]); editCells(c); }); await page.waitForTimeout(500);
+    for (const tod of [8.5, 10, 14.5, 15.6]) {
+      const sx = await page.evaluate((t) => skyAt(t, 0).sun[0], tod), top = [], base = [], X = sx > 0 ? 54 : 36, far = sx > 0 ? 54 : 42, d = sx > 0 ? -1 : 1;
+      for (let i = 0; i < 24; i++) { const t = 0.15 + i * 0.245; for (const e of [0.07, 5.93]) top.push([X + t, Y + 2, 46 + e], [X + e, Y + 2, 46 + t]); if (t > 0.5 && t < 5.5) base.push([far + d * 0.08, Y + 0.01, 46 + t]); }
+      const r = await probe(tod, top.concat(base)), a = r.k.slice(0, top.length), b = r.k.slice(top.length); ok(Math.min(...a) > 0.95 && Math.max(...b) < 0.75, `${tod} ч: кромки помоста без пунктира (${Math.min(...a)}), у стены нет светлой нитки (${Math.max(...b)})`);
+    }
+    ok((await probe(23, [])).same && !(await probe(23, [])).used, 'ночью — картинка точно прежняя'); ok((await probe(10, [], { cov: 1 })).same, 'в пасмурную погоду — тоже');
+    ok(await page.evaluate(() => { SHADE.mode = 'off'; glFrame(camNow(), { ...skyOpt(), sky: skyAt(10, 0), sel: null, under: false }); const r = R.pb === R.pb0 && !SHADE.used; SHADE.mode = 'auto'; return r; }), 'выключены — рисует прежняя программа');
+    // построили и сломали — тень появилась и пропала; карта не пересчитывается без причины
+    const n = await page.evaluate(async () => { ST.tod = 10; ST.todAnim = null; need(); await new Promise((r) => setTimeout(r, 900)); const a = SHADE.draws; for (let i = 0; i < 10; i++) { CAM.yaw += 0.05; need(); await new Promise((r) => setTimeout(r, 60)); } const b = SHADE.draws; editCells([[60, topOf(G.w, 60, 60), 60, BID.bricks, 0]]); await new Promise((r) => setTimeout(r, 700)); return [b - a, SHADE.draws - b, SHADE.dirty]; });
+    ok(n[0] === 0 && n[1] >= 1 && n[1] <= 3 && !n[2], `крутим камеру — карта теней та же, построили — новая (${n})`);
+    ok(await page.evaluate(() => R.gl.getError()) === 0, 'WebGL без ошибок'); await shot(page, 'shade');
+    // «Авто»: не успевает — тени убираются раньше, чем чёткость, и на перезапуске их нет; выбор игрока главнее
+    const slow = (mode) => page.evaluate((m) => { shadeSet(m); SHADE.used = true; const q = qualNew(); let i = 0; while (i++ < 80 && shadeOn() && !q.i) qualTick(q, 50, 5, shadeDrop); return [shadeOn(), q.i]; }, mode);
+    const a = await slow('auto'), b = await slow('on'); ok(!a[0] && a[1] === 0, '«Авто»: устройство не успевает — тени убраны, чёткость прежняя'); ok(b[0] && b[1] > 0, '«Есть»: тени остаются, мягче становится чёткость');
+    await slow('auto'); await page.reload(); await page.waitForTimeout(500); ok(await page.evaluate(() => !shadeOn() && SHADE.mode === 'auto' && shadeWait()), 'после перезапуска «Авто» помнит, что не успевало'); ok(await page.evaluate(() => { SHADE.slow = Date.now() - SHADE_REST - 1; return shadeOn(); }), 'через три дня попробует снова');
+    ok(await page.evaluate(() => { SHADE.slow = 0; ST.eco = true; const r = !shadeOn(); shadeSet('on'); const t = shadeOn(); ST.eco = false; return r && t; }), 'экономия батареи: «Авто» — без теней, «Есть» — с тенями');
+    ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; ')); await ctx.close();
+    for (const [name, w, h] of [SIZES[0], SIZES[5], SIZES[1]]) {
+      const { ctx, page } = await open(w, h); await page.waitForTimeout(200); if (await page.evaluate(() => __app.screen !== 'home')) await page.click('[data-act="home"]'); await page.click('[data-act="settings"]'); await page.waitForTimeout(300);
+      await page.click('#sheet [data-act="shade"][data-d="off"]'); ok(await page.evaluate(() => SHADE.mode === 'off' && document.querySelector('#sheet [data-act="shade"].on').dataset.d === 'off' && /Без теней/.test(document.querySelector('.shn').textContent)), `${name}: в настройках — «Нет»`); ok(!(await fits(page)), `${name}: настройки помещаются ` + await fits(page)); await shot(page, 'shade-set-' + name);
+      await page.reload(); await page.waitForTimeout(400); ok(await page.evaluate(() => SHADE.mode) === 'off', `${name}: выбор помнится`); await ctx.close();
+    }
   }
 
   await browser.close();

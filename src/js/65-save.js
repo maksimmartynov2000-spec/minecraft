@@ -146,7 +146,7 @@ function makeThumb() {
     glResize();
     // обложка — днём и в ясную погоду, постройка или мир целиком; на экране при этом ничего не мелькает: следом рисуем прежний кадр
     const cam = coverCam(G.w, R.cv.width / R.cv.height), area = R.area, was = { t: LIFE.dots, p: R.prev, s: FX.pops }; R.area = null; R.prev = null; LIFE.dots = []; FX.pops = [];
-    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
+    if (cam) { glRemesh(cam.pos, 80); glFrame(cam, { ...skyOpt(), sky: skyAt(10.5, 0), cov: 0.2, rain: 0, snowf: 0, wet: 0, plain: true, sel: null, under: false }); } else glFrame(camNow(), { ...skyOpt(), sel: null, under: false });
     const cv = R.cv, c = document.createElement('canvas'), tw = 240, th = 150;
     c.width = tw; c.height = th;
     const k = Math.max(tw / cv.width, th / cv.height), sw = tw / k, sh = th / k;
